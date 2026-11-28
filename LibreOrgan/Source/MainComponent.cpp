@@ -2775,6 +2775,14 @@ MainComponent::MainComponent()
                     if (o.voicer) o.voicer->updateStopStates();
                 }
                 else if (act == "division") o.setTremmedRowDivision(division, rowNamed(parts[3]), parts[4].getIntValue());
+                else if (act == "move")   // 0.9.156 "<s>|move|<division>|<stop name part>|<target division>": the stop into another division, as a drag on the grid does
+                {
+                    Stop* moving = nullptr;
+                    for (auto* stop : o.engine.getStops())
+                        if (moving == nullptr && stop->primaryManual == division && stop->tremmedOfPtr == nullptr && !stop->container && stop->name.containsIgnoreCase(parts[3])) moving = stop;
+                    CrashHandler::note("ORGAN_TEST_TREMMED: " + (moving != nullptr ? "\"" + moving->name + "\"" : juce::String("NO stop like ") + parts[3]) + " of division " + juce::String(division) + " to division " + parts[4]);
+                    if (moving != nullptr) o.moveStopToDivision(moving, parts[4].getIntValue());
+                }
                 else if (act == "fxall")
                 {
                     const auto module = parts[3] == "volume" ? EffectModule::Volume : parts[3] == "separation" ? EffectModule::Separation : parts[3] == "eq" ? EffectModule::Eq : EffectModule::Ir;
@@ -2785,12 +2793,14 @@ MainComponent::MainComponent()
                     if (stop->tremmedManual >= 0)
                         lines.add("\"" + stop->name + "\" (division " + juce::String(stop->primaryManual) + ") by the tremulant of " + juce::String(stop->tremmedManual)
                             + (stop->tremmedOfPtr != nullptr ? " of \"" + stop->tremmedOfPtr->name + "\" (" + juce::String(stop->tremmedOfPtr->db, 1) + " dB)" : juce::String(" UNBOUND"))
-                            + (SamplerEngine::stopHoldsSamples(stop) ? ", in the memory" : ", not loaded") + ", " + juce::String(stop->db, 1) + " dB, " + juce::String((int)stop->ranks.size() + 1) + " perspective(s), "
+                            + (SamplerEngine::stopHoldsSamples(stop) ? ", in the memory" : ", not loaded") + ", " + juce::String(stop->tremmedHz, 2) + " Hz, "
+                            + (o.engine.recordingPlaysNow(stop) ? "PLAYS" : o.engine.recordingHasTremulant(stop) ? "silent" : "waits for its speed") + ", " + juce::String(stop->db, 1) + " dB, " + juce::String((int)stop->ranks.size() + 1) + " perspective(s), "
                             + juce::String((int)stop->transmissions.size()) + " transmission(s)");
                 juce::String tremulants;
                 for (int m = 0; m <= o.manualCount; ++m)
                     tremulants << " [" << m << ": " << (o.manualConfigs[(size_t)m].tremulantEnabled ? "on" : "off") << " " << juce::String(o.manualConfigs[(size_t)m].tremulantRateHz, 2) << " Hz, recorded "
-                               << juce::String(o.manualConfigs[(size_t)m].tremulantRecordedHz, 2) << (o.manualConfigs[(size_t)m].tremulantRecorded ? " ticked" : " unticked") << ", targets " << (int)o.manualConfigs[(size_t)m].tremulantTargetMask << "]";
+                               << juce::String(o.manualConfigs[(size_t)m].tremulantRecordedHz, 2) << (o.manualConfigs[(size_t)m].tremulantRecorded ? " ticked" : " unticked")
+                               << ", \"" << o.tremulantRecordedText(m) << "\" shown " << (o.tremulantRecordedNow(m) ? "on" : "off") << ", targets " << (int)o.manualConfigs[(size_t)m].tremulantTargetMask << "]";
                 CrashHandler::note("ORGAN_TEST_TREMMED " + parts.joinIntoString("|") + ": polyphony " + juce::String(o.engine.getCurrentPolyphony()) + "; tremulants" + tremulants
                     + "; " + juce::String(lines.size()) + " recording(s)" + (lines.isEmpty() ? juce::String() : ": " + lines.joinIntoString(" ; ").substring(0, 1800)));
             });
@@ -12798,8 +12808,8 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                     auto& tick = tremulantRecordedButtons[(size_t)manual];
                     tick.setColour(juce::ToggleButton::textColourId, onColour());
                     tick.setTooltip("The stops recorded with this tremulant running (the rows of the Stop List's second level) play their RECORDED samples while it is on - "
-                        "at the speed they were recorded at, which the rate is set to. Move the rate and the tick goes: the tremulant model plays every stop instead. "
-                        "Tick it again and the rate returns to the recorded one.");
+                        "each whenever the rate stands at the speed it was recorded at (the speeds are named here). At any other rate the tremulant model plays, "
+                        "and the tick shows off; a click then sets the nearest recorded speed. A click on the shown tick: the model plays whatever the rate.");
                     tick.getProperties().set("manualChapter", "Recorded tremulants");
                     tick.onClick = [this, manual] { this->owner.setTremulantRecorded(manual, tremulantRecordedButtons[(size_t)manual].getToggleState()); };
                     addChildComponent(tick);
@@ -13065,11 +13075,13 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                     attenuationSliders[(size_t)manual]);
                 placeSetting(settingsArea, tremulantRateLabels[(size_t)manual],
                     tremulantRateSliders[(size_t)manual]);
-                if (tremulantRecordedButtons[(size_t)manual].isVisible())   // 0.9.150: the tick belongs to the rate
-                    tremulantRecordedButtons[(size_t)manual].setBounds(settingsArea.removeFromTop(24));
                 tremulantGroupHeaders[(size_t)manual].setBounds(settingsArea.removeFromTop(26));
                 if (owner.divisionTremulantExpanded)
                 {
+                    // 0.9.156 (the user: above the unfolding "Tremulant" heading the rate alone): the tick is the
+                    // first thing UNDER the heading.
+                    if (tremulantRecordedButtons[(size_t)manual].isVisible())
+                        tremulantRecordedButtons[(size_t)manual].setBounds(settingsArea.removeFromTop(24));
                     placeSetting(settingsArea, tremulantDepthLabels[(size_t)manual],
                         tremulantDepthSliders[(size_t)manual]);
                     placeSetting(settingsArea, tremulantPitchDropLabels[(size_t)manual],
@@ -13351,7 +13363,8 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 }
                 {   // 0.9.150: the tick follows the model (the right-click dialog and the Editor set it too); it comes and goes with the recordings
                     auto& tick = tremulantRecordedButtons[(size_t)manual];
-                    const bool shown = tremulantRateSliders[(size_t)manual].isVisible() && owner.tremulantHasRecordings(manual);   // also a division a stop with recordings was moved into
+                    const bool shown = tremulantRateSliders[(size_t)manual].isVisible() && owner.divisionTremulantExpanded   // 0.9.156: under the unfolded "Tremulant" heading
+                        && owner.tremulantHasRecordings(manual);   // also a division a stop with recordings was moved into
                     tick.setButtonText(owner.tremulantRecordedText(manual));
                     tick.setToggleState(owner.tremulantRecordedNow(manual), juce::dontSendNotification);
                     if (tick.isVisible() != shown) { tick.setVisible(shown); resized(); }
@@ -25954,6 +25967,8 @@ void MainComponent::moveStopToDivision(Stop* stop, int targetManual)
     from.entries.erase(from.entries.begin() + (long)i, from.entries.begin() + (long)(i + count));
     block.front().child = false;
     block.front().tremmedManual = -1;   // a recording dragged away alone is a row of its own there (as in the Stop List)
+    block.front().tremmedHz = 0.0f;
+    for (auto& entry : block) tremmedRowFollowsItsStop(entry, targetManual);   // 0.9.156: "Tremmed by" follows the stop (see there)
     std::vector<std::pair<juce::String, juce::String>> renamed;   // old name -> new name
     for (auto& entry : block)
     {
@@ -26014,6 +26029,7 @@ void MainComponent::moveStopToDivision(Stop* stop, int targetManual)
     }
     rebuildPerspectiveAudioRoutes();
     finishInPlaceStopEdit({ source, targetManual });
+    syncTremulantRecorded();   // 0.9.156: the recordings' speeds and the tremulants' ticks at once (not at the next second)
 }
 
 Stop* MainComponent::stopNamed(int manual, const juce::String& name) const
@@ -26791,6 +26807,7 @@ void MainComponent::applyStopGroups()
                 if (!recording->transmissions.empty()) strays.push_back({ manual, recording->name });   // it has none: they go (below)
                 recording->tremmedManual = entry.tremmedManual;
                 for (auto& rank : recording->ranks) rank->tremmedManual = entry.tremmedManual;
+                recording->tremmedHz = tremmedRowSpeed(entry);   // 0.9.156: the row's speed
                 if (plain != nullptr && !plain->container)
                 {
                     recording->tremmedOfPtr = plain;
@@ -26858,51 +26875,147 @@ bool MainComponent::tremmedRowsLoaded(int tremulantManual) const
     return false;
 }
 
-// The speed of the recordings a division's tremulant can play: of the rows that name it ("Tremmed by"); a
-// tremulant no row names plays the recordings of the stops that LIVE in its division when it runs at their speed
-// (a stop moved here from another division keeps "Tremmed by" the tremulant it was recorded with; so do the
-// recordings of a general tremulant in the divisions it shakes). 0 = none, or not measured yet.
-float MainComponent::tremulantRecordingsHz(int manual) const
+// 0.9.156 (the user: a stop dragged into another division kept "Tremmed by" its old division, whose tremulant no
+// longer acts on it - and in a division with recordings of ANOTHER speed its own recording could never play: the
+// tick "Recorded tremulant" went off as soon as the rate left that division's one speed). The SPEED a recording
+// was made at belongs to its ROW, the tremulant it names may change with its stop's division, and a tremulant
+// plays every recording that names it whenever it runs at that recording's speed.
+float MainComponent::tremmedRowSpeed(const ManualConfig::StopBuild::Entry& entry) const
 {
-    if (manual < 0 || manual >= SamplerEngine::maxManuals) return 0.0f;
-    if (anyTremmedRows(manual)) return manualConfigs[(size_t)manual].tremulantRecordedHz;
-    if (manual > manualCount || !manualConfigs[(size_t)manual].stopBuild.active) return 0.0f;
-    for (const auto& entry : manualConfigs[(size_t)manual].stopBuild.entries)
-        if (entry.isTremmed() && entry.tremmedManual != manual && entry.tremmedManual < SamplerEngine::maxManuals)
-            if (const float hz = manualConfigs[(size_t)entry.tremmedManual].tremulantRecordedHz; hz > 0.0f) return hz;
-    return 0.0f;
+    if (entry.tremmedHz > 0.0f) return entry.tremmedHz;
+    return entry.tremmedManual >= 0 && entry.tremmedManual < SamplerEngine::maxManuals ? manualConfigs[(size_t)entry.tremmedManual].tremulantRecordedHz : 0.0f;
+}
+
+bool MainComponent::tremulantShakes(int tremulant, int division) const
+{
+    if (tremulant < 0 || tremulant >= SamplerEngine::maxManuals || division < 0 || division >= SamplerEngine::maxManuals) return false;
+    return tremulant == division || (manualConfigs[(size_t)tremulant].tremulantTargetMask & (1 << division)) != 0;
+}
+
+void MainComponent::retargetTremmedRow(ManualConfig::StopBuild::Entry& entry, int division)
+{
+    division = juce::jlimit(0, SamplerEngine::maxManuals - 1, division);
+    if (!entry.isTremmed() || entry.tremmedManual == division) return;
+    if (entry.tremmedHz <= 0.0f) entry.tremmedHz = tremmedRowSpeed(entry);   // the speed stays the recording's, whatever tremulant it names from now on
+    entry.tremmedManual = division;
+    // (the same speed as the tremulant it names now: nothing of its own to carry)
+    if (entry.tremmedHz > 0.0f && std::abs(entry.tremmedHz - manualConfigs[(size_t)division].tremulantRecordedHz) <= 0.0005f) entry.tremmedHz = 0.0f;
+}
+
+bool MainComponent::tremmedRowFollowsItsStop(ManualConfig::StopBuild::Entry& entry, int division)
+{
+    if (!entry.isTremmed() || division < 0 || division >= SamplerEngine::maxManuals) return false;
+    // The tremulant it came with still shakes the new division (a general tremulant): nothing changes.
+    if (entry.tremmedHz <= 0.0f && tremulantShakes(entry.tremmedManual, division)) return false;
+    // Else the tremulant whose recordings run at this row's speed - the division's own first, then another one that
+    // shakes the division (a stop moved BACK finds the tremulant it was recorded with) -, else the one it names
+    // when that shakes the division, else the division's own.
+    const float speed = tremmedRowSpeed(entry);
+    auto runsAtItsSpeed = [&](int tremulant) { return speed > 0.0f && std::abs(manualConfigs[(size_t)tremulant].tremulantRecordedHz - speed) <= 0.011f; };
+    int wanted = -1;
+    if (runsAtItsSpeed(division)) wanted = division;
+    for (int t = 0; wanted < 0 && t <= juce::jmin(manualCount, SamplerEngine::maxManuals - 1); ++t)
+        if (t != division && tremulantShakes(t, division) && runsAtItsSpeed(t)) wanted = t;
+    if (wanted < 0) wanted = tremulantShakes(entry.tremmedManual, division) ? entry.tremmedManual : division;
+    if (wanted == entry.tremmedManual) return false;
+    const int before = entry.tremmedManual;
+    retargetTremmedRow(entry, wanted);
+    CrashHandler::note("Recorded tremulant: \"" + entry.name + "\" stands in division " + juce::String(division) + " now - \"Tremmed by\" goes from division " + juce::String(before)
+        + " to " + juce::String(wanted) + ", the recording's speed stays " + juce::String(tremmedRowSpeed(entry), 2) + " Hz");
+    return true;
+}
+
+// A file saved with a stop moved before 0.9.156 (or a tremulant whose targets were changed since): a row that names
+// a tremulant which does not shake its division names its own division's from now on, at the speed it was recorded
+// at. Only when that speed is known - a row made from folders whose tremulant is not measured yet is left.
+void MainComponent::repairTremmedRowTargets()
+{
+    for (int manual = 0; manual <= juce::jmin(manualCount, SamplerEngine::maxManuals - 1); ++manual)
+    {
+        auto& build = manualConfigs[(size_t)manual].stopBuild;
+        if (!build.active) continue;
+        for (auto& entry : build.entries)
+            if (entry.isTremmed() && !tremulantShakes(entry.tremmedManual, manual) && tremmedRowSpeed(entry) > 0.0f)
+                tremmedRowFollowsItsStop(entry, manual);
+    }
+}
+
+// The speeds of the recordings a division's tremulant plays - the engine's own rule (recordingAnswers), read from
+// the tables: in every division it shakes, of a stop's recordings those that name it ("Tremmed by"); a stop none of
+// whose recordings names it gives all of its recordings (played by their speed alone: the recordings of a general
+// tremulant in a division with a tremulant of its own). Ascending; empty = none, or not measured yet.
+std::vector<float> MainComponent::tremulantRecordingSpeeds(int manual) const
+{
+    std::vector<float> speeds;
+    if (manual < 0 || manual >= SamplerEngine::maxManuals) return speeds;
+    auto add = [&speeds](float hz)
+    {
+        if (hz <= 0.0f) return;
+        for (const float known : speeds) if (std::abs(known - hz) <= 0.011f) return;
+        speeds.push_back(hz);
+    };
+    for (int m = 0; m <= juce::jmin(manualCount, SamplerEngine::maxManuals - 1); ++m)
+    {
+        const auto& build = manualConfigs[(size_t)m].stopBuild;
+        if (!build.active || !tremulantShakes(manual, m)) continue;
+        for (size_t i = 0; i < build.entries.size(); )
+        {
+            if (!build.entries[i].isTremmed()) { ++i; continue; }
+            size_t end = i;   // the recordings of one stop stand in a row under it
+            bool named = false;
+            while (end < build.entries.size() && build.entries[end].isTremmed()) { named = named || build.entries[end].tremmedManual == manual; ++end; }
+            for (size_t k = i; k < end; ++k)
+                if (!named || build.entries[k].tremmedManual == manual) add(tremmedRowSpeed(build.entries[k]));
+            i = end;
+        }
+    }
+    std::sort(speeds.begin(), speeds.end());
+    return speeds;
 }
 
 bool MainComponent::tremulantHasRecordings(int manual) const
 {
-    return anyTremmedRows(manual) || tremulantRecordingsHz(manual) > 0.0f;
+    return anyTremmedRows(manual) || !tremulantRecordingSpeeds(manual).empty();
 }
 
-// The tick as it is SHOWN: on, and the rate stands at the recordings' speed.
+// The tick as it is SHOWN: on, and the rate stands at the speed of one of the recordings.
 bool MainComponent::tremulantRecordedNow(int manual) const
 {
     if (manual < 0 || manual >= SamplerEngine::maxManuals || !manualConfigs[(size_t)manual].tremulantRecorded) return false;
-    const float speed = tremulantRecordingsHz(manual);
-    return speed <= 0.0f || std::abs(manualConfigs[(size_t)manual].tremulantRateHz - speed) <= 0.011f;
+    const auto speeds = tremulantRecordingSpeeds(manual);
+    if (speeds.empty()) return true;
+    for (const float speed : speeds) if (std::abs(manualConfigs[(size_t)manual].tremulantRateHz - speed) <= 0.011f) return true;
+    return false;
 }
 
 juce::String MainComponent::tremulantRecordedText(int manual) const
 {
-    if (manual < 0 || manual >= SamplerEngine::maxManuals) return {};
-    const float hz = tremulantRecordingsHz(manual);
-    return hz > 0.0f ? "Recorded tremulant (" + juce::String(hz, 1) + " Hz)" : juce::String("Recorded tremulant");
+    juce::StringArray texts;
+    for (const float speed : tremulantRecordingSpeeds(manual))
+    {
+        auto text = juce::String(speed, 2);   // 4.8, 4.85, 6.4
+        while (text.contains(".") && (text.endsWithChar('0') || text.endsWithChar('.'))) { const bool point = text.endsWithChar('.'); text = text.dropLastCharacters(1); if (point) break; }
+        texts.add(text);
+    }
+    return texts.isEmpty() ? juce::String("Recorded tremulant") : "Recorded tremulant (" + texts.joinIntoString(" / ") + " Hz)";
 }
 
+// The tick. On = the recordings may play: each comes on by itself whenever the rate stands at its speed. A rate
+// that stands at none of the speeds goes to the nearest one (the way back from the model). Off = the model plays.
 void MainComponent::setTremulantRecorded(int manual, bool recorded)
 {
     if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
     auto& config = manualConfigs[(size_t)manual];
     config.tremulantRecorded = recorded;
-    if (const float speed = tremulantRecordingsHz(manual); recorded && speed > 0.0f && std::abs(config.tremulantRateHz - speed) > 0.011f)
+    if (const auto speeds = tremulantRecordingSpeeds(manual); recorded && !speeds.empty())
     {
-        // The way back: the rate returns to the one the samples were recorded at.
-        config.tremulantRateHz = speed;
-        engine.setManualTremulant(manual, config.tremulantEnabled, config.tremulantRateHz, config.tremulantDepthCents, config.tremulantRankDriftDegrees);
+        float nearest = speeds.front();
+        for (const float speed : speeds) if (std::abs(speed - config.tremulantRateHz) < std::abs(nearest - config.tremulantRateHz)) nearest = speed;
+        if (std::abs(config.tremulantRateHz - nearest) > 0.011f)
+        {
+            config.tremulantRateHz = nearest;
+            engine.setManualTremulant(manual, config.tremulantEnabled, config.tremulantRateHz, config.tremulantDepthCents, config.tremulantRankDriftDegrees);
+        }
     }
     CrashHandler::note("Tremulant of division " + juce::String(manual) + ": " + (recorded ? "its recorded samples (" + juce::String(config.tremulantRateHz, 2) + " Hz)" : juce::String("the model")));
     configurationDirty = true;
@@ -26912,6 +27025,17 @@ void MainComponent::setTremulantRecorded(int manual, bool recorded)
 
 void MainComponent::syncTremulantRecorded()
 {
+    // Every recording's speed (its row's), and the rows that carry one of their own.
+    std::map<std::pair<int, juce::String>, float> speedOfRow;
+    std::set<std::pair<int, juce::String>> ownSpeed;
+    for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
+        if (manualConfigs[(size_t)manual].stopBuild.active)
+            for (const auto& entry : manualConfigs[(size_t)manual].stopBuild.entries)
+                if (entry.isTremmed())
+                {
+                    speedOfRow[{ manual, stopBuildKey(entry.name) }] = tremmedRowSpeed(entry);
+                    if (entry.tremmedHz > 0.0f) ownSpeed.insert({ manual, stopBuildKey(entry.name) });
+                }
     for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
     {
         auto& config = manualConfigs[(size_t)manual];
@@ -26921,7 +27045,9 @@ void MainComponent::syncTremulantRecorded()
             // are in the memory (the level envelope of up to three stops), and the tremulant's rate is set to it.
             std::vector<const Stop*> recordings;
             for (const auto* stop : engine.getStops())
-                if (stop->tremmedManual == manual && stop->tremmedOfPtr != nullptr && SamplerEngine::stopHoldsSamples(stop)) recordings.push_back(stop);
+                if (stop->tremmedManual == manual && stop->tremmedOfPtr != nullptr && SamplerEngine::stopHoldsSamples(stop)
+                    && ownSpeed.count({ stop->primaryManual, stopBuildKey(stop->name) }) == 0)   // (a stop moved in from another division brings its own speed: it is not this tremulant's)
+                    recordings.push_back(stop);
             static std::array<size_t, SamplerEngine::maxManuals> tried{};   // measured with this many recordings loaded (a failure is not repeated every second)
             if (!recordings.empty() && tried[(size_t)manual] != recordings.size())
             {
@@ -26948,39 +27074,32 @@ void MainComponent::syncTremulantRecorded()
             }
             if (recordings.empty()) tried[(size_t)manual] = 0;
         }
-        // (Only for the tremulant the rows NAME: it plays them whatever its rate. A tremulant that plays recordings by
-        // their speed alone - tremulantRecordedNow - needs no unticking: off its speed the engine leaves them alone,
-        // and an organ loaded with such a division is not made "changed" by this.)
-        if (const float speed = tremulantRecordingsHz(manual); config.tremulantRecorded && speed > 0.0f && std::abs(config.tremulantRateHz - speed) > 0.011f
-            && anyTremmedRows(manual))
-        {
-            // The rate was moved (a slider, MIDI, the Editor): the recording cannot follow - the model plays.
-            config.tremulantRecorded = false;
-            CrashHandler::note("Tremulant of division " + juce::String(manual) + ": the rate " + juce::String(config.tremulantRateHz, 2) + " Hz is not the recorded "
-                + juce::String(speed, 2) + " Hz - the model plays (\"Recorded tremulant\" unticked)");
-            configurationDirty = true;
-            saveSettings();
-        }
+        // 0.9.156: the tick is no longer taken off when the rate leaves a recorded speed - the engine plays a
+        // recording only while its tremulant runs at ITS speed, and the tick is SHOWN on only then
+        // (tremulantRecordedNow). Before, a rate set to the speed of a stop moved in from another division took the
+        // tick off, because it was not the one speed of the division.
         engine.setManualTremulantRecorded(manual, config.tremulantRecorded);
     }
-    // Every recording knows the speed of the tremulant it names: another tremulant that shakes its stop's division
-    // plays it when it runs at that speed (a stop moved to another division).
+    // (a speed measured just now is in the rows' answers only at the next call - a second later)
     bool captions = false;
+    juce::StringArray waiting;
     for (auto* stop : engine.getStops())
     {
         if (stop->tremmedOfPtr == nullptr || stop->tremmedManual < 0 || stop->tremmedManual >= SamplerEngine::maxManuals) continue;
-        const float hz = manualConfigs[(size_t)stop->tremmedManual].tremulantRecordedHz;
+        const auto row = speedOfRow.find({ stop->primaryManual, stopBuildKey(stop->name) });
+        const float hz = row != speedOfRow.end() ? row->second : manualConfigs[(size_t)stop->tremmedManual].tremulantRecordedHz;
         if (std::abs(stop->tremmedHz - hz) > 0.0005f) engine.setRecordingSpeed(stop, hz);
         const bool has = engine.recordingHasTremulant(stop);
         if (const auto known = recordingTremulantSeen.find(stop->serial); known == recordingTremulantSeen.end() || known->second != has)
         {
             recordingTremulantSeen[stop->serial] = has;
             captions = true;
-            if (!has)
-                CrashHandler::note("Recorded tremulant: \"" + stop->name + "\" (division " + juce::String(stop->primaryManual) + ") names the tremulant of division " + juce::String(stop->tremmedManual)
-                    + ", which does not shake this division, and the tremulant here does not run at its " + juce::String(hz, 2) + " Hz - the stop plays with the model");
+            if (!has) waiting.add("\"" + stop->name + "\" (division " + juce::String(stop->primaryManual) + ", " + juce::String(hz, 2) + " Hz)");
         }
     }
+    if (!waiting.isEmpty())
+        CrashHandler::note("Recorded tremulants: " + juce::String(waiting.size()) + " recording(s) wait for a tremulant at their speed - the model plays their stops: "
+            + waiting.joinIntoString(", ").substring(0, 600));
     if (captions && voicer != nullptr) voicer->updateStopStates();   // the recordings' buttons say so
 }
 
@@ -26995,9 +27114,11 @@ void MainComponent::setTremmedRowDivision(int manual, const juce::String& name, 
         if (entry.isTransmission() || stopBuildKey(entry.name) != stopBuildKey(name)) continue;
         if (entry.isTremmed() && division >= 0)
         {
-            entry.tremmedManual = juce::jlimit(0, juce::jmin(manualCount, SamplerEngine::maxManuals - 1), division);
-            CrashHandler::note("Recorded tremulant: \"" + entry.name + "\" (division " + juce::String(manual) + ") is played by the tremulant of division " + juce::String(entry.tremmedManual));
+            retargetTremmedRow(entry, juce::jlimit(0, juce::jmin(manualCount, SamplerEngine::maxManuals - 1), division));   // 0.9.156: its speed stays its own
+            CrashHandler::note("Recorded tremulant: \"" + entry.name + "\" (division " + juce::String(manual) + ") is played by the tremulant of division " + juce::String(entry.tremmedManual)
+                + " at " + juce::String(tremmedRowSpeed(entry), 2) + " Hz");
             applyStopGroups();
+            syncTremulantRecorded();
             configurationDirty = true;
             saveSettings();
             if (voicer) voicer->rebuildUI(stopsContent, stopsViewport);
@@ -27007,6 +27128,7 @@ void MainComponent::setTremmedRowDivision(int manual, const juce::String& name, 
         {
             // "No": an ordinary row of the stop folder again (its samples are kept; the fills of a stop come with the reload).
             entry.tremmedManual = -1;
+            entry.tremmedHz = 0.0f;
             CrashHandler::note("Recorded tremulant: \"" + entry.name + "\" (division " + juce::String(manual) + ") is an ordinary stop of its folder again");
             configurationDirty = true;
             saveSettings();
@@ -27645,6 +27767,7 @@ juce::var MainComponent::stopBuildToVar(const ManualConfig::StopBuild& build)
         if (entry.noiseKey.isNotEmpty()) item->setProperty("noise", entry.noiseKey);   // 0.9.132: the row is a noise's button
         if (!entry.formerKeys.isEmpty()) item->setProperty("former", juce::var(entry.formerKeys));   // 0.9.153: where the row stood before
         if (entry.tremmedManual >= 0) item->setProperty("tremmed", entry.tremmedManual);   // 0.9.150: a recording with the tremulant of that division
+        if (entry.tremmedManual >= 0 && entry.tremmedHz > 0.0f) item->setProperty("tremmedHz", entry.tremmedHz);   // 0.9.156: its own speed (it names another tremulant than it came with)
         if (entry.sampleOffsetSet || entry.sampleOffset != 0) item->setProperty("sampleOffset", entry.sampleOffset);   // present = known (0.8.158)
         juce::Array<juce::var> folders;
         for (const auto& [perspective, ref] : entry.folders)
@@ -27691,6 +27814,7 @@ MainComponent::ManualConfig::StopBuild MainComponent::stopBuildFromVar(const juc
             if (item.hasProperty("tremmed"))   // 0.9.150: the second level - always a nested row
             {
                 entry.tremmedManual = juce::jlimit(0, SamplerEngine::maxManuals - 1, (int)item.getProperty("tremmed", 0));
+                entry.tremmedHz = juce::jlimit(0.0f, 20.0f, (float)(double)item.getProperty("tremmedHz", 0.0));
                 entry.child = true;
             }
             entry.sampleOffset = juce::jlimit(-48, 48, (int)item.getProperty("sampleOffset", 0));
@@ -28791,6 +28915,8 @@ void MainComponent::showStopBuildingDialog(int)
                 }
                 block.front().child = false;
                 block.front().tremmedManual = -1;   // 0.9.150: a recording moved alone into another division is a row of its own there (indent it again under its stop)
+                block.front().tremmedHz = 0.0f;
+                for (auto& entry : block) owner.tremmedRowFollowsItsStop(entry, m2);   // 0.9.156: "Tremmed by" follows the stop into its new division
             }
             auto& target = drafts[(size_t)m2].entries;
             p2 = juce::jmin(p2, target.size());
@@ -28995,7 +29121,7 @@ void MainComponent::showStopBuildingDialog(int)
                     // (left); an indented stop dragged right once more becomes the recording of the row above it.
                     if (entry != nullptr && entry->isTremmed())
                     {
-                        if (dx < 0) { entry->tremmedManual = -1; orderChanged.insert(rows[i]->manual); }
+                        if (dx < 0) { entry->tremmedManual = -1; entry->tremmedHz = 0.0f; orderChanged.insert(rows[i]->manual); }
                         rebuildGrid();
                         return;
                     }
@@ -29184,7 +29310,7 @@ void MainComponent::showStopBuildingDialog(int)
                     if (auto* e = entryOf(i))
                     {
                         const int id = rows[i]->tremmedBox->getSelectedId();
-                        if (id > 0) e->tremmedManual = id - 1;
+                        if (id > 0) owner.retargetTremmedRow(*e, id - 1);   // 0.9.156: the row keeps the speed it was recorded at
                         tremmedFresh.erase({ rows[i]->manual, stopBuildKey(e->name) });
                         auto& box = *rows[i]->tremmedBox;
                         box.removeColour(juce::ComboBox::outlineColourId); box.removeColour(juce::ComboBox::textColourId); box.removeColour(juce::ComboBox::arrowColourId);
@@ -31342,6 +31468,7 @@ void MainComponent::loadSettings()
     }
     engine.setPerspectivePatterns(readPatterns("perspectivePatterns", SamplerEngine::defaultPerspectivePatterns()));
     mergeApplicationPatterns();   // 0.8.213: what this computer's user added stays, whatever the file carries
+    repairTremmedRowTargets();    // 0.9.156: a recording that names a tremulant which does not shake its division (a stop moved before 0.9.156)
     // ========== KONEC NOVÉ ČÁSTI ==========
 }
 
@@ -34784,8 +34911,9 @@ void MainComponent::showFeatureSettings(int manualIndex, const juce::String& fea
             [this, m](uint8_t mask) { manualConfigs[(size_t)m].tremulantTargetMask = mask; engine.setManualTremulantTargets(m, mask); configurationDirty = true; saveSettings(); });
     if (feature == "tremulant" && tremulantHasRecordings(m))   // 0.9.150: the stops recorded with this tremulant play their recordings - the same tick as in the Divisions dialog and the Editor
         content->setTick([this, m] { return tremulantRecordedText(m); },
-            "The stops recorded with this tremulant running (the rows of the Stop List's second level) play their RECORDED samples while it is on - at the speed they were "
-            "recorded at, which the rate is set to. Move the rate and the tick goes: the tremulant model plays every stop instead. Tick it again and the rate returns to the recorded one.",
+            "The stops recorded with this tremulant running (the rows of the Stop List's second level) play their RECORDED samples while it is on - each whenever the rate "
+            "stands at the speed it was recorded at (the speeds are named here). At any other rate the tremulant model plays, and the tick shows off; a click then sets the "
+            "nearest recorded speed. A click on the shown tick: the model plays whatever the rate.",
             "Recorded tremulants", [this, m] { return tremulantRecordedNow(m); },
             [this, m](bool on) { setTremulantRecorded(m, on); }, [this, m] { return (double)manualConfigs[(size_t)m].tremulantRateHz; });
     const int height = content->neededHeight();
@@ -39968,15 +40096,15 @@ void MainComponent::showConfigurationEditor()
                 addSlider("Tremulant rate", 2.0, 11.0, 0.1, " Hz", config.tremulantRateHz, config.tremulantRateDefault(4.4),   // 0.9.150: the definition's speed, else the recordings'
                     [&config, applyTremulant](double value) { config.tremulantRateHz = (float)value; applyTremulant(); });
                 // 0.9.150: the same tick as under the rate in the Divisions dialog and in the right-click Tremulant settings.
-                addToggle("Tremulant: recorded samples", o.tremulantRecordedNow(manual), [&o, manual](bool state)
+                addToggle("Tremulant: recorded samples", o.tremulantRecordedNow(manual), [&o, manual](bool)
                     {
-                        o.setTremulantRecorded(manual, state);
+                        o.setTremulantRecorded(manual, !o.tremulantRecordedNow(manual));   // 0.9.156: by what is true NOW (the rate above may have moved since this row was drawn)
                         juce::Component::SafePointer<MainComponent> safe(&o);
                         juce::MessageManager::callAsync([safe] { if (safe != nullptr) safe->refreshConfigurationEditor(); });   // the rate above went back to the recorded one
                     },
                     "The stops recorded with this tremulant running (the rows of the Stop List's second level) play their recorded samples while it is on, "
-                    "at the speed they were recorded at (" + (o.tremulantRecordingsHz(manual) > 0.0f ? juce::String(o.tremulantRecordingsHz(manual), 2) + " Hz" : juce::String("not known yet"))
-                    + "): the rate is set to it. Move the rate and this goes off - the tremulant model plays every stop. No such stops in the organ: it does nothing.",
+                    "each whenever the rate stands at the speed it was recorded at - " + o.tremulantRecordedText(manual) + ". At any other rate the tremulant model plays; "
+                    "ticking this then sets the nearest recorded speed. No such stops in the organ: it does nothing.",
                     "Tremulant: recorded samples");
                 addSlider("Tremulant depth", 0.0, 50.0, 0.1, " cents", config.tremulantDepthCents, 6.0,
                     [&config, applyTremulant](double value) { config.tremulantDepthCents = (float)value; applyTremulant(); });

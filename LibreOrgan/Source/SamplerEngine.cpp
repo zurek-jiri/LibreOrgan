@@ -6791,13 +6791,17 @@ struct SamplerEngine::Impl
     // with a tremulant go by the same division (before, they asked the division of the pressed KEY: through a
     // transmission the recording stayed silent beside a running home tremulant).
     static int homeOf(const Stop* stop) noexcept { return juce::jlimit(0, maxManuals - 1, routeOwner(stop)->primaryManual); }
-    // Is this recording the one the tremulant 'driver' (on, set to its recordings) plays? The tremulant it names
-    // ("Tremmed by") first; another tremulant when it runs at the recording's speed and no other recording of the
-    // stop names it (a stop moved to another division; two recordings of one stop: the named one decides).
+    // Is this recording the one the tremulant 'driver' (on, set to its recordings) plays? 0.9.156: ONE rule - the
+    // tremulant runs at the speed the recording was made at (a recording of an unknown speed: any rate of the
+    // tremulant it names), and it is the tremulant the recording names ("Tremmed by"), else no other recording of
+    // the stop names it (two recordings of one stop: the named one decides). Before, the named tremulant played its
+    // recordings at any rate and the tick "Recorded tremulant" was taken off when the rate left ONE speed of the
+    // division - a stop moved into a division with recordings of another speed could never play its own.
     bool recordingAnswers(const Stop* recording, int driver) const noexcept
     {
-        if (recording->tremmedManual == driver) return true;
-        if (recording->tremmedHz <= 0.0f || std::abs(trem[(size_t)driver].rateHz.load(std::memory_order_relaxed) - recording->tremmedHz) > 0.011f) return false;
+        const bool atSpeed = recording->tremmedHz > 0.0f && std::abs(trem[(size_t)driver].rateHz.load(std::memory_order_relaxed) - recording->tremmedHz) <= 0.011f;
+        if (recording->tremmedManual == driver) return atSpeed || recording->tremmedHz <= 0.0f;
+        if (!atSpeed) return false;
         if (recording->tremmedOfPtr != nullptr)
             for (const auto* other : recording->tremmedOfPtr->tremmedAlternates)
                 if (other != recording && other->tremmedManual == driver) return false;
@@ -13252,16 +13256,20 @@ bool SamplerEngine::recordingHasTremulant(const Stop* recording) const
 {
     if (recording == nullptr || recording->tremmedOfPtr == nullptr) return true;
     const int home = juce::jlimit(0, maxManuals - 1, recording->tremmedOfPtr->primaryManual);
-    const int named = recording->tremmedManual;
-    if (named == home) return true;
-    if (named >= 0 && named < maxManuals && (impl->trem[(size_t)named].targetMask.load(std::memory_order_relaxed) & (1 << home)) != 0) return true;
-    // Its own tremulant does not shake this division (a stop moved here): a tremulant that does - the division's
-    // own, or another's that names the division among its targets - plays it when it runs at its speed.
-    if (recording->tremmedHz <= 0.0f) return false;
+    // 0.9.156: a tremulant that shakes the stop's division - its own, or another's that names the division among
+    // its targets - is set so that it would play this recording (the rule of recordingAnswers: its speed).
     for (int d = 0; d < maxManuals; ++d)
-        if ((d == home || (impl->trem[(size_t)d].targetMask.load(std::memory_order_relaxed) & (1 << home)) != 0)
-            && std::abs(impl->trem[(size_t)d].rateHz.load(std::memory_order_relaxed) - recording->tremmedHz) <= 0.011f) return true;
+        if ((d == home || (impl->trem[(size_t)d].targetMask.load(std::memory_order_relaxed) & (1 << home)) != 0) && impl->recordingAnswers(recording, d)) return true;
     return false;
+}
+
+// The recording sounds for a key struck NOW: the tremulant that shakes its stop's division is on, set to its
+// recorded samples, and plays this recording (tests and the hooks' state lines).
+bool SamplerEngine::recordingPlaysNow(const Stop* recording) const
+{
+    if (recording == nullptr || recording->tremmedOfPtr == nullptr || recording->samplesUnloaded) return false;
+    const int driver = impl->recordedDriverOf(Impl::homeOf(recording));
+    return driver >= 0 && impl->recordingAnswers(recording, driver);
 }
 
 bool SamplerEngine::stopHoldsSamples(const Stop* stop) noexcept

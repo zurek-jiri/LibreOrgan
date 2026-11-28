@@ -1055,7 +1055,8 @@ appended, or the same folder in a tree "OWTR" beside "OW"). Such a recording
 is a row of the **second level** of [The Stop List](#4-the-stop-list): it
 stands under its stop, indented twice, with *Tremmed* and the division whose
 tremulant plays it where other rows have their transmissions. While that
-tremulant runs and its tick *Recorded tremulant (N Hz)* is on, the recording
+tremulant runs at the speed the recording was made at and its tick *Recorded
+tremulant (N Hz)* is on, the recording
 sounds instead of the stop - through the stop's button, its transmissions and
 the couplers; the tremulant model is silent for it. A key or a perspective
 the recording has no files for plays the plain pipe with the model. The
@@ -1064,9 +1065,11 @@ keyboard plays the pipes - a transmission trembles with its home division.
 
 - **The tick** stands beside the tremulant's rate in the Divisions dialog, in
   the right-click *Tremulant settings...* and in the Configuration Editor
-  ([Tremulant: recorded samples](#tremulant-recorded-samples)). The rate is
-  set to the speed of the recording. Move the rate and the tick goes: the
-  model plays every stop. Tick it again and the rate is back.
+  ([Tremulant: recorded samples](#tremulant-recorded-samples)) and names the
+  speeds of the recordings this tremulant plays. A recording comes on by
+  itself whenever the rate stands at its speed; at any other rate the model
+  plays and the tick shows off - a click then sets the nearest recorded
+  speed. A click on the shown tick: the model plays whatever the rate.
 - **In the voicing** of the stop the recording is a row of its own under it
   (a tree shows the levels) with its own stop volume, volume, treble and
   attack per key and release crossfade - everything else is its stop's
@@ -1081,11 +1084,13 @@ keyboard plays the pipes - a transmission trembles with its home division.
   it); on the grid indent the stop under its stop and choose the division in
   its *Tremmed by* box. Transmissions of a stop moved there are deleted - the
   program asks first.
-- **A stop moved to another division** keeps its recording and the tremulant
-  it names. There any tremulant shaking that division plays it while it runs
-  at the recording's speed; until then the button of the recording says
-  *needs trem. at N Hz* and the stop plays with the model. The tick of that
-  division's tremulant sets the speed.
+- **A stop moved to another division** keeps its recording and the speed it
+  was recorded at; *Tremmed by* becomes the new division, unless the
+  tremulant it named shakes that division too. The new division's tremulant
+  plays it at the recording's speed - its tick then names two speeds when
+  the division has recordings of its own at another one. Until the rate
+  stands there the button of the recording says *needs trem. at N Hz* and
+  the stop plays with the model.
 - A tremulant switched under held keys crosses the pipes over in phase
   ([Recorded tremulant: crossfade](#recorded-tremulant-crossfade)); the
   release of a recording gets a share of the model
@@ -2518,10 +2523,10 @@ pitch sounding together pull each other into tune a little, as on one chest.
 ### Tremulant: recorded samples
 
 The tick *Recorded tremulant (N Hz)* of the division's tremulant - see
-[Recorded tremulants](#recorded-tremulants). On: the stops recorded with this
-tremulant play their recordings and the rate stands at the recorded speed.
-Moving the rate switches it off (the model plays); switching it on brings the
-rate back.
+[Recorded tremulants](#recorded-tremulants). On: each stop recorded with this
+tremulant plays its recording whenever the rate stands at the speed it was
+recorded at. At another rate the model plays and the tick shows off;
+switching it on then sets the nearest recorded speed.
 
 ### Tremulant depth
 

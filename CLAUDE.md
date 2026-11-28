@@ -7428,6 +7428,50 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   pictured, no crash; a Rural load with the catalog open. NOT run: Refresh's second try (no disk that fails once and
   mounts later), a load that really overlaps a running look (the look ended 1 s before the load began), a real mouse,
   another distribution (a password may come there). No Projucer resave (Linux): the VS2026 files say 0.9.154.
+  v0.9.155 RELEASED (CI green on all five at the first attempt, the releases are v0.9.155 and v0.9.149).
+  0.9.156 (28 Nov 2026 night, Linux; the user: a stop dragged to another division is played by the new division's
+  tremulant but "Tremmed by" still names the old one; then: "ani shodná rychlost na nové divizi nespustí tremmed
+  samply!!!! Ověřeno! Ono totiž nejde, aby byla ta rychlost nastavená a zároveň [zaškrtnuté] Recorded tremulant ...
+  nedomyšlené!" - RIGHT: in a division that HAS recordings of its own, syncTremulantRecorded unticked the tick as soon
+  as the rate left that division's ONE speed (tremulantRecordedHz), and ticking put the rate back; my 0.9.151 test had
+  moved a stop only into a division WITHOUT recordings of its own (Altenbruch's pedal). RULE: a move between
+  divisions is tested into a division that has the same kind of thing already, with other values). THE DESIGN NOW:
+  (1) THE SPEED BELONGS TO THE ROW: `Entry::tremmedHz` (JSON "tremmedHz"; 0 = the recorded speed of the tremulant it
+  names; stamped by `retargetTremmedRow(entry, division)` the moment the row names another tremulant, cleared again
+  when equal to the new one's), `tremmedRowSpeed(entry)`, `tremulantShakes(tremulant, division)` (own or target bit).
+  (2) `tremmedRowFollowsItsStop(entry, division)` at EVERY move of a stop across divisions (moveStopToDivision = the
+  grid; the Stop List dialog's block move): an unstamped row whose tremulant shakes the new division stays (a general
+  tremulant); else the tremulant whose recordedHz is the row's speed - the new division's own first, then another that
+  shakes it (a stop moved BACK finds its own again) -, else the named one when it shakes the division, else the
+  division's own. `repairTremmedRowTargets()` at the end of loadSettings does the same for rows naming a tremulant
+  that does not shake their division (files of 0.9.151-0.9.155; only with a known speed). It also caught a row of the
+  user's own last organ ("SW_Dulcian tremmed", division 2 naming tremulant 3): such a row could never play by its
+  name before. The folder way's "neighbouring division as a guess" (0.9.150) is taken back to the own division by
+  this at the SECOND load (the first has no measured speed yet) - seen, left. (3) ENGINE, ONE RULE:
+  `recordingAnswers(recording, driver)` = the driver runs at the recording's `tremmedHz` (unknown speed: the named
+  tremulant at any rate) AND it is the named one, else no other recording of the stop names it;
+  `recordingHasTremulant` = some tremulant shaking the home division answers; `recordingPlaysNow` (hooks' state).
+  (4) THE TICK: never unticked by the program; `tremulantRecordingSpeeds(manual)` mirrors the engine's rule from the
+  tables (per division it shakes, per stop's group of recordings: those naming it, or all of a stop none names it);
+  shown on = flag && the rate at one of the speeds; text "Recorded tremulant (4.8 / 6.4 Hz)"; setTremulantRecorded
+  (on) sets the NEAREST speed when the rate stands at none; the Editor's toggle acts by `!tremulantRecordedNow` (its
+  drawn state may be stale); the measurement of a division's speed leaves out recordings with a speed of their own
+  (else a stop moved into a division without recordings would set that division's rate by itself). (5) Divisions
+  dialog: the tick is the first thing UNDER the unfolding "Tremulant" heading (the user: above the heading the rate
+  alone). Hook act ORGAN_TEST_TREMMED "<s>|move|<division>|<stop part>|<target division>" (moveStopToDivision, any
+  number of moves in one run); the state line says per recording its speed and PLAYS / silent / waits for its speed,
+  per tremulant the tick's text and whether it shows on. TESTED (the published Altenbruch zip of the clone, unpacked
+  to /tmp/lo156/cfg, loaded as portable; ~/tools/test_0136.sh with CFG=): RP_Gedackt8 RW -> HW: trRP "Tremmed by" 1
+  -> 2 at 6.40 Hz, TR stays 2; tick of HW "(4.8 / 6.4 Hz)"; 4.8 -> TR PLAYS, 6.4 -> trRP PLAYS, 5.5 -> none + shown
+  off, tick on -> 4.8; back to RW: trRP names 1 again, HW's tick "(4.8 Hz)". BY EAR'S STAND-IN (depth 0 copy = the
+  model is steady; ORGAN_TEST_RECORD of key 60 on division 2, the rate cycling; /tmp/lo156/py/env_rate.py <wav> =
+  the level envelope's rate per 2 s): 4.83 Hz -> 6.27 Hz -> steady -> 4.8 -> 6.27 -> steady, level within 0.7 dB.
+  Divisions dialog pictured. NOT run: the Stop List dialog's move + Apply, the "Tremmed by" combos by a mouse, the
+  load-time repair on a file of his with a moved stop (it ran on his settings at the test's start only), a
+  transmission of the moved stop (same home-division rule as 0.9.151, not run again), self-test / kerneltest (no
+  render-path change), Windows / macOS (not compiled). TEST SCRIPT LESSON: `until ! pgrep -f "[t]est_x.sh"` in a
+  command that ALSO runs test_x.sh later waits for ever (the shell's own command line holds the name): 8 minutes
+  lost - never wait on a name the waiting command itself contains.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

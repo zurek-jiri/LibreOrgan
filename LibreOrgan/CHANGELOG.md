@@ -12,6 +12,26 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.156] - 2026-11-28
+
+### Fixed
+- Recorded tremulants, a stop dragged into another division: its recording kept "Tremmed by" the old division, whose
+  tremulant no longer acts on it; and in a division that has recordings of its own at another speed it could never
+  play - the tick "Recorded tremulant" went off as soon as the rate left that division's one speed, and ticking it
+  put the rate back.
+
+### Changed
+- The speed a recording was made at belongs to the recording's row. A stop moved to another division (on the grid
+  or in the Stop List) takes "Tremmed by" along: the new division's tremulant, unless the tremulant it named shakes
+  that division too; moved back, it finds the tremulant it was recorded with again. A file saved with such a stop
+  before is put right when it is loaded.
+- One rule for what sounds: a tremulant plays a recording while it runs at that recording's speed; at any other rate
+  the tremulant model plays.
+- The tick "Recorded tremulant" names every speed its tremulant plays ("4.8 / 6.4 Hz"), is no longer taken off when
+  the rate moves, and shows on whenever the rate stands at one of the speeds. A click on the tick that shows off
+  sets the nearest recorded speed; a click on the shown tick lets the model play. Divisions dialog, Tremulant
+  settings and Configuration Editor alike.
+
 ## [0.9.155] - 2026-11-28
 
 ### Fixed

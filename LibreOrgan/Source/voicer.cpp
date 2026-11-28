@@ -189,8 +189,9 @@ juce::String StopRow::caption() const
     {
         const juce::String name = "Tremmed " + divisionNames[juce::jlimit(0, 7, stop->tremmedManual)].replace("Pedal", "P.");
         if (!SamplerEngine::stopHoldsSamples(stop)) return name + (stop->reloading.load(std::memory_order_relaxed) ? "  (loading)" : "  (not loaded)");
-        // Its stop lives in a division the tremulant it names does not shake (a stop moved there), and the tremulant
-        // of that division does not run at its speed: nothing can play it as things stand - said on the button.
+        // 0.9.156: no tremulant that shakes its stop's division runs at the speed it was recorded at (the rate was
+        // moved, or its stop came from a division with another speed): nothing plays it as things stand - said on
+        // the button.
         if (!engine.recordingHasTremulant(stop))
         {
             // The user's wording ("needs trem. at ... Hz"): it tells that the recording comes on by itself once the
@@ -644,8 +645,8 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
     if (tremmedRow())
     {
         stopButton.setTooltip("A recording of the stop above with a tremulant running. Click: its samples into the memory, or out of it (the stop then plays with the tremulant model). "
-            "\"needs trem. at N Hz\": the stop stands in a division the tremulant named here does not shake - set that division's tremulant to this speed "
-            "(its tick \"Recorded tremulant\"), or choose it in \"Tremmed by\". "
+            "\"needs trem. at N Hz\": no tremulant that shakes its stop's division runs at the speed it was recorded at - set the rate of the tremulant "
+            "named here to this speed (or click its tick \"Recorded tremulant\") and it comes on by itself. "
             "It is not a stop: no place in combinations, crescendo or Tutti.");
         stopButton.getProperties().set("manualChapter", "Recorded tremulants");
     }

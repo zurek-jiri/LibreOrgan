@@ -1495,6 +1495,7 @@ public:
     // tremulant the recording names ("Tremmed by") first; another tremulant shaking that division plays it when it
     // runs at the recording's speed and no other recording of the stop names it (a stop moved to another division).
     void setRecordingSpeed(Stop* recording, float hz);          // the speed of the tremulant it was recorded with
+    bool recordingPlaysNow(const Stop* recording) const;        // 0.9.156: a key struck now sounds this recording
     bool recordingHasTremulant(const Stop* recording) const;    // false: no tremulant shaking its home division can play it as things stand
     // The rows of the second level changed (MainComponent::applyStopGroups): held keys are looked at again.
     void tremmedStopsChanged();

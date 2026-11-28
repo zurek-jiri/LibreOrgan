@@ -645,6 +645,10 @@ private:
                 // button, no alias and no transmissions. 'child' is ALWAYS true with it (every rule for nested rows
                 // holds). Saved as "tremmed": <division>; -1 = an ordinary row. Its own flag - never a guess.
                 int tremmedManual = -1;
+                // 0.9.156: the speed (Hz) this recording was made at, carried by the ROW from the moment it names
+                // another tremulant than the one it came with (its stop moved to another division, "Tremmed by"
+                // chosen by hand); 0 = the recorded speed of the tremulant it names. Saved as "tremmedHz".
+                float tremmedHz = 0.0f;
                 bool isTremmed() const noexcept { return tremmedManual >= 0 && trSource.isEmpty(); }
                 int sampleOffset = 0;                         // the stop's transposition: the files' numbers minus the keys they land on (0.8.155; Stop List "Transp.")
                 bool sampleOffsetSet = false;                 // known ("sampleOffset" in the file: a definition, the user, or found before); unset: the loader finds it from the smpl pitches (0.8.158)
@@ -1016,13 +1020,19 @@ private:
     bool tremmedRowsLoaded(int tremulantManual) const;                              // ... and in the memory
     static void setTremmedRowsLoadedInVar(juce::var& configuration, bool load);    // the load box's tick "Recorded tremulants": every folder of every recording of a configuration var
     static bool varHasTremmedRows(const juce::var& configuration, bool* anyToLoad = nullptr);
-    void setTremulantRecorded(int manual, bool recorded);                           // the tick "Recorded tremulant (N Hz)": the rate back to the recorded one
-    float tremulantRecordingsHz(int manual) const;                                  // the speed of the recordings this division's tremulant can play (its "Tremmed by" rows, else those of the stops living in its division); 0 = none
+    void setTremulantRecorded(int manual, bool recorded);                           // the tick "Recorded tremulant (N Hz)": on = the recordings may play (the rate goes to the nearest recorded speed when it stands at none)
+    // 0.9.156: the SPEED belongs to the recording's row, and one tremulant may play recordings of several speeds.
+    float tremmedRowSpeed(const ManualConfig::StopBuild::Entry& entry) const;       // the row's own, else the recorded speed of the tremulant it names
+    bool tremulantShakes(int tremulant, int division) const;                        // its own division, or one of its targets
+    void retargetTremmedRow(ManualConfig::StopBuild::Entry& entry, int division);   // "Tremmed by" set: the row keeps the speed it was recorded at
+    bool tremmedRowFollowsItsStop(ManualConfig::StopBuild::Entry& entry, int division);   // its stop stands in 'division' now: named anew when its tremulant does not shake it
+    void repairTremmedRowTargets();                                                 // at a load: rows naming a tremulant that does not shake their division
+    std::vector<float> tremulantRecordingSpeeds(int manual) const;                  // the speeds of the recordings this division's tremulant plays, ascending
     bool tremulantHasRecordings(int manual) const;                                  // the tick "Recorded tremulant" is shown for this division
-    bool tremulantRecordedNow(int manual) const;                                    // the tick as shown: on and the rate at the recordings' speed
-    std::map<juce::uint64, bool> recordingTremulantSeen;                            // Stop::serial of a recording -> a tremulant can play it (logged and captioned on a change)
-    void syncTremulantRecorded();                                                   // the ticks to the engine (a rate that left the recorded one unticks)
-    juce::String tremulantRecordedText(int manual) const;                           // "Recorded tremulant (4.8 Hz)" or the reason it cannot be ticked
+    bool tremulantRecordedNow(int manual) const;                                    // the tick as shown: on and the rate at one of the recordings' speeds
+    std::map<juce::uint64, bool> recordingTremulantSeen;                            // Stop::serial of a recording -> a tremulant can play it (captioned on a change)
+    void syncTremulantRecorded();                                                   // the ticks and the recordings' speeds to the engine
+    juce::String tremulantRecordedText(int manual) const;                           // "Recorded tremulant (4.8 / 6.4 Hz)"
     void reloadDivisionTrees(int manual);   // unloads the division and loads its trees again (with the map when active)
     // onlyTree: load just that pool tree into the divisions (nothing is unloaded first).
     void reloadDivisions(const std::vector<int>& manuals, const juce::String& onlyTree = {}, bool nothingToRead = false);
