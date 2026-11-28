@@ -1067,9 +1067,10 @@ keyboard plays the pipes - a transmission trembles with its home division.
   the right-click *Tremulant settings...* and in the Configuration Editor
   ([Tremulant: recorded samples](#tremulant-recorded-samples)) and names the
   speeds of the recordings this tremulant plays. A recording comes on by
-  itself whenever the rate stands at its speed; at any other rate the model
-  plays and the tick shows off - a click then sets the nearest recorded
-  speed. A click on the shown tick: the model plays whatever the rate.
+  itself whenever the rate stands at its speed - the tick's text is orange
+  then; at any other rate the model plays and the text is white - a click
+  then sets the nearest recorded speed. Unticked, the model plays whatever
+  the rate.
 - **In the voicing** of the stop the recording is a row of its own under it
   (a tree shows the levels) with its own stop volume, volume, treble and
   attack per key and release crossfade - everything else is its stop's
@@ -2525,8 +2526,8 @@ pitch sounding together pull each other into tune a little, as on one chest.
 The tick *Recorded tremulant (N Hz)* of the division's tremulant - see
 [Recorded tremulants](#recorded-tremulants). On: each stop recorded with this
 tremulant plays its recording whenever the rate stands at the speed it was
-recorded at. At another rate the model plays and the tick shows off;
-switching it on then sets the nearest recorded speed.
+recorded at (the tick in the Divisions dialog is orange then). At another
+rate the model plays and a click sets the nearest recorded speed.
 
 ### Tremulant depth
 

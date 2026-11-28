@@ -1029,7 +1029,9 @@ private:
     void repairTremmedRowTargets();                                                 // at a load: rows naming a tremulant that does not shake their division
     std::vector<float> tremulantRecordingSpeeds(int manual) const;                  // the speeds of the recordings this division's tremulant plays, ascending
     bool tremulantHasRecordings(int manual) const;                                  // the tick "Recorded tremulant" is shown for this division
-    bool tremulantRecordedNow(int manual) const;                                    // the tick as shown: on and the rate at one of the recordings' speeds
+    bool tremulantRecordedNow(int manual) const;                                    // the tick as shown: what the user set (never taken off by the program)
+    bool tremulantWaitsForSpeed(int manual) const;                                  // ticked, but the rate stands at no recorded speed (the model plays; the tick's text is white - orange while the recordings play)
+    void clickTremulantRecorded(int manual);                                        // a click on the tick (off -> on; on away from every speed -> the nearest speed; on at a speed -> off)
     std::map<juce::uint64, bool> recordingTremulantSeen;                            // Stop::serial of a recording -> a tremulant can play it (captioned on a change)
     void syncTremulantRecorded();                                                   // the ticks and the recordings' speeds to the engine
     juce::String tremulantRecordedText(int manual) const;                           // "Recorded tremulant (4.8 / 6.4 Hz)"

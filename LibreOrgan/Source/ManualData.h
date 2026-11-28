@@ -1081,9 +1081,10 @@ static const char* const kManualText_part5 =
     "  the right-click *Tremulant settings...* and in the Configuration Editor\n"
     "  ([Tremulant: recorded samples](#tremulant-recorded-samples)) and names the\n"
     "  speeds of the recordings this tremulant plays. A recording comes on by\n"
-    "  itself whenever the rate stands at its speed; at any other rate the model\n"
-    "  plays and the tick shows off - a click then sets the nearest recorded\n"
-    "  speed. A click on the shown tick: the model plays whatever the rate.\n"
+    "  itself whenever the rate stands at its speed - the tick's text is orange\n"
+    "  then; at any other rate the model plays and the text is white - a click\n"
+    "  then sets the nearest recorded speed. Unticked, the model plays whatever\n"
+    "  the rate.\n"
     "- **In the voicing** of the stop the recording is a row of its own under it\n"
     "  (a tree shows the levels) with its own stop volume, volume, treble and\n"
     "  attack per key and release crossfade - everything else is its stop's\n"
@@ -1211,9 +1212,9 @@ static const char* const kManualText_part5 =
     "tries it every 2 seconds and plays again the moment it answers. A device that\n"
     "opened but gives no audio is reopened by itself; when that does not help, the\n"
     "DSP cell reads *no audio* and the Messages name it.\n"
-    "\n"
     ;
 static const char* const kManualText_part6 =
+    "\n"
     "**Playing into another program** (ReaRoute into REAPER and the like): that\n"
     "program's own audio device sets the pace. With an ASIO card behind it the\n"
     "route works like a card of this program's own. Through the Windows sound\n"
@@ -1413,9 +1414,9 @@ static const char* const kManualText_part6 =
     "- **Aggregated WASAPI**: several Windows devices joined into one with all\n"
     "  their channels; every device is a stereo pair in the channel list and the\n"
     "  ticked channels are the devices the route opens. Keep its buffer at 480\n"
-    "  samples or more (the Windows audio engine feeds 10 ms packets).\n"
     ;
 static const char* const kManualText_part7 =
+    "  samples or more (the Windows audio engine feeds 10 ms packets).\n"
     "\n"
     "Mixing ASIO and WASAPI routes in one organ works, at a price: less polyphony\n"
     "(the time is split between threads) and different latencies per division.\n"
@@ -1615,9 +1616,9 @@ static const char* const kManualText_part7 =
     "- **Buttons of their own.** Blower, zimbelstern and the like stand on the grid\n"
     "  of their division, under its stops: dragged, MIDI-learned, held by the\n"
     "  combinations like a stop. None is on by itself, the blower neither. Tutti\n"
-    "  leaves them alone; the general cancel leaves a blower running; PANIC\n"
     ;
 static const char* const kManualText_part8 =
+    "  leaves them alone; the general cancel leaves a blower running; PANIC\n"
     "  switches every one off. Their voicing row has the alias, the Stop volume,\n"
     "  a box per perspective and, for a noise that loops, *One-shot* (the file\n"
     "  once, whole, instead of the loop) and *Release xfade* where the loop has a\n"
@@ -1817,9 +1818,9 @@ static const char* const kManualText_part8 =
     "\n"
     "**Automatic** packs only what does not fit. The organ loads unpacked; when\n"
     "the memory runs short, the samples loaded so far are packed in the memory\n"
-    "itself (nothing is read from the disk again), the least played first: the\n"
     ;
 static const char* const kManualText_part9 =
+    "itself (nothing is read from the disk again), the least played first: the\n"
     "pedal, then the keys of the manuals from both ends inwards. The middle of\n"
     "the keyboards stays unpacked longest, so the polyphony pays least. The\n"
     "Messages say how much was packed. With packing *Off*, a load the memory\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "\n"
     "### Tremulant: volume change per cent of pitch\n"
     "\n"
-    "The level modulation per cent of pitch modulation (default 0.187 dB).\n"
     ;
 static const char* const kManualText_part10 =
+    "The level modulation per cent of pitch modulation (default 0.187 dB).\n"
     "\n"
     "### Recorded tremulant: crossfade\n"
     "\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "On: a release copy plays at the level relation the source's release has to\n"
     "its sustain. Off (default): at its own level.\n"
     "\n"
-    "### Filled pipes: loudness kept when pitch shifting\n"
     ;
 static const char* const kManualText_part11 =
+    "### Filled pipes: loudness kept when pitch shifting\n"
     "\n"
     "On (default): every shifted copy is brought to the loudness of its source.\n"
     "\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "\n"
     "### One-shot stops (folder contains)\n"
     "\n"
-    "Folders whose name matches play once without looping (chiff, percussion,\n"
     ;
 static const char* const kManualText_part12 =
+    "Folders whose name matches play once without looping (chiff, percussion,\n"
     "bells). Defaults: Chiff, Chimes, Tubular, Celesta, Harp, Glockenspiel. A\n"
     "pattern without a star matches anywhere, \"\\*x\" the end, \"x\\*\" the start.\n"
     "\n"
@@ -2553,8 +2554,8 @@ static const char* const kManualText_part12 =
     "The tick *Recorded tremulant (N Hz)* of the division's tremulant - see\n"
     "[Recorded tremulants](#recorded-tremulants). On: each stop recorded with this\n"
     "tremulant plays its recording whenever the rate stands at the speed it was\n"
-    "recorded at. At another rate the model plays and the tick shows off;\n"
-    "switching it on then sets the nearest recorded speed.\n"
+    "recorded at (the tick in the Divisions dialog is orange then). At another\n"
+    "rate the model plays and a click sets the nearest recorded speed.\n"
     "\n"
     "### Tremulant depth\n"
     "\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "### Plug-ins: the list\n"
     "\n"
     "Every effect plug-in found, by maker, and every plug-in file refused, with\n"
-    "the reason.\n"
     ;
 static const char* const kManualText_part13 =
+    "the reason.\n"
     "\n"
     "### Plug-ins: the refused once more\n"
     "\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "\n"
     "A clicked folder ([Sample folders not found](#sample-folders-not-found)) is searched from itself and up\n"
     "to four ancestors for the longest tail of the missing path that exists under\n"
-    "it; the tree found must hold at least one of the stop folders the rows\n"
     ;
 static const char* const kManualText_part14 =
+    "it; the tree found must hold at least one of the stop folders the rows\n"
     "expect, else the box refuses it; the other missing trees are looked for at\n"
     "the same place under the new prefix, then by their tails.\n"
     "\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "keep their difference with it off. The common part of a large retune (a1 = 440 Hz on an\n"
     "organ at 409 Hz, a big global pitch) is not played by speeding every pipe up:\n"
     "the route's voices of that retune are rendered into a bus and the bus is\n"
-    "resampled once with a proper sinc filter into the route's output, so the\n"
     ;
 static const char* const kManualText_part15 =
+    "resampled once with a proper sinc filter into the route's output, so the\n"
     "pipes keep their recorded speed and the images of the cheap kernel stay\n"
     "away. Up to three buses per route, joined within 6 cents. The cents that\n"
     "stay in the pipes themselves (temperament, detune) play through the linear\n"

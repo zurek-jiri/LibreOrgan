@@ -2752,6 +2752,7 @@ MainComponent::MainComponent()
                     CrashHandler::note("ORGAN_TEST_TREMMED: tremulant of division " + juce::String(division) + (config.tremulantEnabled ? " ON" : " off"));
                 }
                 else if (act == "recorded") o.setTremulantRecorded(division, parts[3].getIntValue() != 0);
+                else if (act == "tick") o.clickTremulantRecorded(division);   // "<s>|tick|<division>": a click on the tick "Recorded tremulant"
                 else if (act == "rate")
                 {
                     auto& config = o.manualConfigs[(size_t)division];
@@ -2800,7 +2801,7 @@ MainComponent::MainComponent()
                 for (int m = 0; m <= o.manualCount; ++m)
                     tremulants << " [" << m << ": " << (o.manualConfigs[(size_t)m].tremulantEnabled ? "on" : "off") << " " << juce::String(o.manualConfigs[(size_t)m].tremulantRateHz, 2) << " Hz, recorded "
                                << juce::String(o.manualConfigs[(size_t)m].tremulantRecordedHz, 2) << (o.manualConfigs[(size_t)m].tremulantRecorded ? " ticked" : " unticked")
-                               << ", \"" << o.tremulantRecordedText(m) << "\" shown " << (o.tremulantRecordedNow(m) ? "on" : "off") << ", targets " << (int)o.manualConfigs[(size_t)m].tremulantTargetMask << "]";
+                               << ", \"" << o.tremulantRecordedText(m) << "\" shown " << (o.tremulantRecordedNow(m) ? "on" : "off") << (o.tremulantRecordedNow(m) && !o.tremulantWaitsForSpeed(m) ? " ORANGE" : " white") << ", targets " << (int)o.manualConfigs[(size_t)m].tremulantTargetMask << "]";
                 CrashHandler::note("ORGAN_TEST_TREMMED " + parts.joinIntoString("|") + ": polyphony " + juce::String(o.engine.getCurrentPolyphony()) + "; tremulants" + tremulants
                     + "; " + juce::String(lines.size()) + " recording(s)" + (lines.isEmpty() ? juce::String() : ": " + lines.joinIntoString(" ; ").substring(0, 1800)));
             });
@@ -12806,12 +12807,15 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 // recordings; moving the rate unticks (the model plays); ticking brings the rate back.
                 {
                     auto& tick = tremulantRecordedButtons[(size_t)manual];
-                    tick.setColour(juce::ToggleButton::textColourId, onColour());
                     tick.setTooltip("The stops recorded with this tremulant running (the rows of the Stop List's second level) play their RECORDED samples while it is on - "
-                        "each whenever the rate stands at the speed it was recorded at (the speeds are named here). At any other rate the tremulant model plays, "
-                        "and the tick shows off; a click then sets the nearest recorded speed. A click on the shown tick: the model plays whatever the rate.");
+                        "each whenever the rate stands at the speed it was recorded at (the speeds are named here): this text is ORANGE then. At any other rate "
+                        "the tremulant model plays and the text is white; a click then sets the nearest recorded speed. Unticked: the model plays whatever the rate.");
                     tick.getProperties().set("manualChapter", "Recorded tremulants");
-                    tick.onClick = [this, manual] { this->owner.setTremulantRecorded(manual, tremulantRecordedButtons[(size_t)manual].getToggleState()); };
+                    tick.onClick = [this, manual]
+                    {
+                        this->owner.clickTremulantRecorded(manual);
+                        tremulantRecordedButtons[(size_t)manual].setToggleState(this->owner.tremulantRecordedNow(manual), juce::dontSendNotification);
+                    };
                     addChildComponent(tick);
                 }
                 // 0.9.88 (the user): which OTHER divisions this tremulant shakes too - like the wind's targets; the own
@@ -13367,6 +13371,8 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                         && owner.tremulantHasRecordings(manual);   // also a division a stop with recordings was moved into
                     tick.setButtonText(owner.tremulantRecordedText(manual));
                     tick.setToggleState(owner.tremulantRecordedNow(manual), juce::dontSendNotification);
+                    const auto colour = owner.tremulantRecordedNow(manual) && !owner.tremulantWaitsForSpeed(manual) ? onColour() : juce::Colours::white;   // 0.9.158: white; orange while the recordings play (ticked, the rate at a recorded speed)
+                    if (tick.findColour(juce::ToggleButton::textColourId) != colour) { tick.setColour(juce::ToggleButton::textColourId, colour); tick.repaint(); }
                     if (tick.isVisible() != shown) { tick.setVisible(shown); resized(); }
                 }
                 tremulantDepthSliders[(size_t)manual].setValue(config.tremulantDepthCents,
@@ -26978,14 +26984,32 @@ bool MainComponent::tremulantHasRecordings(int manual) const
     return anyTremmedRows(manual) || !tremulantRecordingSpeeds(manual).empty();
 }
 
-// The tick as it is SHOWN: on, and the rate stands at the speed of one of the recordings.
+// The tick as it is SHOWN: what the user set - the program never takes it off (the first 0.9.156 build showed it
+// off whenever the rate stood at no recorded speed: to the user that WAS the old self-unticking).
 bool MainComponent::tremulantRecordedNow(int manual) const
+{
+    return manual >= 0 && manual < SamplerEngine::maxManuals && manualConfigs[(size_t)manual].tremulantRecorded;
+}
+
+// Ticked, but the rate stands at none of the recordings' speeds: the model plays just now, and a click on the tick
+// sets the nearest recorded speed. THE COLOUR (the user, 0.9.158: "bílá je výchozí"): the tick's text is WHITE, and
+// ORANGE only while it is ticked and the rate stands at a recorded speed - the recordings play (0.9.157, never given
+// out, had it the other way round).
+bool MainComponent::tremulantWaitsForSpeed(int manual) const
 {
     if (manual < 0 || manual >= SamplerEngine::maxManuals || !manualConfigs[(size_t)manual].tremulantRecorded) return false;
     const auto speeds = tremulantRecordingSpeeds(manual);
-    if (speeds.empty()) return true;
-    for (const float speed : speeds) if (std::abs(manualConfigs[(size_t)manual].tremulantRateHz - speed) <= 0.011f) return true;
-    return false;
+    if (speeds.empty()) return false;
+    for (const float speed : speeds) if (std::abs(manualConfigs[(size_t)manual].tremulantRateHz - speed) <= 0.011f) return false;
+    return true;
+}
+
+// A click on the tick, wherever it stands: off -> on (the rate to the nearest recorded speed when it stands at
+// none); on with the rate away from every speed (orange) -> the nearest recorded speed, still on; on -> off.
+void MainComponent::clickTremulantRecorded(int manual)
+{
+    if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
+    setTremulantRecorded(manual, !manualConfigs[(size_t)manual].tremulantRecorded || tremulantWaitsForSpeed(manual));
 }
 
 juce::String MainComponent::tremulantRecordedText(int manual) const
@@ -34652,7 +34676,6 @@ void MainComponent::showFeatureSettings(int manualIndex, const juce::String& fea
         {
             hasTick = true;
             tickText = std::move(text); tickGet = std::move(get); firstSliderValue = std::move(firstSlider);
-            tick.setColour(juce::ToggleButton::textColourId, onColour());
             tick.setTooltip(tip);
             tick.getProperties().set("manualChapter", chapter);
             tick.onClick = [this, set] { if (set) set(tick.getToggleState()); timerCallback(); };
@@ -34660,11 +34683,14 @@ void MainComponent::showFeatureSettings(int manualIndex, const juce::String& fea
             timerCallback();
             startTimerHz(5);
         }
+        std::function<bool()> tickLit;
         void timerCallback() override
         {
             if (!hasTick) return;
             if (tickText) tick.setButtonText(tickText());
             if (tickGet) tick.setToggleState(tickGet(), juce::dontSendNotification);
+            const auto colour = tickLit && tickLit() ? onColour() : juce::Colours::white;   // 0.9.158: white; orange while the recordings play (ticked, the rate at a recorded speed)
+            if (tick.findColour(juce::ToggleButton::textColourId) != colour) { tick.setColour(juce::ToggleButton::textColourId, colour); tick.repaint(); }
             if (firstSliderValue && !sliders.empty() && !sliders.front()->isMouseButtonDown() && std::abs(sliders.front()->getValue() - firstSliderValue()) > 1.0e-6)
                 sliders.front()->setValue(firstSliderValue(), juce::dontSendNotification);
         }
@@ -34912,10 +34938,11 @@ void MainComponent::showFeatureSettings(int manualIndex, const juce::String& fea
     if (feature == "tremulant" && tremulantHasRecordings(m))   // 0.9.150: the stops recorded with this tremulant play their recordings - the same tick as in the Divisions dialog and the Editor
         content->setTick([this, m] { return tremulantRecordedText(m); },
             "The stops recorded with this tremulant running (the rows of the Stop List's second level) play their RECORDED samples while it is on - each whenever the rate "
-            "stands at the speed it was recorded at (the speeds are named here). At any other rate the tremulant model plays, and the tick shows off; a click then sets the "
-            "nearest recorded speed. A click on the shown tick: the model plays whatever the rate.",
+            "stands at the speed it was recorded at (the speeds are named here): this text is ORANGE then. At any other rate the tremulant model plays and the text is white; "
+            "a click then sets the nearest recorded speed. Unticked: the model plays whatever the rate.",
             "Recorded tremulants", [this, m] { return tremulantRecordedNow(m); },
-            [this, m](bool on) { setTremulantRecorded(m, on); }, [this, m] { return (double)manualConfigs[(size_t)m].tremulantRateHz; });
+            [this, m](bool) { clickTremulantRecorded(m); }, [this, m] { return (double)manualConfigs[(size_t)m].tremulantRateHz; });
+    if (feature == "tremulant") content->tickLit = [this, m] { return tremulantRecordedNow(m) && !tremulantWaitsForSpeed(m); };
     const int height = content->neededHeight();
     content->setSize(700, height);
     // Modeless (0.8.239): the rows act at once; the Configuration Editor is refreshed when the window closes.
@@ -40098,13 +40125,13 @@ void MainComponent::showConfigurationEditor()
                 // 0.9.150: the same tick as under the rate in the Divisions dialog and in the right-click Tremulant settings.
                 addToggle("Tremulant: recorded samples", o.tremulantRecordedNow(manual), [&o, manual](bool)
                     {
-                        o.setTremulantRecorded(manual, !o.tremulantRecordedNow(manual));   // 0.9.156: by what is true NOW (the rate above may have moved since this row was drawn)
+                        o.clickTremulantRecorded(manual);   // 0.9.156: by what is true NOW (the rate above may have moved since this row was drawn)
                         juce::Component::SafePointer<MainComponent> safe(&o);
                         juce::MessageManager::callAsync([safe] { if (safe != nullptr) safe->refreshConfigurationEditor(); });   // the rate above went back to the recorded one
                     },
                     "The stops recorded with this tremulant running (the rows of the Stop List's second level) play their recorded samples while it is on, "
                     "each whenever the rate stands at the speed it was recorded at - " + o.tremulantRecordedText(manual) + ". At any other rate the tremulant model plays; "
-                    "ticking this then sets the nearest recorded speed. No such stops in the organ: it does nothing.",
+                    "a click on this then sets the nearest recorded speed. Off: the model plays whatever the rate. No such stops in the organ: it does nothing.",
                     "Tremulant: recorded samples");
                 addSlider("Tremulant depth", 0.0, 50.0, 0.1, " cents", config.tremulantDepthCents, 6.0,
                     [&config, applyTremulant](double value) { config.tremulantDepthCents = (float)value; applyTremulant(); });

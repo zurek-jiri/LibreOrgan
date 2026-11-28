@@ -12,6 +12,14 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.158] - 2026-11-28
+
+### Fixed
+- The tick "Recorded tremulant" still looked as if the program took it off: 0.9.156 showed it unticked whenever the
+  rate stood at no recorded speed. It stays as it was set. Its text is white, and orange only while it is ticked
+  and the rate stands at a recorded speed - the recordings play. Ticked and white: the model plays, and a click
+  sets the nearest recorded speed; a click on the orange one switches it off. (0.9.157 was never given out.)
+
 ## [0.9.156] - 2026-11-28
 
 ### Fixed

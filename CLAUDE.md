@@ -7472,6 +7472,24 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   render-path change), Windows / macOS (not compiled). TEST SCRIPT LESSON: `until ! pgrep -f "[t]est_x.sh"` in a
   command that ALSO runs test_x.sh later waits for ever (the shell's own command line holds the name): 8 minutes
   lost - never wait on a name the waiting command itself contains.
+  0.9.158 (the same night; the user on 0.9.156: "se chová jako ta stará, je pořád oranžová (má být většinou bílá) a
+  při přechodu na nepodporovaný rate se odškrtne sama"; then, seeing my 0.9.157 TEST WINDOW: "JE TO NAOPAK. JE TO CELÉ
+  ORANŽOVÉ, A PŘI 4.8 BÍLÉ ... BÍLÁ JE VÝCHOZÍ"; and "KURVA ZVEDEJ ČÍSLA VERZI! JINAK NEVÍME, CO BĚŽÍ!" - I was about
+  to put a changed build on the desktop under the number 0.9.156 again): MY FAULTS: (a) point 5 of my own proposal
+  contradicted itself - "the program no longer unticks it" AND "the shown tick is on only at a recorded speed": to
+  him a tick that shows off IS unticked. (b) the colour guessed the wrong way round (0.9.157, deployed for a minute,
+  never run by him, never committed). NOW: `tremulantRecordedNow` = the flag alone (the tick is never shown off by
+  the program); the tick's TEXT is WHITE and ORANGE only while it is ticked and the rate stands at a recorded speed
+  = the recordings play (`tremulantRecordedNow && !tremulantWaitsForSpeed`; Divisions refresh, FeatureContent::
+  tickLit; the Editor's toggle keeps its plain text); `clickTremulantRecorded(manual)` in all three places: off ->
+  on (+ the nearest speed when the rate stands at none); ticked and white -> the nearest recorded speed; ticked and
+  orange -> off. Hook act ORGAN_TEST_TREMMED "<s>|tick|<division>"; the state line says "shown on ORANGE / white".
+  Tested: 4.8 and 6.4 -> ticked orange, 5.5 -> ticked white, click -> 4.8 orange, click -> off, click -> on.
+  RULES: (1) every exe copied to ~/Desktop (Linux) or C:\LibreOrgan is a NEW number BEFORE the copy - check the
+  number in the build against the one deployed last, every time; (2) "a state shown truthfully" must never reuse the
+  look of the thing the user asked to get rid of; (3) a colour meaning is ASKED or shown in a picture before it is
+  built - orange in this program = active / on (a lit button), never "attention"; (4) he watches my test windows:
+  what a test shows is taken for the product.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
