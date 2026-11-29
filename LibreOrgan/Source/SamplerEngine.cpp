@@ -6799,7 +6799,7 @@ struct SamplerEngine::Impl
     // division - a stop moved into a division with recordings of another speed could never play its own.
     bool recordingAnswers(const Stop* recording, int driver) const noexcept
     {
-        const bool atSpeed = recording->tremmedHz > 0.0f && std::abs(trem[(size_t)driver].rateHz.load(std::memory_order_relaxed) - recording->tremmedHz) <= 0.011f;
+        const bool atSpeed = recording->tremmedHz > 0.0f && std::abs(trem[(size_t)driver].rateHz.load(std::memory_order_relaxed) - recording->tremmedHz) <= recordedSpeedTolerance;
         if (recording->tremmedManual == driver) return atSpeed || recording->tremmedHz <= 0.0f;
         if (!atSpeed) return false;
         if (recording->tremmedOfPtr != nullptr)

@@ -1063,14 +1063,15 @@ the recording has no files for plays the plain pipe with the model. The
 tremulant that counts is the one shaking the stop's own division, whichever
 keyboard plays the pipes - a transmission trembles with its home division.
 
-- **The tick** stands beside the tremulant's rate in the Divisions dialog, in
-  the right-click *Tremulant settings...* and in the Configuration Editor
-  ([Tremulant: recorded samples](#tremulant-recorded-samples)) and names the
-  speeds of the recordings this tremulant plays. A recording comes on by
-  itself whenever the rate stands at its speed - the tick's text is orange
-  then; at any other rate the model plays and the text is white - a click
-  then sets the nearest recorded speed. Unticked, the model plays whatever
-  the rate.
+- **The tick** stands with the tremulant's settings in the Divisions dialog,
+  in the right-click *Tremulant settings...* and in the Configuration Editor
+  ([Tremulant: recorded samples](#tremulant-recorded-samples)) - only while
+  the organ holds recordings this tremulant plays - and names their speeds.
+  A recording comes on by itself whenever the rate stands at its speed - the
+  tick's text is orange then; at any other rate the model plays and the text
+  is white. Unticked, the model plays whatever the rate; the rate stays where
+  it is. Ticking it sets the nearest recorded speed when the rate stands at
+  none.
 - **In the voicing** of the stop the recording is a row of its own under it
   (a tree shows the levels) with its own stop volume, volume, treble and
   attack per key and release crossfade - everything else is its stop's
@@ -2526,8 +2527,9 @@ pitch sounding together pull each other into tune a little, as on one chest.
 The tick *Recorded tremulant (N Hz)* of the division's tremulant - see
 [Recorded tremulants](#recorded-tremulants). On: each stop recorded with this
 tremulant plays its recording whenever the rate stands at the speed it was
-recorded at (the tick in the Divisions dialog is orange then). At another
-rate the model plays and a click sets the nearest recorded speed.
+recorded at (the tick in the Divisions dialog is orange then); at another
+rate the model plays. Off: the model plays, the rate stays. Shown only while
+the organ holds such recordings.
 
 ### Tremulant depth
 

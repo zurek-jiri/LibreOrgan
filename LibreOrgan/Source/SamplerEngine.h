@@ -1494,6 +1494,9 @@ public:
     // plays the pipes (a transmission sounds through the home division: its swell, wind and tremulant). The
     // tremulant the recording names ("Tremmed by") first; another tremulant shaking that division plays it when it
     // runs at the recording's speed and no other recording of the stop names it (a stop moved to another division).
+    // 0.9.159: a tremulant "runs at a recording's speed" within half a step of the rate sliders (0.1 Hz) - a measured
+    // speed such as 6.25 Hz stands in a slider as 6.2 or 6.3, and +-0.011 Hz silenced the recording at the next touch.
+    static constexpr float recordedSpeedTolerance = 0.051f;
     void setRecordingSpeed(Stop* recording, float hz);          // the speed of the tremulant it was recorded with
     bool recordingPlaysNow(const Stop* recording) const;        // 0.9.156: a key struck now sounds this recording
     bool recordingHasTremulant(const Stop* recording) const;    // false: no tremulant shaking its home division can play it as things stand

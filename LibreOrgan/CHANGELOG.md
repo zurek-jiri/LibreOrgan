@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.159] - 2026-11-29
+
+### Fixed
+- The tick "Recorded tremulant" is a plain switch again: a click on a ticked box unticks it and the rate stays where
+  it is (0.9.158 moved the rate to the nearest recorded speed instead when it stood at none). Only ticking an
+  unticked box sets the nearest recorded speed.
+- The tick is shown by one rule in all three places (Divisions dialog, the right-click Tremulant settings, the
+  Configuration Editor): only while the organ holds recordings this tremulant plays. The Editor showed it always.
+- A tremulant plays a recording within 0.05 Hz of its speed (half a step of the rate sliders); it was 0.011 Hz, and a
+  measured speed such as 6.25 Hz, which a slider shows as 6.2 or 6.3, fell silent at the next touch of a slider.
+
 ## [0.9.158] - 2026-11-28
 
 ### Fixed

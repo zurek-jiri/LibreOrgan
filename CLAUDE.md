@@ -7490,6 +7490,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   look of the thing the user asked to get rid of; (3) a colour meaning is ASKED or shown in a picture before it is
   built - orange in this program = active / on (a lit button), never "attention"; (4) he watches my test windows:
   what a test shows is taken for the product.
+  0.9.159 (29 Nov 2026, Windows; the user: "yesterday, you were doing absurd things ... Revise entire code"; v0.9.158
+  had been released whole: CI green, five archives): THE THREE-STATE CLICK OF 0.9.158 WAS MY INVENTION AND IS GONE -
+  `clickTremulantRecorded` is a PLAIN SWITCH: ticked -> unticked, the rate STAYS where it is; unticked -> ticked, and
+  only then the rate goes to the nearest recorded speed when it stands at none (setTremulantRecorded). HIS RULE FOR
+  THE TICK'S PRESENCE ("zaškrtávátko se zobrazí pouze pokud existují nahrané tremulanty, to je čisté řešení"): in ALL
+  three places (Divisions under the unfolded Tremulant heading, right-click Tremulant settings, the Editor's row -
+  which showed it always) only while `tremulantHasRecordings(manual)`; never a greyed dead tick. His "on Windows 158
+  has no checkbox" = he had started the program on an EMPTY console (the log: "Started without a configuration" both
+  times) - and his saved configurations carry "divisionTremulantExpanded": false, so in Divisions the tick is under a
+  FOLDED heading until he unfolds it (his own placement of 0.9.156; told him). `SamplerEngine::recordedSpeedTolerance`
+  0.051 Hz (half a step of the rate sliders) in recordingAnswers, tremulantWaitsForSpeed and setTremulantRecorded - it
+  was 0.011: a measured speed like 6.25 Hz stands in a 0.1 Hz slider as 6.2 / 6.3 and the Divisions dialog's shared
+  slider lambda re-reads the rate from the slider at every move of Depth. Identity of speeds (runsAtItsSpeed, the
+  speeds' list) stays 0.011. RUN on a copy of his Altenbruch (%TEMP%\t0159, test_0127b.ps1 -Tag t0159): 5.5 Hz ticked
+  white -> click -> unticked at 5.5 -> click -> ticked, 6.4, orange; 6.35 Hz: orange and "RP_Gedackt8trRP" PLAYS;
+  Divisions and Tremulant settings pictured. NOT run: the Editor row (an `if` around the old addToggle), an empty
+  console in the Editor, Linux / macOS (CI). Windows caught up: reset --mixed origin/main, Projucer resave 0.9.159,
+  the LOCAL build deployed as C:\LibreOrgan\LibreOrgan_0.9.159.exe, the shortcut retargeted (it had pointed at
+  0.9.154 - he ran the CI exe of 0.9.158 out of the downloaded zip). LESSONS: a click rule is never invented - a tick
+  is a tick; when he says "X is missing on system Y", read that system's LOG for what was loaded before comparing code.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

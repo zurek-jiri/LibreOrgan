@@ -646,7 +646,7 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
     {
         stopButton.setTooltip("A recording of the stop above with a tremulant running. Click: its samples into the memory, or out of it (the stop then plays with the tremulant model). "
             "\"needs trem. at N Hz\": no tremulant that shakes its stop's division runs at the speed it was recorded at - set the rate of the tremulant "
-            "named here to this speed (or click its tick \"Recorded tremulant\") and it comes on by itself. "
+            "named here to this speed (its tick \"Recorded tremulant\" ticked) and it comes on by itself. "
             "It is not a stop: no place in combinations, crescendo or Tutti.");
         stopButton.getProperties().set("manualChapter", "Recorded tremulants");
     }
