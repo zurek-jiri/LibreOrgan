@@ -17080,7 +17080,13 @@ void MainComponent::askLoadOptions(juce::var configuration, const juce::String& 
     {
         juce::StringArray names, order, wanted;   // wanted: a perspective with at least one folder that is to be loaded
         if (const auto* lines = root->getProperty("perspectivePatterns").getArray())
-            for (const auto& line : *lines) order.add(line.toString().upToFirstOccurrenceOf(";", false, false).trim());
+        {
+            // 0.9.160: as the load itself orders them - the file's lines in their order only when the user made it.
+            std::vector<juce::String> fileLines;
+            for (const auto& line : *lines) fileLines.push_back(line.toString());
+            if (!(bool)root->getProperty("perspectiveOrderByUser")) fileLines = SamplerEngine::perspectiveLinesInDefaultOrder(fileLines);
+            for (const auto& line : fileLines) order.add(line.upToFirstOccurrenceOf(";", false, false).trim());
+        }
         if (const auto* divisions = root->getProperty("manualKeyboards").getArray())
             for (const auto& division : *divisions)
                 if (const auto* entries = division.getProperty("stopBuild", juce::var()).getProperty("entries", juce::var()).getArray())
@@ -19466,12 +19472,14 @@ namespace
     std::map<juce::String, bool> gIsDirectoryMemo;
     std::map<juce::String, bool> gIsDiskDirectoryMemo;   // 0.9.125: the disk alone (no archive asked)
     std::map<juce::String, std::vector<juce::File>> gChildDirectoriesMemo;
+    std::map<juce::String, std::pair<bool, juce::String>> gFingerprintMemo;   // 0.9.160: a tree's fingerprint verdict (see lookupTreeMatches)
     void setLookupMemo(bool on)
     {
         const std::lock_guard<std::mutex> lock(gLookupMemoLock);
         gIsDirectoryMemo.clear();
         gIsDiskDirectoryMemo.clear();
         gChildDirectoriesMemo.clear();
+        gFingerprintMemo.clear();
         gLookupMemoOn.store(on);
         if (on)
         {
@@ -19547,6 +19555,27 @@ namespace
         return result;
     }
 
+    // 0.9.160 (measured on Billerbeck: "Searching for the sample folders" 24 s and then 39 s more in which the
+    // window did not answer): a tree's fingerprint - three folders listed with their files' sizes - was checked
+    // again for every candidate path that led to the same place, and all of it once more when the organ was
+    // applied on the message thread. The verdict is kept for the load, per place and fingerprint.
+    bool lookupTreeMatches(const juce::File& tree, const juce::String& fingerprint, juce::String* why)
+    {
+        if (fingerprint.isEmpty()) return true;
+        if (!gLookupMemoOn.load()) return treeMatchesFingerprint(tree, fingerprint, why);
+        const auto key = tree.getFullPathName() + "\n" + fingerprint;
+        {
+            const std::lock_guard<std::mutex> lock(gLookupMemoLock);
+            if (const auto it = gFingerprintMemo.find(key); it != gFingerprintMemo.end()) { if (why != nullptr) *why = it->second.second; return it->second.first; }
+        }
+        juce::String reason;
+        const bool result = treeMatchesFingerprint(tree, fingerprint, &reason);
+        if (why != nullptr) *why = reason;
+        const std::lock_guard<std::mutex> lock(gLookupMemoLock);
+        if (gLookupMemoOn.load()) gFingerprintMemo[key] = { result, reason };
+        return result;
+    }
+
     juce::File firstExistingDirectory(const juce::Array<juce::File>& candidates)
     {
         for (const auto& candidate : candidates)
@@ -19576,7 +19605,7 @@ namespace
                 else found = resolveCaseInsensitive(candidate);
                 if (found == juce::File()) continue;
                 juce::String why;
-                if (treeMatchesFingerprint(found, fingerprint, &why)) return found;
+                if (lookupTreeMatches(found, fingerprint, &why)) return found;
                 if (refused != nullptr) refused->addIfNotAlreadyThere(found.getFullPathName() + " (" + why + ")");
             }
         return {};
@@ -19607,7 +19636,7 @@ namespace
             }
             if (found == juce::File()) continue;
             juce::String why;
-            if (fingerprint.isNotEmpty() && !treeMatchesFingerprint(found, fingerprint, &why))
+            if (fingerprint.isNotEmpty() && !lookupTreeMatches(found, fingerprint, &why))
             {
                 if (refused != nullptr) refused->addIfNotAlreadyThere(found.getFullPathName() + " (" + why + ")");
                 continue;
@@ -19671,7 +19700,7 @@ namespace
         auto fits = [&](const juce::File& found)
         {
             juce::String why;
-            if (treeMatchesFingerprint(found, fingerprint, &why)) return true;
+            if (lookupTreeMatches(found, fingerprint, &why)) return true;
             if (refused != nullptr) refused->addIfNotAlreadyThere(found.getFullPathName() + " (" + why + ")");
             return false;
         };
@@ -19679,12 +19708,24 @@ namespace
         for (const auto& candidate : candidates)
             if (lookupIsDiskDirectory(candidate) && fits(candidate)) { onDisk = candidate; break; }
         const double diskSpeed = onDisk != juce::File() ? sourceSpeed(onDisk, false) : 0.0;
-        const double bestArchive = juce::jmin(54.0 * (double)juce::jmax(1, juce::SystemStats::getNumPhysicalCpus()), 3000.0 * 1.6);
+        // 0.9.160: the fastest any archive that is READ here could be - of the archives chosen, on the disks they lie
+        // on. Before, "an archive on an NVMe disk" was assumed, so with archives remembered on a hard disk every
+        // candidate path of every tree was looked up in them and fingerprinted for nothing (a second a tree).
+        double bestArchive = 0.0;
+        if (onDisk != juce::File())
+            for (const auto& archive : SampleFiles::chosenArchives())
+            {
+                static const double diskOf[4] = { 80.0, 150.0, 410.0, 3000.0 };
+                bestArchive = juce::jmax(bestArchive, juce::jmin(54.0 * (double)juce::jmax(1, juce::SystemStats::getNumPhysicalCpus()),
+                                                                 diskOf[juce::jlimit(0, 3, DiskInfo::speedClassOf(archive))] * 1.6));
+                if (bestArchive > diskSpeed) break;
+            }
         if (onDisk == juce::File() || bestArchive > diskSpeed)
             for (const auto& candidate : candidates)
-                if (!lookupIsDiskDirectory(candidate) && lookupIsDirectory(candidate) && fits(candidate))
+                if (!lookupIsDiskDirectory(candidate) && lookupIsDirectory(candidate))
                 {
-                    if (onDisk == juce::File() || sourceSpeed(candidate, true) > diskSpeed) { inArchive = candidate; break; }
+                    if (onDisk != juce::File() && sourceSpeed(candidate, true) <= diskSpeed) continue;   // (never faster: not even fingerprinted)
+                    if (fits(candidate)) { inArchive = candidate; break; }
                 }
         if (inArchive != juce::File())
         {
@@ -31491,7 +31532,15 @@ void MainComponent::loadSettings()
         if (ignored.size() == 1 && ignored.front().trim().equalsIgnoreCase("trem")) ignored = SamplerEngine::defaultIgnoredPatterns();
         engine.setIgnoredPatterns(ignored);
     }
-    engine.setPerspectivePatterns(readPatterns("perspectivePatterns", SamplerEngine::defaultPerspectivePatterns()));
+    {
+        // 0.9.160 (the user: the load box of Billerbeck listed "Diffuse, Direct, Dry, Rear" - the file's lines stood
+        // as they had been learned over the years): the lines keep their order only when the USER made it (the flag
+        // below); else they take the default order (Dry, Semi-Dry, Front, default, Direct, Diffuse, Distant, others, Rear).
+        perspectiveOrderByUser = (bool)parsed.getProperty("perspectiveOrderByUser", false);
+        auto lines = readPatterns("perspectivePatterns", SamplerEngine::defaultPerspectivePatterns());
+        if (!perspectiveOrderByUser) lines = SamplerEngine::perspectiveLinesInDefaultOrder(lines);
+        engine.setPerspectivePatterns(lines);
+    }
     mergeApplicationPatterns();   // 0.8.213: what this computer's user added stays, whatever the file carries
     repairTremmedRowTargets();    // 0.9.156: a recording that names a tremulant which does not shake its division (a stop moved before 0.9.156)
     // ========== KONEC NOVÉ ČÁSTI ==========
@@ -32227,6 +32276,7 @@ void MainComponent::saveSettingsNow()
     juce::Array<juce::var> perspectiveArray;
     for (const auto& p : engine.getPerspectivePatterns()) perspectiveArray.add(p);
     obj->setProperty("perspectivePatterns", perspectiveArray);
+    if (perspectiveOrderByUser) obj->setProperty("perspectiveOrderByUser", true);   // 0.9.160: absent = the default order at the next load
     // ========== KONEC NOVÉ ČÁSTI ==========
 
     juce::String json = juce::JSON::toString(juce::var(obj.get()), true);
@@ -32434,7 +32484,7 @@ void memoryStopNotice(const juce::String& error)
         if (safe == nullptr) return;
         if (std::getenv("ORGAN_TEST_PACK_REST") != nullptr) { CrashHandler::note("ORGAN_TEST_PACK_REST: the offer taken"); safe->packAndLoadTheRest(); return; }
         const juce::String text = error.upToFirstOccurrenceOf("\n\nThey are not on the grid", false, false)
-            + ".\n\nThe whole organ can still fit: the samples loaded so far are packed in the memory as far as needed (lossless; the pedal first, then the "
+            + ".\n\nThe whole organ can still fit: the samples loaded so far are packed in the memory as far as needed (lossless; the recordings with a tremulant first, then the pedal, then the "
               "outer keys of the manuals inwards - packed samples cost polyphony), and the stops left out are loaded. Nothing loaded is read again.";
         juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::WarningIcon, "Loading samples", text,
             "Pack what is needed and load the rest", "Leave it", nullptr,
@@ -32675,7 +32725,8 @@ void MainComponent::watchMemoryAfterLoad()
     // working set itself shrank (memory allocated and never touched - a plug-in's
     // buffers - grows the first figure alone).
     const juce::int64 oneGb = (juce::int64)1024 * 1024 * 1024;
-    if (trimmedAfterLoadBytes >= 0 && !memoryTrimmedNoted && MemoryInfo::workingSetBytes() < workingSetAfterLoadBytes - oneGb)
+    if (trimmedAfterLoadBytes >= 0 && !memoryTrimmedNoted && free >= 0 && free < 2 * MemoryInfo::reserveBytes()   // 0.9.160: with memory to spare it is no sign
+        && MemoryInfo::workingSetBytes() < workingSetAfterLoadBytes - oneGb)
         if (const juce::int64 grown = MemoryInfo::trimmedBytes() - trimmedAfterLoadBytes; grown > oneGb)
         {
             memoryTrimmedNoted = true;
@@ -34179,6 +34230,47 @@ void MainComponent::timerCallback()
     logRamAfterLoadIfDue();
     noisesTick();   // 0.9.127
     syncTremulantRecorded();   // 0.9.150: a tremulant rate moved away from the recorded one unticks "Recorded tremulant"
+   #if JUCE_WINDOWS
+    {
+        // 0.9.160: the program's memory stays in its working set (MemoryInfo::holdWorkingSetInRam) - once a second,
+        // so the floor follows a load up and an unload down. Logged when it first holds and when Windows refuses
+        // (once per reason); the "RAM held after the load" line tells what lies outside the working set.
+        static juce::int64 floorLogged = -1;
+        static juce::String refusalLogged;
+        juce::String error;
+        {
+            // The moment the program's memory leaves its working set (what stopped a load in 0.9.159): how much
+            // within how long, where the floor stood, how much was free - one line per half a GB.
+            static juce::int64 outsideSeen = -1, floorBefore = 0;
+            static double tickBefore = 0.0;
+            const juce::int64 outside = MemoryInfo::trimmedBytes(), workingSet = MemoryInfo::workingSetBytes();
+            const double tickNow = juce::Time::getMillisecondCounterHiRes();
+            if (outsideSeen >= 0 && std::abs(outside - outsideSeen) >= (juce::int64)512 * 1024 * 1024)
+            {
+                auto gb = [](juce::int64 b) { return juce::String((double)b / 1073741824.0, 2) + " GB"; };
+                CrashHandler::note("Memory: the program outside its working set went " + gb(outsideSeen) + " -> " + gb(outside) + " (working set " + gb(workingSet)
+                    + ", its floor " + gb(floorBefore) + (workingSet < floorBefore ? " - UNDER the floor" : "") + ", " + gb(MemoryInfo::freeBytes()) + " free, "
+                    + gb(MemoryInfo::commitHeadroomBytes()) + " left to commit; " + juce::String(juce::roundToInt(tickNow - tickBefore)) + " ms since the last look)");
+                outsideSeen = outside;
+            }
+            if (outsideSeen < 0) outsideSeen = outside;
+            tickBefore = tickNow;
+            floorBefore = MemoryInfo::holdWorkingSetInRam(nullptr);   // (the floor as it stands after this look)
+        }
+        const juce::int64 floor = MemoryInfo::holdWorkingSetInRam(&error);
+        if (floor > 0 && floorLogged < 0)
+        {
+            CrashHandler::note("Memory: the program's working set is held in the RAM - floor " + juce::String((double)floor / 1073741824.0, 1)
+                + " GB (Windows gives up file cache instead of the samples); " + juce::String((double)MemoryInfo::trimmedBytes() / 1073741824.0, 2) + " GB of the program outside it");
+            floorLogged = floor;
+        }
+        else if (floor < 0 && error != refusalLogged)
+        {
+            CrashHandler::note("Memory: Windows refused the working set floor (" + error + ") - tried again every second");
+            refusalLogged = error;
+        }
+    }
+   #endif
     watchMemoryAfterLoad();
     // 0.9.123 (the user: quietly, a line in the Messages): the copies of filled pipes
     // the memory did not let be built - said once per stop and load, no box. Those
@@ -39050,7 +39142,7 @@ void MainComponent::showConfigurationEditor()
                 o.engine.setPackAutomatic(o.compressAutomatic);
                 o.saveSettings();
             }, "FLAC-like packing of the samples in RAM: every frame comes back exactly; a packed sample costs polyphony (every voice unpacks what it plays). "
-               "Automatic packs only as much as the memory asks, in the memory itself: the pedal first, then the outer keys of the manuals inwards. "
+               "Automatic packs only as much as the memory asks, in the memory itself: the recordings with a tremulant first, then the pedal, then the outer keys of the manuals inwards. "
                "On and Off take effect at the next load.");
             addCombo("Sample rate on loading", { "48 kHz  [default]",
                 "36 kHz: a quarter less RAM",
@@ -39945,7 +40037,7 @@ void MainComponent::showConfigurationEditor()
                 [&o](const juce::String& text) { o.engine.setIgnoredPatterns(textToPatterns(text)); o.saveSettings(); o.rememberPatterns(true); },
                 "Folders containing these words are not loaded. Applies to the next folder load.");
             addText("Perspective prefixes", patternsToText(engine.getPerspectivePatterns()), true,
-                [&o](const juce::String& text) { o.engine.setPerspectivePatterns(textToPatterns(text)); o.saveSettings(); o.rememberPatterns(true); o.perspectiveOrderChanged(); },
+                [&o](const juce::String& text) { o.engine.setPerspectivePatterns(textToPatterns(text)); o.perspectiveOrderByUser = true; o.saveSettings(); o.rememberPatterns(true); o.perspectiveOrderChanged(); },
                 "Folder name prefixes that mark a microphone perspective (e.g. dir-, dif-, rear-). Applies to the next folder load.");
 
             //---------------------------------------------------------------- Divisions
@@ -40268,6 +40360,7 @@ void MainComponent::reorderPerspectivePatterns(const std::vector<juce::String>& 
     }
     for (size_t i = 0; i < lines.size(); ++i) if (!used[i]) result.push_back(lines[i]);
     engine.setPerspectivePatterns(result);
+    perspectiveOrderByUser = true;   // 0.9.160: the user's own order from now on
     rememberPatterns(true);
     configurationDirty = true;
     saveSettings();
@@ -40398,7 +40491,7 @@ void MainComponent::editFolderPatterns(bool perspectives)
             : "Enter one pattern per line (e.g., trem). Folders whose name contains a pattern will NOT be loaded.",
         [this, perspectives](const std::vector<juce::String>& newPatterns)
         {
-            if (perspectives) engine.setPerspectivePatterns(newPatterns);
+            if (perspectives) { engine.setPerspectivePatterns(newPatterns); perspectiveOrderByUser = true; }   // 0.9.160: the lines as the user wrote them
             else engine.setIgnoredPatterns(newPatterns);
             saveSettings();
             rememberPatterns(true);

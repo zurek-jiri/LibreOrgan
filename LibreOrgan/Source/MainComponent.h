@@ -1288,6 +1288,10 @@ private:
     juce::String currentConfigurationName;
     juce::File currentConfigurationFile;      // portable configuration last saved or loaded
     bool configurationDirty = false;          // settings changed since that configuration was saved/loaded
+    // 0.9.160: the order of the perspective lines is the USER's (a column dragged in the Stop List, the lines written
+    // in the Perspective Patterns dialog or the Editor) - saved as "perspectiveOrderByUser": true. A file without it
+    // (every older one, whose lines stand as they were learned) gets the default order at its load.
+    bool perspectiveOrderByUser = false;
     bool configurationUsedThisSession = false; // a configuration was loaded or saved since start-up (else quit never asks)
     double startupCompleteMs = 0.0;           // saves before this moment are start-up bookkeeping, not user changes
     void setCurrentConfigurationName(const juce::String& name);

@@ -396,6 +396,7 @@ namespace
     // rememberCopyRoom once the copies of a load are built); a rank never seen leaves a
     // sixteenth of what it took itself.
     std::atomic<juce::int64> gOthersBaseline{ -1 }, gTrimBaseline{ -1 }, gCopyRoomOwed{ 0 };
+    std::atomic<float> gCopyRoomPackedShare{ 0.0f };   // 0.9.160: the share of the copies that will be packed (0..1)
     std::mutex gCopyRoomMutex;
     std::map<juce::String, juce::int64> gCopyRoomSamples;   // rank path tag -> frames x channels of its copies
     std::mutex gCopyStopMutex;
@@ -428,7 +429,11 @@ namespace
         // copies' 3.2 GB known exactly, 4 GB of room still left two stops without
         // theirs); a sixteenth and 512 MB on top of the copies, which are checked
         // against the bare reserve afterwards.
-        const juce::int64 owed = juce::jmax((juce::int64)0, gCopyRoomOwed.load());
+        // 0.9.160: the copies are packed like the samples (packing On: all of them; Automatic: the keys of the
+        // levels reached) and take about a third then - the room was kept for them UNPACKED, so with a big organ
+        // tens of GB stood free while more and more levels were packed.
+        const double packedShare = juce::jlimit(0.0, 1.0, (double)gCopyRoomPackedShare.load());
+        const juce::int64 owed = (juce::int64)((double)juce::jmax((juce::int64)0, gCopyRoomOwed.load()) * (1.0 - 0.6 * packedShare));
         const juce::int64 room = (juce::int64)1024 * 1024 * 1024 + (owed > 0 ? owed + owed / 16 + (juce::int64)512 * 1024 * 1024 : 0)
             + (beforeARank ? gLargestRankBytes.load() * 5 / 4 : 0);
         return memoryShortWithRoom(room, reason);
@@ -9067,6 +9072,13 @@ SamplerEngine::~SamplerEngine()
     antiAliasBuildLock.enter();   // a running build finishes first
     stopControlThread();
     impl->suspend();
+    // 0.9.160 (the user's Billerbeck, 70 GB in some 600 000 packed blocks: the program stayed in the memory for more
+    // than a minute after its window had gone, freeing them one by one): the samples are NOT freed at the end of the
+    // program - the stops are let go of and the system takes the whole memory back at once when the process ends.
+    if (stops.size() + removedStops.size() > 0)
+        CrashHandler::note("Quit: the samples of " + juce::String(stops.size() + removedStops.size()) + " stop(s) are left to the system - nothing is freed one by one");
+    stops.clearQuick(false);
+    removedStops.clearQuick(false);
     impl.reset();
 }
 
@@ -11840,19 +11852,20 @@ void SamplerEngine::applyCopyLoopCrossfade(Sample& sample, double fraction)
     }
 }
 
-void SamplerEngine::packForLoad(Sample& sample, int manual, int key, bool packedTree) noexcept
+void SamplerEngine::packForLoad(Sample& sample, int manual, int key, bool recording, bool packedTree) noexcept
 {
     if (compressSamples || packedTree) packIfEnabled(sample, true);
-    else if (packAutomatic && packOrderOf(manual, key) <= autoPackLevel.load(std::memory_order_relaxed)) packIfEnabled(sample, true);
+    else if (packAutomatic && packOrderOf(manual, key, recording) <= autoPackLevel.load(std::memory_order_relaxed)) packIfEnabled(sample, true);
 }
 
 juce::String SamplerEngine::packLevelText(int level)
 {
     if (level < 0) return "nothing";
-    if (level == 0) return "the pedal";
+    if (level == 0) return "the recordings with a tremulant";
     if (level >= kMaxPackLevel) return "everything";
-    if (level == 1) return "the pedal, and the lowest and the highest key of every manual";
-    return "the pedal, and the " + juce::String(level) + " lowest and the " + juce::String(level) + " highest keys of every manual";
+    if (level == 1) return "the recordings with a tremulant and the pedal";
+    if (level == 2) return "the recordings with a tremulant, the pedal, and the lowest and the highest key of every manual";
+    return "the recordings with a tremulant, the pedal, and the " + juce::String(level - 1) + " lowest and the " + juce::String(level - 1) + " highest keys of every manual";
 }
 
 bool SamplerEngine::packingFitsNow(const Stop& rank) const
@@ -11892,6 +11905,7 @@ bool SamplerEngine::repackOneLevel(const std::vector<Stop*>& loading, bool insid
     if (level >= kMaxPackLevel) return false;
     ++level;
     autoPackLevel.store(level, std::memory_order_relaxed);   // from here on the loaders pack this level themselves
+    gCopyRoomPackedShare.store(juce::jlimit(0.0f, 1.0f, (float)(2 * (level - 1)) / 61.0f));   // the keys of a 61-key manual packed at this level
     auto collect = [level](Stop* stop, std::vector<Sample*>& out)
     {
         std::vector<Stop*> ranks{ stop };
@@ -11900,16 +11914,17 @@ bool SamplerEngine::repackOneLevel(const std::vector<Stop*>& loading, bool insid
         {
             if (rank->samplesUnloaded) continue;
             const int manual = rank->primaryManual;
+            const bool recording = rank->tremmedManual >= 0 || stop->tremmedManual >= 0;   // 0.9.160: packed first
             auto take = [&](std::array<std::vector<std::unique_ptr<Sample>>, 128>& byNote)
             {
                 for (int note = 0; note < 128; ++note)
-                    if (packOrderOf(manual, note) <= level)
+                    if (packOrderOf(manual, note, recording) <= level)
                         for (auto& s : byNote[(size_t)note]) if (s != nullptr && !s->compressed) out.push_back(s.get());
             };
             auto takeCopies = [&](std::map<int, std::vector<std::unique_ptr<Sample>>>& copies)
             {
                 for (auto& [pipe, list] : copies)
-                    if (packOrderOf(manual, pipe) <= level)
+                    if (packOrderOf(manual, pipe, recording) <= level)
                         for (auto& s : list) if (s != nullptr && !s->compressed) out.push_back(s.get());
             };
             take(rank->samplesByNote); takeCopies(rank->aliasFree);
@@ -12888,7 +12903,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                         {
                             copyCacheHits.fetch_add(1, std::memory_order_relaxed);
                             if (crossfade > 0.0) for (auto& copy : copies) applyCopyLoopCrossfade(*copy, crossfade);
-                            for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, pipe, stop->storageSignature.endsWith(", packed"));
+                            for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, pipe, stop->tremmedManual >= 0, stop->storageSignature.endsWith(", packed"));
                             fresh[pipe] = std::move(copies);
                             stop->copiesDone.fetch_add(1, std::memory_order_relaxed);
                             continue;
@@ -12950,7 +12965,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                 if (copies.empty()) return;
                 if (releases && method >= 1) releaseLevelGain(rank, task.pipe, task.source, samplesByNote, copies);
                 if (crossfade > 0.0) for (auto& copy : copies) applyCopyLoopCrossfade(*copy, crossfade);
-                for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, task.pipe, stop->storageSignature.endsWith(", packed"));
+                for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, task.pipe, stop->tremmedManual >= 0, stop->storageSignature.endsWith(", packed"));
                 results[(size_t)index] = std::move(copies);
                 computed.fetch_add(1, std::memory_order_relaxed);
                 stop->copiesDone.fetch_add(1, std::memory_order_relaxed);
@@ -15236,7 +15251,7 @@ void SamplerEngine::loadSamplesIntoStop(Stop* stop, const juce::File& folder, bo
                 if (decoded[(size_t)index]->sincHead) halfRateSincHeads.fetch_add(1, std::memory_order_relaxed);
             }
             if (decoded[(size_t)index] != nullptr)   // 0.8.145: packed on the loader thread, before it counts (0.9.124: Automatic by division and key)
-                packForLoad(*decoded[(size_t)index], stop->primaryManual, entries[(size_t)index].midi - stop->keyShift(), packedTree);
+                packForLoad(*decoded[(size_t)index], stop->primaryManual, entries[(size_t)index].midi - stop->keyShift(), stop->tremmedManual >= 0, packedTree);
         }
         catch (const std::bad_alloc&)
         {
@@ -16027,6 +16042,28 @@ void SamplerEngine::loadManualFolder(const juce::File& topFolder, int manualInde
             if (knownSamples > 0) gCopyRoomOwed.fetch_add(knownSamples * (storageFor(rank->folder).asFloat ? 4 : 2));
             const juce::int64 heldBefore = MemoryInfo::heldBytes();
             loadRankSamples(rank);
+            // 0.9.160 (the user's Billerbeck: "Ch_FluteHarm8" was dropped in the middle of its files with 24 of 31
+            // packing levels used): packing Automatic never gives a rank up while something is left to pack - what
+            // was read of it is dropped, one more level is packed in the memory and the rank is read again.
+            while (packAutomatic && !compressSamples && loadMemoryCutStops.count(rank) != 0 && loadStoppedForMemory.load(std::memory_order_relaxed)
+                   && !loadCancelled.load(std::memory_order_relaxed) && !loadCancelRequested.load(std::memory_order_relaxed)
+                   && autoPackLevel.load(std::memory_order_relaxed) < kMaxPackLevel)
+            {
+                for (auto& variants : rank->samplesByNote) { variants.clear(); variants.shrink_to_fit(); }
+                rank->velocityLayers.clear();
+                rank->releaseLayers.clear();
+                loadMemoryCutStops.erase(rank);
+                CrashHandler::note("Automatic packing: \"" + rank->name + "\" (" + stopFolder.getFileName() + ") was stopped in the middle (" + loadMemoryStopReason
+                    + ") - one more level is packed and it is read again");
+                loadMemoryStopReason.clear();
+                loadStoppedForMemory.store(false, std::memory_order_relaxed);
+                loadOutOfMemory.store(false, std::memory_order_relaxed);
+                if (loadStatusCallback) loadStatusCallback("Packing in the memory to make room ...");
+                std::vector<Stop*> loadingNow;
+                for (auto& [m, g] : groups) for (auto* s : g.division->stops) loadingNow.push_back(s);
+                repackOneLevel(loadingNow, false);
+                loadRankSamples(rank);
+            }
             const juce::int64 took = juce::jmax((juce::int64)0, MemoryInfo::heldBytes() - heldBefore);
             if (knownSamples < 0) gCopyRoomOwed.fetch_add(took / 16);
             if (took > gLargestRankBytes.load()) gLargestRankBytes.store(took);
@@ -16103,6 +16140,7 @@ void SamplerEngine::loadManualFolder(const juce::File& topFolder, int manualInde
             // stops (a reload, a further tree) keeps the level those stops were packed to.
             const juce::ScopedLock sl(controlLock);
             if (stops.isEmpty()) autoPackLevel.store(-1, std::memory_order_relaxed);
+            gCopyRoomPackedShare.store(compressSamples ? 1.0f : juce::jlimit(0.0f, 1.0f, (float)(2 * (autoPackLevel.load(std::memory_order_relaxed) - 1)) / 61.0f));
         }
         {
             // What the copies of every rank took when they were last built here.
@@ -16305,7 +16343,7 @@ void SamplerEngine::loadManualFolder(const juce::File& topFolder, int manualInde
             lastLoadError = "The memory is full: the loading stopped (" + (loadMemoryStopReason.isNotEmpty() ? loadMemoryStopReason : juce::String((double)freePhysicalMemoryBytes() / 1073741824.0, 1) + " GB free")
                 + "; " + juce::String((double)juce::SystemStats::getMemorySizeInMegabytes() / 1024.0, 1) + " GB installed). Beyond this the system would move samples out of the RAM, and every stroke would stall the sound.\n\n"
                 "The instrument is built from the stops loaded so far; " + juce::String(skipped) + " stop(s) were not loaded: " + list
-                + ".\n\nThey are not on the grid; the Stop List keeps their rows, and \"Add stop\" on the grid offers them as ready-made stops (taking one loads it again). Load fewer stops (a smaller configuration), keep the 16-bit sample storage, or add memory.";
+                + ".\n\nThey are not on the grid; the Stop List keeps their rows, and \"Add stop\" on the grid offers them as ready-made stops (taking one loads it again). What makes an organ smaller, in the load box: the 16-bit sample storage, the releases at half the rate, the packing (Automatic packs only what does not fit), the recorded tremulants or a perspective left out.";
         else
             lastLoadError = "The computer ran out of memory while loading\n" + topFolder.getFullPathName()
                 + "\n\nOnly the stops loaded so far are available" + (skipped > 0 ? " (not loaded: " + list + ")" : juce::String()) + ". Unload another division or close other programs.";

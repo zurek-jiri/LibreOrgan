@@ -7510,6 +7510,62 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   the LOCAL build deployed as C:\LibreOrgan\LibreOrgan_0.9.159.exe, the shortcut retargeted (it had pointed at
   0.9.154 - he ran the CI exe of 0.9.158 out of the downloaded zip). LESSONS: a click rule is never invented - a tick
   is a tick; when he says "X is missing on system Y", read that system's LOG for what was loaded before comparing code.
+  RELEASED: commit 76f2055, tag v0.9.159, CI green at the first attempt on all five, five archives, v0.9.149 kept
+  beside it, Intel mac "late symbols: 0", the Windows exe on system DLLs only, the CI exe deployed. The Linux clone
+  ~/LibreOrgan-linux is behind: `git pull` there next Linux session (nothing local to keep).
+  0.9.160 (29 Nov 2026, Windows; the user: Billerbeck from the catalog, float 48 kHz, packing Automatic - "zahlásil
+  memory full při 70 GB ... regres jako vrata"; then "najdi pravý důvod ... až najdeš, hned kóduj a testuj ... souhlasím
+  se vším"): HIS LOG: "Loading stopped for memory inside "Ch_FluteHarm8": the system is taking the program's memory out
+  of the RAM already (1.71 GB since the load began), 26.54 GB free" = the 0.9.123 trim sign (PrivateUsage - WorkingSet
+  grown > 1 GB) with 26 GB free; packing WAS on (Automatic, level 24 by then); the sign is sticky, so levels 25-31
+  (everything) were packed for nothing = his "70 GB", and the stop cut in its files was dropped with a plain "memory
+  full, OK" box. MY FIRST GUESS (committed-untouched memory of 32 decode threads) HE REFUSED - and it was wrong: the
+  files of that stop are 1.5 MB each. MEASURED (%TEMP%\t0160\sampler.ps1 = every 3 s Get-Process Private / WS and
+  Win32_PerfRawData_PerfOS_Memory Available / FreeAndZero / Standby / Modified / PagesOutput; counters by CIM because
+  Get-Counter names are localised; cs-CZ formatting needs InvariantCulture; test_0127b.ps1 -Exe <exe> -Odf <copy of his
+  file with "storageSampleRate": 48000.0> -Env "ORGAN_TEST_PACKING=automatic;ORGAN_TEST_STORAGE=float", 14 min a run):
+  a minute into the load FreeAndZero = 0 for good - every "available" page is file cache of the sample files just read;
+  Windows then also trims working sets (modified list 0.09 -> 0.62 GB, 28 MB written to the 512 MB page file) although
+  13-25 GB of cache could be dropped. With 0.9.159 twice the SAME load ended whole (level 24, 80 % packed, 99.3 GB,
+  the program's gap 0.4-0.8 GB) - HIS 1.71 GB WAS NOT REPRODUCED; the first run was at 32 kHz by mistake (the hook takes
+  the FILE's rate, he had chosen 48 kHz in the box: compare the "Load Configuration ... rate on loading" line before
+  every such test). THE FIXES: (1) `MemoryInfo::holdWorkingSetInRam()` (Windows: SeIncreaseWorkingSetPrivilege enabled,
+  SetProcessWorkingSetSizeEx(min = the working set in 64 MB steps, QUOTA_LIMITS_HARDWS_MIN_ENABLE | HARDWS_MAX_DISABLE)
+  once a second from the 1 s timer - the floor follows a load up and an unload down): with it modified max 0.14 GB,
+  0 pages written, gap <= 0.51. (2) the trim sign of shortNow and the watch's "Samples moved out of the RAM" count only
+  with free < 2 x reserve (the macOS compressor lesson of 0.8.136 AGAIN: a paging sign is no sign while memory is
+  there to give). (3) loadRank: a rank cut for memory under Automatic with levels left -> its samples dropped, the
+  stop flags reset, repackOneLevel, read again (never dropped while something is left to pack). (4)
+  `packOrderOf(manual, key, recording)`: recordings of tremulants 0, pedal 1, manuals 2..32, kMaxPackLevel 32
+  (packLevelText follows; the user agreed). (5) `gCopyRoomPackedShare` (the keys of the level / 61; 1 with packing On):
+  the copies' room counted at 1 - 0.6 x share. (6) ~SamplerEngine: `stops.clearQuick(false)` - the samples are NOT
+  freed at the end (600 000 packed blocks took > 68 s with the window gone; 6 s now). (7) FOLDER SEARCH 24 s + the
+  window dead ~39 s after it (named stack of the local build: applyPortableConfiguration -> firstMatchingTree ->
+  treeMatchesFingerprint -> SampleFiles::locate): 0.9.141's fastestMatchingTree assumed "an archive on NVMe" (864 MB/s
+  > the SSD's 410) and, with his Billerbeck rars remembered in Locations.txt (on the E: hard disk), looked EVERY
+  candidate path of every tree up in them and fingerprinted each - then the apply did it all again on the message
+  thread. Now: the best speed of the archives actually chosen decides whether archives are looked at, an archive
+  candidate that cannot beat the folder is not fingerprinted, and `lookupTreeMatches` keeps a fingerprint's verdict
+  in the load's memo (`gFingerprintMemo`). (8) PERSPECTIVE ORDER (the user: the load box of that organ was out of
+  order): the file's "perspectivePatterns" stood Diffuse, Direct, Dry ... (learned over the years) and the box and
+  the load followed the lines. `perspectiveOrderByUser` (configuration key, written true by a column drag, the
+  Perspective Patterns dialog and the Editor's field): without it loadSettings and the load box put the lines into
+  `perspectiveLinesInDefaultOrder`. A user's order made before this flag is lost once (default order) - told him.
+  THE SAME LOAD WITH 0.9.160, five figures (level / packed / held / free / outside the working set): 0.9.159 twice
+  24 / 80 % / 99.3 GB / 19.6 / 0.5; 0.9.160: 20 / 77 % / 103.5 GB / 15-16 GB / 0.4-0.5 (the manuals keep 23 keys in
+  their middle unpacked, 13 before), folder search 0.9-1.0 s (24 s), no stall of the window, quit 6 s (> 68 s),
+  page file 0 written. BUT ONE RUN OF SIX (the fourth, floor already in, no sampler beside it) ended with 7.3 GB of the
+  program outside its working set and 20 MB written to the page file, 16 GB free - the SAME thing that tripped his
+  load (1.71 GB), intermittent, its trigger NOT found (the same exe gave 0.5 GB the next run). So: Windows does take
+  pages out of the organ's working set now and then during such a load, with memory to spare; they stay in the RAM
+  (the page file is 512 MB). What is done about it: the stop rule no longer acts on it with memory free; the floor
+  never follows the working set DOWN unless the program's private bytes went down (a trim does not lower it); and the
+  1 s tick logs "Memory: the program outside its working set went A -> B (working set, its floor, UNDER the floor?,
+  free, left to commit, ms since the last look)" per half a GB - READ THAT LINE in his next log before any theory.
+  NEVER tell him a cause that was not measured: the first answer blamed 32 decode threads.
+  RULES: a rule that stops a load on a "the system is paging" sign must also see that memory is short; when he says
+  "that cannot be the reason", MEASURE before answering again; a test that reproduces a load compares the storage
+  line of both logs first.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

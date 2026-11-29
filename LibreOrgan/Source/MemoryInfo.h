@@ -222,6 +222,57 @@ namespace MemoryInfo
         return 0;
     }
 
+    // 0.9.160 (the user's Billerbeck load stopped as "memory full" with 26 GB free): while an organ loads, its own
+    // file reading fills every free page with Windows' file cache (measured: the free and zero pages at 0 a minute
+    // into the load, all "available" memory is cache from then on), and the memory manager, asked for pages, also
+    // takes old pages out of the biggest working set - the organ's samples loaded first - although cache it could
+    // drop is there. They stay in the RAM (a soft fault brings them back), but the program's working set shrinks.
+    // The floor says: this much of the program stays in its working set - Windows gives up cache instead.
+    // Called once a second with the working set as it is (it follows a load up and an unload down; 64 MB steps).
+    // Returns the floor set (bytes), 0 where there is none (not Windows), -1 when Windows refused ('error').
+    inline juce::int64 holdWorkingSetInRam(juce::String* error = nullptr)
+    {
+       #if JUCE_WINDOWS
+        static bool privilegeAsked = false;
+        if (!privilegeAsked)
+        {
+            privilegeAsked = true;   // "Increase a process working set": every user has it, switched off in the token
+            HANDLE token = nullptr;
+            if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &token))
+            {
+                TOKEN_PRIVILEGES privileges{};
+                privileges.PrivilegeCount = 1;
+                privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+                if (LookupPrivilegeValueW(nullptr, L"SeIncreaseWorkingSetPrivilege", &privileges.Privileges[0].Luid))
+                    AdjustTokenPrivileges(token, FALSE, &privileges, 0, nullptr, nullptr);
+                CloseHandle(token);
+            }
+        }
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        counters.cb = sizeof(counters);
+        if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&counters, sizeof(counters))) return -1;
+        const SIZE_T step = (SIZE_T)64 * 1024 * 1024;
+        static SIZE_T floorSet = 0;
+        // The floor goes DOWN only as far as the program itself gave memory back (its private bytes): a working
+        // set that Windows made smaller all the same (seen once in six loads: 7.3 GB) does not take the floor with it.
+        const SIZE_T ownMemory = counters.PrivateUsage > 8 * step ? counters.PrivateUsage - 8 * step : 0;
+        const SIZE_T wanted = juce::jmax(counters.WorkingSetSize, juce::jmin(floorSet, ownMemory));
+        const SIZE_T floor = juce::jmax(step, (wanted / step) * step);
+        if (floor == floorSet) return (juce::int64)floor;
+        const SIZE_T top = juce::jmax(floor + step, (SIZE_T)installedBytes());
+        if (SetProcessWorkingSetSizeEx(GetCurrentProcess(), floor, top, QUOTA_LIMITS_HARDWS_MIN_ENABLE | QUOTA_LIMITS_HARDWS_MAX_DISABLE))
+        {
+            floorSet = floor;
+            return (juce::int64)floor;
+        }
+        if (error != nullptr) *error = "Windows error " + juce::String((int)GetLastError());
+        return -1;
+       #else
+        juce::ignoreUnused(error);
+        return 0;
+       #endif
+    }
+
     // The free memory under which the RAM cell turns orange and the watch after
     // a load speaks: a tenth of the installed memory up to 32 GB (as before),
     // three quarters of the reserve above (a tenth of 128 GB is 12.8 GB - a full
@@ -287,7 +338,10 @@ namespace MemoryInfo
             if (reason != nullptr) *reason = "the system's commit limit is nearly reached (" + gb(commit) + " left of the RAM and the page file together; " + gb(free) + " of the RAM free)" + roomText;
             return true;
         }
-        if (trimmedBaseline >= 0)
+        // 0.9.160: a sign only when little is left to give (as the macOS compressor rule below): with 26 GB of
+        // cache to drop, 1.7 GB of the program outside its working set stopped a Billerbeck load - those pages
+        // were in the RAM, nothing had been paged (measured: the same load twice, 0.4-0.8 GB outside, 28 MB written).
+        if (trimmedBaseline >= 0 && free < 2 * reserveBytes())
             if (const juce::int64 trimmed = trimmedBytes(); trimmed - trimmedBaseline > (juce::int64)1024 * 1024 * 1024)
             {
                 if (reason != nullptr) *reason = "the system is taking the program's memory out of the RAM already (" + gb(trimmed - trimmedBaseline) + " since the load began), " + gb(free) + " free";

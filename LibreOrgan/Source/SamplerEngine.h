@@ -909,13 +909,18 @@ public:
     // memory runs short - by the loader before a stop (the samples loaded so far are packed IN THE RAM, nothing
     // is read from the disk again) and by a copy build that finds no room. The option "On" packs everything as
     // ever and knows no levels.
-    static constexpr int kMaxPackLevel = 31;
-    static int packOrderOf(int manual, int key) noexcept { return manual <= 0 ? 0 : 1 + juce::jlimit(0, 30, juce::jmin(key - 36, 96 - key)); }
+    // 0.9.160: the recordings with a tremulant go FIRST (order 0: they sound only while their tremulant runs), then
+    // the pedal (1), then the manuals from their outer keys inwards (2..32).
+    static constexpr int kMaxPackLevel = 32;
+    static int packOrderOf(int manual, int key, bool recording) noexcept
+    {
+        return recording ? 0 : manual <= 0 ? 1 : 2 + juce::jlimit(0, 30, juce::jmin(key - 36, 96 - key));
+    }
     void setPackAutomatic(bool on) noexcept { packAutomatic = on; }
     bool getPackAutomatic() const noexcept { return packAutomatic; }
     int getAutoPackLevel() const noexcept { return autoPackLevel.load(std::memory_order_relaxed); }
     // Packs the sample of that division and key when the options say so (the loaders and the copy builds).
-    void packForLoad(Sample& sample, int manual, int key, bool packedTree = false) noexcept;   // packedTree: the folder's own tree is packed (0.9.125)
+    void packForLoad(Sample& sample, int manual, int key, bool recording, bool packedTree = false) noexcept;   // packedTree: the folder's own tree is packed (0.9.125)
     // One level up: every loaded sample of the new level is packed in place ('loading' = the stops of the tree
     // being decoded now, beside the pending divisions and the engine's own stops). Samples the engine plays are
     // packed with every voice killed and the render suspended (as a reload of a stop does); 'insideBuild' = called

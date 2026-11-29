@@ -12,6 +12,33 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.160] - 2026-11-29
+
+### Fixed
+- A load stopped as "memory full" with 26 GB free (Billerbeck, 32-bit float, packing Automatic) and left a stop out:
+  the rule "the system is taking the program's memory out of the RAM" counted pages Windows had only moved out of
+  the program's working set while the organ's own file reading filled the memory with file cache - they were still
+  in the RAM. The rule counts only when little memory is left, and on Windows the program now holds its working set
+  in the RAM (a floor that follows the load), so the file cache gives way, not the samples.
+- Packing Automatic never drops a stop while something is left to pack: a stop the memory stopped in the middle is
+  read again after one more level was packed. After the false alarm everything had been packed for nothing.
+- The room kept for the copies of filled pipes counts them packed where they will be packed - tens of GB stood
+  free while more levels were packed than needed.
+- The program ended a minute or more after its window had gone with a big packed organ (the samples were freed one
+  by one): the memory is left to the system, which takes it back at once.
+- "Searching for the sample folders" took 24 s for an organ lying unpacked on a disk, and the window did not answer
+  for half a minute after it, when archives were remembered in Locations.txt: every candidate path of every tree was
+  looked up in them and its fingerprint checked again and again. An archive is looked into only when the disk it
+  lies on could make it the faster source, and a fingerprint's verdict is kept for the load.
+- The load box listed the perspectives in the order an older file's pattern lines had (Diffuse, Direct, Dry, Rear):
+  the lines keep their order only when the user made it (a column dragged, the lines written by hand) - else the
+  default order (Dry, Semi-Dry, Front, default, Direct, Diffuse, Distant, others, Rear) at every load.
+
+### Changed
+- Packing Automatic packs the recordings with a tremulant first (they sound only while their tremulant runs), then
+  the pedal, then the manuals from their outer keys inwards.
+- The box of a load the memory really stopped names what makes an organ smaller in the load box.
+
 ## [0.9.159] - 2026-11-29
 
 ### Fixed

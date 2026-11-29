@@ -1822,7 +1822,8 @@ static const char* const kManualText_part8 =
 static const char* const kManualText_part9 =
     "the memory runs short, the samples loaded so far are packed in the memory\n"
     "itself (nothing is read from the disk again), the least played first: the\n"
-    "pedal, then the keys of the manuals from both ends inwards. The middle of\n"
+    "recordings with a tremulant, the pedal, then the keys of the manuals from\n"
+    "both ends inwards. The middle of\n"
     "the keyboards stays unpacked longest, so the polyphony pays least. The\n"
     "Messages say how much was packed. With packing *Off*, a load the memory\n"
     "stopped offers the same in its box: *Pack what is needed and load the rest*.\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "How far the tone oscillation lags the volume oscillation (0 to 360 degrees,\n"
     "default 90).\n"
     "\n"
-    "### Tremulant: volume change per cent of pitch\n"
     ;
 static const char* const kManualText_part10 =
+    "### Tremulant: volume change per cent of pitch\n"
     "\n"
     "The level modulation per cent of pitch modulation (default 0.187 dB).\n"
     "\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "### Filled pipes: release level matched to the source\n"
     "\n"
     "On: a release copy plays at the level relation the source's release has to\n"
-    "its sustain. Off (default): at its own level.\n"
     ;
 static const char* const kManualText_part11 =
+    "its sustain. Off (default): at its own level.\n"
     "\n"
     "### Filled pipes: loudness kept when pitch shifting\n"
     "\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "merged into every organ you load; a pattern you remove is removed there too.\n"
     "The \"?\" of the pattern dialogs opens these chapters.\n"
     "\n"
-    "### One-shot stops (folder contains)\n"
     ;
 static const char* const kManualText_part12 =
+    "### One-shot stops (folder contains)\n"
     "\n"
     "Folders whose name matches play once without looping (chiff, percussion,\n"
     "bells). Defaults: Chiff, Chimes, Tubular, Celesta, Harp, Glockenspiel. A\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "offered by the **+** of an effects chain\n"
     "([Plug-ins in the chain](#plug-ins-in-the-chain)).\n"
     "\n"
-    "### Plug-ins: the list\n"
     ;
 static const char* const kManualText_part13 =
+    "### Plug-ins: the list\n"
     "\n"
     "Every effect plug-in found, by maker, and every plug-in file refused, with\n"
     "the reason.\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "computer with few cores unpacked folders come before archives - see\n"
     "[10.12](#1012-rar-archives-how-they-are-read)); your own lines keep your order. The log names\n"
     "the place a tree was taken from, its kind of disk and the speed counted on.\n"
-    "\n"
     ;
 static const char* const kManualText_part14 =
+    "\n"
     "A clicked folder ([Sample folders not found](#sample-folders-not-found)) is searched from itself and up\n"
     "to four ancestors for the longest tail of the missing path that exists under\n"
     "it; the tree found must hold at least one of the stop folders the rows\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "and the transposition of its transmission - every pipe and every rank for\n"
     "itself, which is why two perspectives recorded with a real tuning difference\n"
     "are each pulled to the same pitch with *Set diapason a1 = 440 Hz* on, and\n"
-    "keep their difference with it off. The common part of a large retune (a1 = 440 Hz on an\n"
     ;
 static const char* const kManualText_part15 =
+    "keep their difference with it off. The common part of a large retune (a1 = 440 Hz on an\n"
     "organ at 409 Hz, a big global pitch) is not played by speeding every pipe up:\n"
     "the route's voices of that retune are rendered into a bus and the bus is\n"
     "resampled once with a proper sinc filter into the route's output, so the\n"
