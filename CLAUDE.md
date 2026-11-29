@@ -7563,6 +7563,19 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   1 s tick logs "Memory: the program outside its working set went A -> B (working set, its floor, UNDER the floor?,
   free, left to commit, ms since the last look)" per half a GB - READ THAT LINE in his next log before any theory.
   NEVER tell him a cause that was not measured: the first answer blamed 32 decode threads.
+  THE DIAGNOSTIC LINE CAUGHT IT in the last test of the released build (commit 794b51d, tag v0.9.160, pushed on his
+  deadline before that test ended): the load was whole and quiet (level 20, 103.5 GB, 14.9 GB free, 0.4 GB outside),
+  then AT IDLE, 87 s after the load, 10:58:16-10:58:18: "the program outside its working set went 0.14 -> 11.17 GB",
+  0.5 GB every 27 ms (the tick is the 25 ms timer, not 1 s), "working set 92.35 GB, its floor 103.00 GB - UNDER the
+  floor", free 15.05 -> 15.40 GB only (the pages did not become available: modified list / compression store, the
+  page file is 512 MB), 13.1 GB left to commit. So: (a) it is NOT the loader (idle), (b) THE HARD WORKING SET FLOOR
+  DOES NOT STOP IT - the floor of 0.9.160 is no cure, say so; (c) no scheduled task ran, no RAM-cleaner process found
+  (asusns and "Memory Compression" 441 MB are there); my own git commit / push ran in that very second - a
+  coincidence or a trigger, not known. What is common to every occurrence: the program holds 80-90 % of the RAM,
+  13-27 GB "free", the system's commit within ~13-27 GB of its limit (page file 512 MB on E:). NEXT (proposed to the
+  user, not coded): VirtualLock on the samples' memory (locked pages cannot leave the working set at all; the
+  minimum working set must cover them - the floor code is the base for it), and a look at the commit limit / page
+  file size as the trigger (a test with a larger page file).
   RULES: a rule that stops a load on a "the system is paging" sign must also see that memory is short; when he says
   "that cannot be the reason", MEASURE before answering again; a test that reproduces a load compares the storage
   line of both logs first.
