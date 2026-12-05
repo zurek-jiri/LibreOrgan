@@ -657,6 +657,14 @@ static const char* const kManualText_part3 =
     "  bar becomes an extension or transmission inside the folder. **Taking a stop\n"
     "  out:** open the folder's voicing and drag the child from there onto a cell\n"
     "  of the grid.\n"
+    "- **What sounds in a stop folder:** the folder's button switches the folder,\n"
+    "  never the rows under it. Each row has its own button (open the folder's\n"
+    "  voicing): with the folder on, only the rows that are on sound. A row\n"
+    "  switched off stays in the memory. The rows' switches belong to the organ:\n"
+    "  Tutti, the general cancel, the crescendo and the combinations switch the\n"
+    "  folder alone (a combination brings the rows back too when\n"
+    "  [Combinations hold the voicing of the stops](#combinations-hold-the-voicing-of-the-stops)\n"
+    "  is on).\n"
     "- A **free cell** (dashed) offers on a click: a new empty stop folder, a new\n"
     "  stop from the ready-made stops of the loaded folders that no division uses\n"
     "  yet, and the division's pooled stops and transmissions.\n"
@@ -800,6 +808,8 @@ static const char* const kManualText_part3 =
     "every stroke, and a tone repeated within the delay comes sooner, as the global\n"
     "delay does; off = the value exactly. *Reset to 0 ms* beside the header; the\n"
     "right mouse button paints a value across the row. A transmission has the row\n"
+    ;
+static const char* const kManualText_part4 =
     "too: its value is **added** to what the parent stop has for the pipe the key\n"
     "sounds, so a lazy pipe stays corrected there and the row only trims it for\n"
     "that transmission.\n"
@@ -808,8 +818,6 @@ static const char* const kManualText_part3 =
     "\n"
     "A transmission is an extra button that plays the pipes of another stop, on\n"
     "any division (its own included). Made in the Stop List (the *Transmissions*\n"
-    ;
-static const char* const kManualText_part4 =
     "cell) or on the grid (a right-button or Shift drag in arrange mode). Its\n"
     "voicing row has its own **Transposition** (-24 to +24, a pure interval each:\n"
     "-12 makes a 16' extension of an 8' stop, +12 a 4' one; the caption follows),\n"
@@ -912,7 +920,7 @@ static const char* const kManualText_part4 =
     "  the row's combo box. The stop moves with its folders.\n"
     "- **Stop folders:** drag a name a little to the **right** and the row is\n"
     "  indented under the row above: it becomes that stop's child and sounds with\n"
-    "  it - that is a stop folder (\"Cornet [III]\"). Drag it **left** to take it\n"
+    "  it while its own button is on - that is a stop folder (\"Cornet [III]\"). Drag it **left** to take it\n"
     "  out again. A tree shows the levels. Dragged right once more the row goes to\n"
     "  the second level: the [recorded tremulant](#recorded-tremulants) of the row\n"
     "  above it. (On the grid: [Arranging the grid](#32-arranging-the-grid).)\n"
@@ -1002,6 +1010,8 @@ static const char* const kManualText_part4 =
     "the window shows while it loads: [The loading window](#the-loading-window).\n"
     "\n"
     "---\n"
+    ;
+static const char* const kManualText_part5 =
     "\n"
     "# 5. Divisions and audio\n"
     "\n"
@@ -1010,8 +1020,6 @@ static const char* const kManualText_part4 =
     "Editor ([Division sections](#86-division-sections-pedal-manual-i--manual-vii)); the dialog adds the keyboard drawing. The\n"
     "sound cards, channels and effects are in [Audio routing](#audio-routing) -\n"
     "the *Audio routing...* button at the bottom opens it.\n"
-    ;
-static const char* const kManualText_part5 =
     "\n"
     "## 5.1 Keyboard, MIDI and compass\n"
     "\n"
@@ -1204,6 +1212,8 @@ static const char* const kManualText_part5 =
     "the perspectives; the auxiliary takes the next one. The header of\n"
     "the dialog carries the **Master volume** (the console's slider itself - one\n"
     "value, two places), the console's **audio meter** with its CLIP dot, and\n"
+    ;
+static const char* const kManualText_part6 =
     "**Measure Polyphony**, the [polyphony measurement](#measure-the-maximum-polyphony).\n"
     "Three or more routes dropped onto an Aggregated WASAPI card at once go one by\n"
     "one behind a progress window.\n"
@@ -1212,8 +1222,6 @@ static const char* const kManualText_part5 =
     "program): the route keeps it and its channels, the card says so, the program\n"
     "tries it every 2 seconds and plays again the moment it answers. A device that\n"
     "opened but gives no audio is reopened by itself; when that does not help, the\n"
-    ;
-static const char* const kManualText_part6 =
     "DSP cell reads *no audio* and the Messages name it.\n"
     "\n"
     "**Playing into another program** (ReaRoute into REAPER and the like): that\n"
@@ -1406,6 +1414,8 @@ static const char* const kManualText_part6 =
     "\n"
     "### Audio on Windows\n"
     "\n"
+    ;
+static const char* const kManualText_part7 =
     "- **ASIO**: the professional driver of an interface - the lowest latency, the\n"
     "  most polyphony. One driver is opened once and shared by every route on it;\n"
     "  a second interface with its own driver is opened beside it. Its buffer size\n"
@@ -1414,8 +1424,6 @@ static const char* const kManualText_part6 =
     "  included. More latency, less polyphony per route.\n"
     "- **Aggregated WASAPI**: several Windows devices joined into one with all\n"
     "  their channels; every device is a stereo pair in the channel list and the\n"
-    ;
-static const char* const kManualText_part7 =
     "  ticked channels are the devices the route opens. Keep its buffer at 480\n"
     "  samples or more (the Windows audio engine feeds 10 ms packets).\n"
     "\n"
@@ -1608,6 +1616,8 @@ static const char* const kManualText_part7 =
     "  [Noises of a folder](#noises-of-a-folder) reads a folder of noises by the\n"
     "  names of its folders - nothing else of the configuration is touched.\n"
     "- **Keys.** The noise of the key that is played; a key without a recording\n"
+    ;
+static const char* const kManualText_part8 =
     "  takes its neighbour's. With several variants of one key they alternate.\n"
     "  See [Key noises follow the couplers](#key-noises-follow-the-couplers).\n"
     "- **Drawknobs.** A stop keeps the noise the definition gives it. A button\n"
@@ -1616,8 +1626,6 @@ static const char* const kManualText_part7 =
     "- **Tremulant.** The noise of the running tremulant, while it is on.\n"
     "- **Buttons of their own.** Blower, zimbelstern and the like stand on the grid\n"
     "  of their division, under its stops: dragged, MIDI-learned, held by the\n"
-    ;
-static const char* const kManualText_part8 =
     "  combinations like a stop. None is on by itself, the blower neither. Tutti\n"
     "  leaves them alone; the general cancel leaves a blower running; PANIC\n"
     "  switches every one off. Their voicing row has the alias, the Stop volume,\n"
@@ -1810,6 +1818,8 @@ static const char* const kManualText_part8 =
     "### Compress samples in RAM (lossless)\n"
     "\n"
     "Off by default. The samples are packed in RAM like FLAC packs a file: every\n"
+    ;
+static const char* const kManualText_part9 =
     "frame comes back exactly and a set takes a third less RAM; float storage is\n"
     "packed as 24-bit integers (a 32-bit float file is rounded to 24 bits - half\n"
     "a step at most). The price: every voice unpacks what it plays before every\n"
@@ -1818,8 +1828,6 @@ static const char* const kManualText_part8 =
     "memory otherwise.\n"
     "\n"
     "**Automatic** packs only what does not fit. The organ loads unpacked; when\n"
-    ;
-static const char* const kManualText_part9 =
     "the memory runs short, the samples loaded so far are packed in the memory\n"
     "itself (nothing is read from the disk again), the least played first: the\n"
     "recordings with a tremulant, the pedal, then the keys of the manuals from\n"
@@ -2012,6 +2020,8 @@ static const char* const kManualText_part9 =
     "\n"
     "### Tremulant: harmonic filter steady loss\n"
     "\n"
+    ;
+static const char* const kManualText_part10 =
     "The part of that loss that stays all the time the tremulant runs (0 to 3 dB,\n"
     "default 0.5): the dip swings on top of it.\n"
     "\n"
@@ -2020,8 +2030,6 @@ static const char* const kManualText_part9 =
     "How far the tone oscillation lags the volume oscillation (0 to 360 degrees,\n"
     "default 90).\n"
     "\n"
-    ;
-static const char* const kManualText_part10 =
     "### Tremulant: volume change per cent of pitch\n"
     "\n"
     "The level modulation per cent of pitch modulation (default 0.187 dB).\n"
@@ -2214,6 +2222,8 @@ static const char* const kManualText_part10 =
     "Heard at once.\n"
     "\n"
     "### Filled pipes: loop crossfade\n"
+    ;
+static const char* const kManualText_part11 =
     "\n"
     "The splice of the copies' loops as a share of each loop (0 to 100 %, default\n"
     "40): a longer blend hides a seam that is not quite periodic. Raise it when a\n"
@@ -2222,8 +2232,6 @@ static const char* const kManualText_part10 =
     "### Filled pipes: release level matched to the source\n"
     "\n"
     "On: a release copy plays at the level relation the source's release has to\n"
-    ;
-static const char* const kManualText_part11 =
     "its sustain. Off (default): at its own level.\n"
     "\n"
     "### Filled pipes: loudness kept when pitch shifting\n"
@@ -2305,8 +2313,9 @@ static const char* const kManualText_part11 =
     "Off by default: a combination switches on and off, as on an organ. On: it\n"
     "also stores and recalls the voicing of the stops and transmissions that are\n"
     "on in it - stop volume, attack gain and time, random tuning, release\n"
-    "crossfade, the perspective boxes, volume / treble / attack per key, and the\n"
-    "voicing of their recordings with a tremulant - so one combination can change\n"
+    "crossfade, the perspective boxes, volume / treble / attack per key, the\n"
+    "voicing of their recordings with a tremulant, and which rows of a stop folder\n"
+    "are on - so one combination can change\n"
     "the colour and the strength of the same stops, which no pipe organ can. A\n"
     "combination stored while this was off holds no voicing and changes none.\n"
     "\n"
@@ -2351,6 +2360,13 @@ static const char* const kManualText_part11 =
     "\n"
     "Off by default: the golden halo of the instruction video on every pressed\n"
     "button and dragged stop.\n"
+    "\n"
+    "### Tooltips: a hint when the mouse rests on a control\n"
+    "\n"
+    "On by default. A hint comes up only while the mouse rests on a control -\n"
+    "never during a click, a turn of the wheel or a drag, and not again until the\n"
+    "mouse has left that place. Off: no hints at all; F1 over a control still\n"
+    "opens its chapter.\n"
     "\n"
     "### Hide the top rows\n"
     "\n"
@@ -2408,6 +2424,8 @@ static const char* const kManualText_part11 =
     "The size of the main window, saved by itself. Information.\n"
     "\n"
     "### Top bar\n"
+    ;
+static const char* const kManualText_part12 =
     "\n"
     "One switch per top-bar button: PANIC, Record, Stop List, Couplers,\n"
     "Temperaments, Hide/Show all voicing, Perspective Patterns, Ignored Patterns,\n"
@@ -2424,8 +2442,6 @@ static const char* const kManualText_part11 =
     "merged into every organ you load; a pattern you remove is removed there too.\n"
     "The \"?\" of the pattern dialogs opens these chapters.\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### One-shot stops (folder contains)\n"
     "\n"
     "Folders whose name matches play once without looping (chiff, percussion,\n"
@@ -2610,6 +2626,8 @@ static const char* const kManualText_part12 =
     "### Wind: also affects divisions\n"
     "\n"
     "The other divisions fed from this wind: they receive half of this division's\n"
+    ;
+static const char* const kManualText_part13 =
     "sag.\n"
     "\n"
     "---\n"
@@ -2626,8 +2644,6 @@ static const char* const kManualText_part12 =
     "offered by the **+** of an effects chain\n"
     "([Plug-ins in the chain](#plug-ins-in-the-chain)).\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Plug-ins: the list\n"
     "\n"
     "Every effect plug-in found, by maker, and every plug-in file refused, with\n"
@@ -2812,6 +2828,8 @@ static const char* const kManualText_part13 =
     "those are read, never another archive lying beside them).\n"
     "\n"
     "**You decide which storage wins.** `Locations.txt` has a marker line. Write\n"
+    ;
+static const char* const kManualText_part14 =
     "your own lines **above** it - folders and `.rar` archives, one per line: they\n"
     "are looked through from the top before anything else, and the first place\n"
     "that holds an organ's sample folders is the one it plays from (copy an organ\n"
@@ -2828,8 +2846,6 @@ static const char* const kManualText_part13 =
     "computer with few cores unpacked folders come before archives - see\n"
     "[10.12](#1012-rar-archives-how-they-are-read)); your own lines keep your order. The log names\n"
     "the place a tree was taken from, its kind of disk and the speed counted on.\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "A clicked folder ([Sample folders not found](#sample-folders-not-found)) is searched from itself and up\n"
     "to four ancestors for the longest tail of the missing path that exists under\n"
@@ -2933,7 +2949,8 @@ static const char* const kManualText_part14 =
     "taken out of its working set), the macOS kernel reporting memory pressure, or\n"
     "on Windows the commit limit (RAM and page file together) nearly reached. The\n"
     "samples never count on the page file: the loading ends while they are all in\n"
-    "the RAM. The room the copies of the filled pipes will take is left free while\n"
+    "the RAM, and on Windows every loaded sample is locked there - the system\n"
+    "cannot move it out of the RAM afterwards. The room the copies of the filled pipes will take is left free while\n"
     "the samples load, and the copies themselves stop at the reserve. macOS keeps\n"
     "the sixteenth and the fifth at every size. The stops loaded so far make the\n"
     "instrument; a stop cut in the middle of its files is dropped whole and named\n"
@@ -3013,6 +3030,8 @@ static const char* const kManualText_part14 =
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "What it cannot see: a dropout made after the program's buffer - the\n"
     "system's shared mixer with many streams on one endpoint, a USB card starved\n"
     "by the system, an endpoint's \"audio enhancements\" boosting every quiet stream\n"
@@ -3030,8 +3049,6 @@ static const char* const kManualText_part14 =
     "and the transposition of its transmission - every pipe and every rank for\n"
     "itself, which is why two perspectives recorded with a real tuning difference\n"
     "are each pulled to the same pitch with *Set diapason a1 = 440 Hz* on, and\n"
-    ;
-static const char* const kManualText_part15 =
     "keep their difference with it off. The common part of a large retune (a1 = 440 Hz on an\n"
     "organ at 409 Hz, a big global pitch) is not played by speeding every pipe up:\n"
     "the route's voices of that retune are rendered into a bus and the bus is\n"

@@ -20,6 +20,7 @@ juce::var Voicer::transmissionsToVar(const Stop* stop)
         obj->setProperty("enabled", t.enabled);
         if (t.alias.isNotEmpty()) obj->setProperty("alias", t.alias);
         if (t.groupMaster.isNotEmpty()) obj->setProperty("groupMaster", t.groupMaster);
+        if (t.folderChild() && !t.folderRowOn) obj->setProperty("folderRowOff", true);   // 0.9.161: its own switch under a stop folder
         obj->setProperty("formantFollowPct", juce::roundToInt(t.formantFollow * 100.0f));
         if (t.keyDisabled.any())
         {
@@ -75,6 +76,7 @@ std::vector<Stop::Transmission> Voicer::transmissionsFromVar(const juce::var& st
             t.enabled = (bool)item.getProperty("enabled", false);
             t.alias = item.getProperty("alias", "").toString();
             t.groupMaster = item.getProperty("groupMaster", "").toString();
+            t.folderRowOn = !(bool)item.getProperty("folderRowOff", false);   // 0.9.161 (absent = on: an older file's rows all sound with their folder)
             t.formantFollow = juce::jlimit(0.0f, 1.0f, (float)(double)item.getProperty("formantFollowPct", 100.0 * SamplerEngine::defaultFormantFollow) / 100.0f);
             if (auto* off = item.getProperty("disabledKeys", juce::var()).getArray())
                 for (const auto& key : *off)
@@ -259,25 +261,15 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
         {
             this->stop->voicingExpanded = expand;
             // A stop folder lists its children under its open voicing (each opens
-            // its own voicing when asked). Folding the master up folds them too and
-            // they take the master's state again, so none keeps sounding behind a
-            // master that is off.
+            // its own voicing when asked). Folding the master up folds them too.
+            // 0.9.161: their on / off is their own - folding no longer puts them back to the folder's state.
             if (childrenGetter)
             {
                 const auto children = childrenGetter(this->stop);
                 if (!expand) for (auto* child : children) child->voicingExpanded = false;
-                if (!expand)
-                    for (auto* child : children)
-                        if (child->enabled != this->stop->enabled) this->engine.setStopEnabled(child, this->stop->enabled);
                 if (!expand && childTransmissionsGetter)
                     for (const auto& [source, index] : childTransmissionsGetter(this->stop))
-                    {
                         source->transmissions[(size_t)index].voicingExpanded = false;
-                        if (source->transmissions[(size_t)index].enabled != this->stop->enabled)
-                            this->engine.setTransmissionEnabled(source, index, this->stop->enabled);
-                    }
-                if (!expand) for (auto* row : stopSwipeRows) row->refreshEnabledColour();
-                if (!expand && this->stateChanged) this->stateChanged();
             }
         }
         if (this->relayout)
@@ -1812,20 +1804,16 @@ void StopRow::applyStopState(bool enabled)
 {
     if (tremmedRow()) return;   // 0.9.150: a recording has no on / off of its own - its button is its place in the memory (mouseUp)
     if (routeEnabled() == enabled) return;
-    if (isTransmission()) engine.setTransmissionEnabled(stop, transmissionIndex, enabled);
-    else
+    // 0.9.161 (the user: "stop folder by tím nehýbal ... začalo znít jen to, co by bylo on"): a row of a stop
+    // folder - a stop or a transmission indented under it - has its own switch; the folder's button switches the
+    // folder alone and its rows sound while both are on.
+    if (auto* t = transmission())
     {
-        engine.setStopEnabled(stop, enabled);
-        // A stop folder switches its children with it - stops and transmissions alike.
-        if (childrenGetter) for (auto* child : childrenGetter(stop)) engine.setStopEnabled(child, enabled);
-        if (childTransmissionsGetter)
-            for (const auto& [source, index] : childTransmissionsGetter(stop)) engine.setTransmissionEnabled(source, index, enabled);
-        // ... and their buttons light up or go out with it (they are on the grid
-        // under the master's open voicing); each can still be switched alone.
-        if (childrenGetter || childTransmissionsGetter)
-            for (auto* row : stopSwipeRows)
-                if (row != this) row->refreshEnabledColour();
+        if (t->folderChild()) engine.setTransmissionFolderRowOn(stop, transmissionIndex, enabled);
+        else engine.setTransmissionEnabled(stop, transmissionIndex, enabled);
     }
+    else if (stop->folderChild()) engine.setFolderRowOn(stop, enabled);
+    else engine.setStopEnabled(stop, enabled);
     refreshEnabledColour();
     if (stateChanged) stateChanged();
 }
@@ -2154,7 +2142,7 @@ void StopRow::updateFromStop()
         formantSlider.setValue(100.0 * t->formantFollow, juce::dontSendNotification);
         stopButton.setButtonText(caption());
         stopButton.setColour(juce::TextButton::buttonColourId,
-            t->enabled ? onColour() : juce::Colours::darkgrey);
+            routeEnabled() ? onColour() : juce::Colours::darkgrey);
         return;
     }
     globalSlider.setValue(stop->db, juce::sendNotification);
@@ -2514,6 +2502,9 @@ void Voicer::computeNoteRange()
 
 void Voicer::rebuildUI(juce::Component& container, juce::Viewport& viewport)
 {
+    // 0.9.161: a transmission just indented under a stop folder (or taken out of one) goes by its folder's button
+    // and its own switch from here on - every such change ends in this rebuild.
+    engine.syncFolderTransmissions();
     // The first screen is the main window's workspace; a second one (another
     // program window) receives the divisions assigned to it.
     uiContainer = &container;
@@ -4910,6 +4901,7 @@ juce::var Voicer::createState() const
         stopObj->setProperty("alias", stop->alias);
         if (!stop->showRankCount) stopObj->setProperty("showRankCount", false);   // a stop folder's "[II]" switched off (0.8.146)
         if (!stop->showFootage) stopObj->setProperty("showFootage", false);       // 0.9.153: the button without a footage
+        if (!stop->folderRowOn) stopObj->setProperty("folderRowOff", true);       // 0.9.161: a stop folder's row switched off (its own switch)
         if (stop->oneShotManual >= 0) stopObj->setProperty("oneShot", stop->oneShotManual == 1);   // 0.9.118: the row's One-shot switch (it was in the Save Voicing file alone)
         if (stop->releaseCrossfade != 1.0f) stopObj->setProperty("releaseCrossfade", (double)stop->releaseCrossfade);   // 0.9.118: the row's Release xfade
         stopObj->setProperty(juce::Identifier("globalDb"), stop->db);
@@ -5280,6 +5272,7 @@ void Voicer::loadState(const juce::File& file)
                 stop->alias = stopObj->getProperty("alias").toString();
                 stop->showRankCount = !stopObj->hasProperty("showRankCount") || (bool)stopObj->getProperty("showRankCount");
                 stop->showFootage = !stopObj->hasProperty("showFootage") || (bool)stopObj->getProperty("showFootage");   // 0.9.153
+                engine.setFolderRowOn(stop, !(bool)stopObj->getProperty("folderRowOff"));   // 0.9.161 (absent = on: in an older file every row sounds with its folder)
                 {   // 0.9.118: the row's One-shot switch and Release xfade (absent = by the patterns / x1)
                     const int oneShot = stopObj->hasProperty("oneShot") ? ((bool)stopObj->getProperty("oneShot") ? 1 : 0) : -1;
                     if (oneShot != stop->oneShotManual) engine.setStopOneShot(stop, oneShot);

@@ -647,6 +647,14 @@ rows of that division (the last row first, the columns stay).
   bar becomes an extension or transmission inside the folder. **Taking a stop
   out:** open the folder's voicing and drag the child from there onto a cell
   of the grid.
+- **What sounds in a stop folder:** the folder's button switches the folder,
+  never the rows under it. Each row has its own button (open the folder's
+  voicing): with the folder on, only the rows that are on sound. A row
+  switched off stays in the memory. The rows' switches belong to the organ:
+  Tutti, the general cancel, the crescendo and the combinations switch the
+  folder alone (a combination brings the rows back too when
+  [Combinations hold the voicing of the stops](#combinations-hold-the-voicing-of-the-stops)
+  is on).
 - A **free cell** (dashed) offers on a click: a new empty stop folder, a new
   stop from the ready-made stops of the loaded folders that no division uses
   yet, and the division's pooled stops and transmissions.
@@ -900,7 +908,7 @@ can be done here as well, and this is where the organ is built from folders.
   the row's combo box. The stop moves with its folders.
 - **Stop folders:** drag a name a little to the **right** and the row is
   indented under the row above: it becomes that stop's child and sounds with
-  it - that is a stop folder ("Cornet [III]"). Drag it **left** to take it
+  it while its own button is on - that is a stop folder ("Cornet [III]"). Drag it **left** to take it
   out again. A tree shows the levels. Dragged right once more the row goes to
   the second level: the [recorded tremulant](#recorded-tremulants) of the row
   above it. (On the grid: [Arranging the grid](#32-arranging-the-grid).)
@@ -2279,8 +2287,9 @@ On by default. Off: a combination leaves the tremulants alone.
 Off by default: a combination switches on and off, as on an organ. On: it
 also stores and recalls the voicing of the stops and transmissions that are
 on in it - stop volume, attack gain and time, random tuning, release
-crossfade, the perspective boxes, volume / treble / attack per key, and the
-voicing of their recordings with a tremulant - so one combination can change
+crossfade, the perspective boxes, volume / treble / attack per key, the
+voicing of their recordings with a tremulant, and which rows of a stop folder
+are on - so one combination can change
 the colour and the strength of the same stops, which no pipe organ can. A
 combination stored while this was off holds no voicing and changes none.
 
@@ -2325,6 +2334,13 @@ combinations only.
 
 Off by default: the golden halo of the instruction video on every pressed
 button and dragged stop.
+
+### Tooltips: a hint when the mouse rests on a control
+
+On by default. A hint comes up only while the mouse rests on a control -
+never during a click, a turn of the wheel or a drag, and not again until the
+mouse has left that place. Off: no hints at all; F1 over a control still
+opens its chapter.
 
 ### Hide the top rows
 
@@ -2901,7 +2917,8 @@ much while less than twice the reserve is free; on Windows 1 GB of the program
 taken out of its working set), the macOS kernel reporting memory pressure, or
 on Windows the commit limit (RAM and page file together) nearly reached. The
 samples never count on the page file: the loading ends while they are all in
-the RAM. The room the copies of the filled pipes will take is left free while
+the RAM, and on Windows every loaded sample is locked there - the system
+cannot move it out of the RAM afterwards. The room the copies of the filled pipes will take is left free while
 the samples load, and the copies themselves stop at the reserve. macOS keeps
 the sixteenth and the fifth at every size. The stops loaded so far make the
 instrument; a stop cut in the middle of its files is dropped whole and named

@@ -103,7 +103,14 @@ struct Sample
     juce::String fileName;               // the file the sample was read from (its name only; copies carry their source's)
 
     Sample(int channels, int64_t frames, double sr, bool asFloat);
+    ~Sample();
     void finaliseLoops(std::vector<LoopPoints> lp);
+    // 0.9.161 (the user: "samply musí být jen v RAM"): the frames as they stand now (raw or packed) are locked in
+    // the RAM - Windows can no longer take them out of the program's working set (MemoryInfo::lockInRam). Called
+    // when a sample is finished (loaded, packed, packed anew); a second call for the same frames does nothing.
+    void holdInRam() noexcept;
+    size_t heldInRamBytes = 0;
+    bool heldPacked = false;
 
     const int16_t* channel16(int c) const noexcept { return pcm16.get() + (size_t)c * (size_t)stride; }
     const float* channel32(int c) const noexcept { return pcm32.get() + (size_t)c * (size_t)stride; }
@@ -190,6 +197,14 @@ struct Stop
     // as a whole. A master may be an empty "container" stop without samples.
     Stop* groupMasterPtr = nullptr;
     int groupChildOrdinal = 0;  // a stop folder's child: its number among the children (1, 2 ...), for the tremulant phase drift; 0 otherwise
+    // 0.9.161 (the user: "zapínání/vypínání subfolderů bylo na uživateli, a stop folder by tím nehýbal"): a row
+    // of a stop folder has a switch of its OWN - it sounds while the folder's button is on AND this is on. The
+    // folder never touches it; registrations, combinations (unless they hold the voicing), Tutti, the general
+    // cancel and the crescendo switch the folder alone. It lives with the voicing ("folderRowOff" when off).
+    // 'enabled' of such a row means nothing any more. Not a recording with a tremulant (it goes with its stop),
+    // not a noise's button indented under a stop (its button starts its noise).
+    bool folderRowOn = true;
+    bool folderChild() const noexcept { return groupMasterPtr != nullptr && tremmedManual < 0 && noiseButton == 0; }
     bool container = false;     // a stop folder's master without samples of its own (only its children sound)
     // 0.9.150 RECORDED TREMULANTS: a row of the SECOND level of the Stop List - the same pipes recorded with a
     // tremulant running. It sounds INSTEAD of the stop it stands under (tremmedOfPtr, the nearest row above that is
@@ -494,7 +509,12 @@ struct Stop
         bool voicingExpanded = false;      // its voicing row is open (not saved)
         bool volumeKeysExpanded = false, toneKeysExpanded = false;   // its per-key rows unfolded
         std::bitset<128> keyDisabled;      // keys switched off in this transmission's voicing (by key played; independent of the stop's pipes)
-        juce::String groupMaster;          // a stop folder of the receiving division this transmission is indented under (switches with it)
+        juce::String groupMaster;          // a stop folder of the receiving division this transmission is indented under
+        // 0.9.161: indented under a stop folder it has a switch of its own, like the folder's stops - it sounds
+        // while the folder is on AND this is on; 'enabled' is then what the engine works out of the two
+        // (SamplerEngine::syncFolderTransmissions), nobody else sets it.
+        bool folderRowOn = true;
+        bool folderChild() const noexcept { return groupMaster.isNotEmpty(); }
         float formantFollow = 0.3f;        // formants follow the pitch shift (0..1, downwards; upwards 0.3 more) of the pipes only this transmission asks for
         // 0.9.7: the transmission's permanent identity - a number from the source stop's counter, never
         // reused, unchanged by moves between divisions, removals of other transmissions or reordering.
@@ -1541,6 +1561,13 @@ public:
     // Transposition of a transmission in semitones (-24..24). Applied at once:
     // its sounding pipes are released and the held keys restart with the new shift.
     void setTransmissionShift(Stop* stop, int index, int semitones);
+    // 0.9.161: the own switch of a row of a stop folder - a stop indented under the folder, or a transmission
+    // indented under it (Stop::folderRowOn, Transmission::folderRowOn). Held keys start or end its pipes.
+    void setFolderRowOn(Stop* stop, bool on);
+    void setTransmissionFolderRowOn(Stop* stop, int index, bool on);
+    // Every transmission indented under a stop folder takes "its folder is on AND its own switch is on" as its
+    // 'enabled' (a folder that is not here: its own switch alone). After a folder's button, a list replaced, a load.
+    void syncFolderTransmissions();
     // Volume of a transmission relative to the parent stop (-10..10 dB). A pipe
     // held through several routes sounds at the loudest one; when that route
     // lets go, the volume glides to the next loudest over the division's wind

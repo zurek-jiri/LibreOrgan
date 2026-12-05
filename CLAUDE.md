@@ -7579,6 +7579,58 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   RULES: a rule that stops a load on a "the system is paging" sign must also see that memory is short; when he says
   "that cannot be the reason", MEASURE before answering again; a test that reproduces a load compares the storage
   line of both logs first.
+  0.9.161 (5 Dec 2026, Windows; the user: "samply musí být jen v RAM, žádný stránkovací soubor ... nikdy" - NEVER
+  propose or test a page file again; "tooltips musí být off při akci"; a checkbox to switch the tooltips off; "MIDI
+  nespustí rejstřík - rozsvítí se, ale nespustí zvuk"; then HIS design for the stop folders; "Předchozí všechny verze
+  vymaž z githubu" = build.yml keep=""): (1) STOP FOLDER ROWS HAVE THEIR OWN SWITCH. The MIDI fault, from the code
+  (both pieces from the first commit - no regression): a click on a folder's button switched the folder AND every row
+  under it (StopRow::applyStopState), a learned MIDI message only the named stop (activateMidiTarget) - the folder
+  lit, its rows stayed off. HIS RULE NOW ("jako u tremulantů"): the folder's button switches the folder ALONE; a row
+  sounds while the folder is on AND its own switch is on; a row that is off STAYS IN THE MEMORY. `Stop::folderRowOn`
+  (default true) + `Stop::folderChild()` (groupMasterPtr set, no recording, no noise button) and
+  `Transmission::folderRowOn` + `folderChild()` (groupMaster not empty). Engine: `Impl::buttonOn` = for a folder's
+  row `folderRowOn && groupMasterPtr->enabled` (a row's own `enabled` MEANS NOTHING any more, like a recording's);
+  forEachRoute gives a row the folder's transmissions only while its switch is on; the wind's stop load the same;
+  `setFolderRowOn`, `setTransmissionFolderRowOn`, `syncFolderTransmissions()` (an indented transmission's `enabled`
+  is what the ENGINE works out of folder + own switch - nobody else sets it; called from setStopEnabled, the end of
+  replaceTransmissions, applyStopGroups, Voicer::rebuildUI). setStopEnabled(folder off) releases the rows' pipes.
+  SAVED WITH THE VOICING: Voicer::createState "folderRowOff": true / loadState (absent = on: an older file's rows
+  all sound - that IS the migration, no file flag), transmissionsToVar / FromVar "folderRowOff", Save Voicing
+  "folderRowOn" (always for a row; Load Voicing changes it only when the key is there). EVERYTHING ELSE LEAVES THE
+  ROWS ALONE: Tutti, X, allStopsAndCouplersOff, setRegistrationItem (crescendo), applyRegistrationAdditive,
+  applyRegistrationState, captureCurrentState (a row's entry says enabled false), combinationLive
+  (`LiveStop::folderRow`, `folderTransmissions`: no items, an older combination's entries for them are passed over),
+  captureCombination; with "Combinations hold the voicing" the folder's entry carries voicing "folderRows"
+  [{name, on} / {name, manual, id, on}] (addVoicingToSlot / applySlotVoicing). setGridItemEnabled and the voicing's
+  fold no longer touch the rows. applyStopGroups puts folderRowOn back to true for a stop that is no row (any more).
+  Hook act ORGAN_TEST_TREMMED "<s>|midi|<division>|<stop name part>|<0/1>" = activateMidiTarget (logs the stop, its
+  folder, its rows). RUN (Rural, key 60 of II held, "CO - nasard [III]" with three rows x 2 perspectives): folder off
+  by MIDI 10 -> 4 voices, on 10, row "piccolo" off 8, folder off 4, folder on 8 (the row stayed off), row on 10.
+  NOT run: a real mouse on a row's button, an indented transmission (none in Rural), a combination holding the
+  voicing with rows, Load Voicing, the round trip of "folderRowOff" through a save and a load, a Hauptwerk organ.
+  RULE: a new place that switches stops in bulk must skip `folderChild()` rows and transmissions.
+  (2) SAMPLES LOCKED IN THE RAM (Windows): `Sample::holdInRam()` (VirtualLock of pcm16 / pcm32 or the packed
+  vectors; `heldInRamBytes`, `heldPacked`; ~Sample gives the count back) called at the end of packForLoad and at
+  every exit of packIfEnabled (= every sample loaded, copied, packed, packed anew; noises too); MemoryInfo:
+  `RamHold` (mutex, floorSet, wanted, refused, refusedError), `planLocked(delta)` raises the working set floor above
+  the locked bytes + 256 MB BEFORE the lock (Windows locks no more than the minimum working set holds),
+  `lockInRam`; holdWorkingSetInRam is thread-safe now (the loader's threads call it). Nothing is unlocked by hand.
+  Log (the 25 ms tick, once the amount stood still 3 s): "Memory: N GB of samples are locked in the RAM (...; its
+  floor F)" + "Windows REFUSED to lock X GB (error E)". RUN on Rural only: 0.61 GB locked, floor 1.50 GB, nothing
+  refused. NOT run: a big organ (Billerbeck: whether the floor can be raised to 100 GB, the load's speed with a lock
+  per sample, the automatic packing's re-lock), the idle drop of 0.9.160 itself (it was intermittent - only his
+  days of use tell), Linux / macOS (no lock there: mlock needs a raised limit; told him).
+  (3) TOOLTIPS: HelpTooltipWindow - any mouse press, release or wheel notch (`dismiss(e)`: mouseDown, mouseUp,
+  mouseWheelMove of the global listener) hides the tip, bans the control ACTED ON (e.eventComponent - before: the
+  control of the last one-second look, i.e. often the previous one) and sets `acted` + `actedAt`: no tip until the
+  mouse is more than 12 px from that place (a click that rebuilds its row leaves a NEW control there - the ban by
+  component missed it). `HelpTooltipWindow::shown()` (atomic) = setting "tooltips" (machine key, default true),
+  Editor > Console "Tooltips: a hint when the mouse rests on a control" right after Glow, manual ### of the label.
+  RUN: a tip still comes over "Stop List" when the mouse rests (peer-driven); with "tooltips": false none.
+  NOT run: the rule after a real click (ORGAN_TEST_MOUSE bypasses the global listener).
+  HE REFUSED FOR NOW the fixed regression suite I proposed ("extrémně zdlouhavé ... vývoj úplně zasekal. To
+  nechceme, zatím") - do not build it unasked; what he accepted in spirit: a reported bug is traced in the code and
+  log first, the cause told, then fixed.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

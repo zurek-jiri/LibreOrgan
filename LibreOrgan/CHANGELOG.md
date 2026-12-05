@@ -12,6 +12,28 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.161] - 2026-12-05
+
+### Changed
+- Stop folders: the folder's button switches the folder alone. Every row under it - a stop or a transmission
+  indented under the folder - has its own switch (its button under the folder's open voicing) and sounds while the
+  folder is on AND the row is on. A row switched off stays in the memory. The rows' switches are saved with the
+  voicing of the organ; Tutti, the general cancel, the crescendo, registrations and combinations switch the folder
+  alone - a combination brings the rows back too when "Combinations hold the voicing of the stops" is on. In older
+  files every row is on.
+- Windows: every loaded sample is locked in the RAM (it cannot be moved out of the program's working set any
+  more). The floor of 0.9.160 alone did not hold: at idle Windows took 11 GB of a loaded organ out of the working set.
+
+### Fixed
+- A stop folder switched by a learned MIDI message lit up and stayed silent: MIDI switched the folder's button,
+  the click also switched the rows under it. With the rows' own switches both do the same.
+- Tooltips came up right after a click on a button (a click soon after the mouse arrived, or a click that rebuilt
+  the row). After any press, release or turn of the wheel no tooltip comes until the mouse has left that place and
+  rests again.
+
+### Added
+- Configuration Editor > Console: "Tooltips: a hint when the mouse rests on a control" - off: no tooltips at all.
+
 ## [0.9.160] - 2026-11-29
 
 ### Fixed

@@ -369,6 +369,8 @@ public:
         testMode = std::getenv("ORGAN_TEST_TIP") != nullptr;
         debug = testMode || std::getenv("ORGAN_TIP_DEBUG") != nullptr;
     }
+    // 0.9.161 (the user: "musí být možnost v configu tooltipy úplně vypnout"): the setting "tooltips".
+    static std::atomic<bool>& shown() { static std::atomic<bool> on { true }; return on; }
     // What a control has to say, whatever stands in the way of showing it now.
     static juce::String textOf(juce::Component& c)
     {
@@ -415,6 +417,28 @@ private:
     {
         if (++tick < 8) return;   // the base timer runs every 123 ms: one look a second is plenty (the user)
         tick = 0;
+        if (!shown().load(std::memory_order_relaxed))   // 0.9.161: Configuration Editor > Console > "Tooltips ..." off - none at all
+        {
+            if (isVisible()) hideTip();
+            restingOver = nullptr;
+            return;
+        }
+        // 0.9.161 (the user: "tooltips musí být off při akci na tlačítku (click, rightclick, scroll button - anything),
+        // tooltip se smí ukázat pouze při bezradnosti uživatele: když nad ním myš jen stojí"): after ANY press,
+        // release or wheel notch no tip comes until the mouse has gone away from the place of that action and rests
+        // somewhere. Before, the ban was put on the control this window had seen at its last look - a second old:
+        // a click right after the mouse arrived banned the control before it, and a click that rebuilt its row
+        // left a new control under the mouse - the tip came up over the button just pressed.
+        if (acted)
+        {
+            if (lastSeen.getDistanceFrom(actedAt) <= 12.0f || juce::ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown())
+            {
+                if (isVisible()) hideTip();
+                restingOver = nullptr;
+                return;
+            }
+            acted = false;
+        }
         const auto source = juce::Desktop::getInstance().getMainMouseSource();
         auto* under = source.isTouch() ? nullptr : source.getComponentUnderMouse();   // cached by JUCE, no system call
         if (suppressed != nullptr && under != suppressed.getComponent()) suppressed = nullptr;   // the mouse left the control: a tip may come again
@@ -489,11 +513,22 @@ private:
     void mouseMove(const juce::MouseEvent& e) override { lastSeen = e.getScreenPosition().toFloat(); }
     void mouseDrag(const juce::MouseEvent& e) override { lastSeen = e.getScreenPosition().toFloat(); }
     void mouseEnter(const juce::MouseEvent& e) override { if (e.eventComponent == this) hideTip(); }   // the base's rule: the mouse on the tip itself takes it down
-    void mouseDown(const juce::MouseEvent&) override { dismiss(); }
-    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override { dismiss(); }
-    void dismiss() { if (isVisible()) hideTip(); suppressed = restingOver; }
+    void mouseDown(const juce::MouseEvent& e) override { dismiss(e); }
+    void mouseUp(const juce::MouseEvent& e) override { dismiss(e); }
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails&) override { dismiss(e); }
+    // An action (any mouse button down or up, the wheel): the tip goes and none comes until the mouse has left
+    // the place of the action (timerCallback).
+    void dismiss(const juce::MouseEvent& e)
+    {
+        if (isVisible()) hideTip();
+        suppressed = e.eventComponent != this ? e.eventComponent : restingOver.getComponent();   // the control acted on, not the one of the last look
+        lastSeen = e.getScreenPosition().toFloat();
+        actedAt = lastSeen;
+        acted = true;
+    }
     juce::Component::SafePointer<juce::Component> restingOver, suppressed;
-    juce::Point<float> lastSeen, restingAt;
+    juce::Point<float> lastSeen, restingAt, actedAt;
+    bool acted = false;
     juce::String shownText;
     double lastWithheldNoteMs = -1.0e9;
     int tick = 0, restingPolls = 0, withheldPolls = 0;
@@ -2788,6 +2823,25 @@ MainComponent::MainComponent()
                 {
                     const auto module = parts[3] == "volume" ? EffectModule::Volume : parts[3] == "separation" ? EffectModule::Separation : parts[3] == "eq" ? EffectModule::Eq : EffectModule::Ir;
                     o.setEffectModuleForAllPerspectives(parts[2], module);
+                }
+                else if (act == "midi")   // 0.9.161 "<s>|midi|<division>|<stop name part>|<0 or 1>": the stop switched as a MIDI-learned message does (activateMidiTarget) - a stop folder, a row of one, a plain stop
+                {
+                    Stop* found = nullptr;
+                    for (auto* stop : o.engine.getStops())
+                        if (found == nullptr && stop->primaryManual == division && stop->tremmedManual < 0 && stop->name.containsIgnoreCase(parts[3])) found = stop;
+                    if (found != nullptr) o.activateMidiTarget("stop:" + juce::String(division) + ":" + found->name, parts[4].getIntValue() != 0, false, false);
+                    juce::StringArray rows;
+                    for (const auto* stop : o.engine.getStops())
+                    {
+                        if (found != nullptr && stop->groupMasterPtr == found && stop->folderChild()) rows.add("\"" + stop->name + "\" " + (stop->folderRowOn ? "on" : "off"));
+                        for (const auto& t : stop->transmissions)
+                            if (found != nullptr && t.folderChild() && t.manual == found->primaryManual && t.groupMaster == found->name)
+                                rows.add("transmission of \"" + stop->name + "\" " + (t.folderRowOn ? "on" : "off") + (t.enabled ? " (sounds)" : " (silent)"));
+                    }
+                    CrashHandler::note("ORGAN_TEST_TREMMED: MIDI " + (found == nullptr ? juce::String("NO stop like ") + parts[3]
+                        : "\"" + found->name + "\"" + (found->folderChild() ? juce::String(" (a stop folder's row): its own switch ") + (found->folderRowOn ? "on" : "off") + ", its folder " + (found->groupMasterPtr->enabled ? "on" : "off")
+                                                                            : juce::String(": ") + (found->enabled ? "on" : "off")) + (found->container ? ", a stop folder" : "")
+                          + (rows.isEmpty() ? juce::String() : "; its rows: " + rows.joinIntoString(", "))));
                 }
                 juce::StringArray lines;
                 for (const auto* stop : o.engine.getStops())
@@ -14523,12 +14577,12 @@ void MainComponent::setRegistrationItem(const std::string& key, bool on)
     }
     auto* stop = findStopForKey(engine.getStops(), fields);
     if (stop == nullptr) return;
-    if (fields[0] == "stop") { if (stop->noiseButton == 0) engine.setStopEnabled(stop, on); }   // the crescendo never touches a noise's button (blower, zimbelstern)
+    if (fields[0] == "stop") { if (stop->noiseButton == 0 && !stop->folderChild()) engine.setStopEnabled(stop, on); }   // the crescendo never touches a noise's button (blower, zimbelstern); 0.9.161: nor a stop folder's row (its own switch)
     else if (fields[0] == "trans" && fields.size() >= 5)
     {
         const int index = fields[4].startsWith("id") ? stop->transmissionIndexOfId(fields[4].substring(2).getIntValue())   // 0.9.7
             : stop->transmissionIndex(juce::jlimit(0, SamplerEngine::maxManuals - 1, fields[4].getIntValue()), fields.size() >= 6 ? fields[5].getIntValue() : 0);
-        if (index >= 0) engine.setTransmissionEnabled(stop, index, on);
+        if (index >= 0 && !stop->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(stop, index, on);
     }
 }
 
@@ -14537,9 +14591,9 @@ void MainComponent::allStopsAndCouplersOff()
     for (auto* stop : engine.getStops())
     {
         if (stop->tremmedManual >= 0) continue;   // 0.9.153: a recording with a tremulant goes with its stop's button
-        engine.setStopEnabled(stop, false);
+        if (!stop->folderChild()) engine.setStopEnabled(stop, false);   // 0.9.161: a stop folder's rows keep their own switches
         for (int index = 0; index < (int)stop->transmissions.size(); ++index)
-            engine.setTransmissionEnabled(stop, index, false);
+            if (!stop->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(stop, index, false);
     }
     {
         const juce::ScopedLock lock(couplerLock);
@@ -14568,11 +14622,11 @@ void MainComponent::applyRegistrationAdditive(const MemorySlot& memory)
         for (auto* stop : stops)
         {
             if (stop != target) continue;
-            if ((bool)stopObj.getProperty("enabled", false)) engine.setStopEnabled(stop, true);
+            if ((bool)stopObj.getProperty("enabled", false) && !stop->folderChild()) engine.setStopEnabled(stop, true);   // 0.9.161: never a stop folder's row
             for (const auto& stored : storedTransmissionsOn(stopObj))
             {
                 const int index = storedTransmissionIndex(stop, stored);
-                if (index >= 0) engine.setTransmissionEnabled(stop, index, true);
+                if (index >= 0 && !stop->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(stop, index, true);
             }
             break;
         }
@@ -15573,6 +15627,7 @@ void MainComponent::saveVoicingToFile(const juce::File& file)
                 stopObj->setProperty("alias", stop->alias);
                 if (!stop->showRankCount) stopObj->setProperty("showRankCount", false);
                 if (!stop->showFootage) stopObj->setProperty("showFootage", false);   // 0.9.153
+                if (stop->folderChild()) stopObj->setProperty("folderRowOn", stop->folderRowOn);   // 0.9.161: a stop folder's row - its own switch
                 if (stop->oneShotManual >= 0) stopObj->setProperty("oneShot", stop->oneShotManual == 1);   // the voicing's own switch (0.8.158)
                 if (stop->releaseCrossfade != 1.0f) stopObj->setProperty("releaseCrossfade", (double)stop->releaseCrossfade);   // the release crossfade multiplier (0.9.62)
                 stopObj->setProperty(juce::Identifier("globalDb"), stop->db);
@@ -15758,6 +15813,7 @@ void MainComponent::loadVoicingFromFile(const juce::File& file)
                         stop->alias = stopObj->getProperty("alias").toString();
                         stop->showRankCount = !stopObj->hasProperty("showRankCount") || (bool)stopObj->getProperty("showRankCount");
                         stop->showFootage = !stopObj->hasProperty("showFootage") || (bool)stopObj->getProperty("showFootage");   // 0.9.153
+                        if (stopObj->hasProperty("folderRowOn")) engine.setFolderRowOn(stop, (bool)stopObj->getProperty("folderRowOn"));   // 0.9.161 (a file from before: nothing changes)
                         engine.setStopOneShot(stop, stopObj->hasProperty("oneShot") ? ((bool)stopObj->getProperty("oneShot") ? 1 : 0) : -1);
                         engine.setStopReleaseCrossfade(stop, stopObj->hasProperty("releaseCrossfade") ? (float)(double)stopObj->getProperty("releaseCrossfade") : 1.0f);   // 0.9.62
                         engine.setStopRandomPitchError(stop, randomPitchErrorCents, true);
@@ -15776,6 +15832,7 @@ void MainComponent::loadVoicingFromFile(const juce::File& file)
                                 engine.setTransmissionDb(stop, index, w.db);
                                 if (std::abs(stop->transmissions[(size_t)index].formantFollow - w.formantFollow) > 0.004f) engine.setTransmissionFormantFollow(stop, index, w.formantFollow);
                                 { const juce::ScopedLock sl(engine.getLock()); stop->transmissions[(size_t)index].alias = w.alias; }
+                                if (stop->transmissions[(size_t)index].folderChild() && w.folderChild()) engine.setTransmissionFolderRowOn(stop, index, w.folderRowOn);   // 0.9.161: its own switch under a stop folder
                                 for (int key = 0; key < 128; ++key)
                                 {
                                     const auto& now = stop->transmissions[(size_t)index];
@@ -17276,7 +17333,7 @@ namespace
             "divisionScreen", "dialogBounds", "uiScalePercent", "copyCacheFolder", "copyCacheEnabled",
             "renderThreads", "renderThreadPreset", "renderThreadsWasapi", "showUnusableAudioDevices", "showDirectAlsaDevices", "configEditorCollapsed", "configurationFile",
             "loadLastConfigurationAtStartup", "maxPolyphony", "measurementShareLimit", "irProcessing", "irLightAuto", "unpackArchiveShownOnce", "renderThreadPresetChosen",
-            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
+            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
         return keys;
     }
 }
@@ -22301,17 +22358,8 @@ void MainComponent::setGridItemEnabled(const Voicer::GridItem& item, bool enable
 {
     if (item.stop == nullptr) return;
     if (item.transmission >= 0) { engine.setTransmissionEnabled(item.stop, item.transmission, enabled); return; }
+    // 0.9.161: a stop folder's button switches the folder alone - its rows sound by their own switches.
     engine.setStopEnabled(item.stop, enabled);
-    if (!item.folder) return;
-    // A stop folder switches with everything indented under it.
-    for (auto* other : engine.getStops())
-    {
-        if (other != item.stop && other->groupMaster == item.stop->name && other->primaryManual == item.stop->primaryManual)
-            engine.setStopEnabled(other, enabled);
-        for (int i = 0; i < (int)other->transmissions.size(); ++i)
-            if (other->transmissions[(size_t)i].groupMaster == item.stop->name && other->transmissions[(size_t)i].manual == item.stop->primaryManual)
-                engine.setTransmissionEnabled(other, i, enabled);
-    }
 }
 
 void MainComponent::clearSampleLibraryInMemory()
@@ -26882,6 +26930,10 @@ void MainComponent::applyStopGroups()
                 }
         }
     }
+    // 0.9.161: a stop that is no row of a stop folder (any more) has no switch of a row to be off; the
+    // transmissions indented under a folder take their state from the folder and their own switch.
+    for (auto* stop : engine.getStops()) if (!stop->folderChild()) stop->folderRowOn = true;
+    engine.syncFolderTransmissions();
     engine.tremmedStopsChanged();
     if (!strays.empty())
     {
@@ -30847,6 +30899,8 @@ void MainComponent::loadSettings()
     topRowsInOneRow = parsed.getProperty("topRowsInOneRow", false);
     consoleGlow = parsed.getProperty("consoleGlow", false);   // 0.8.206: the glow of a pressed button / a dragged stop; off by default since 0.8.213
     glowLayer.enabled = consoleGlow;
+    tooltipsShown = parsed.getProperty("tooltips", true);   // 0.9.161: the tooltips can be switched off altogether
+    HelpTooltipWindow::shown().store(tooltipsShown);
     // 0.9.79 (#232): the combinations file last loaded or saved with each organ (configuration file -> file) and
     // whether it is read again once the organ is loaded.
     loadLastCombinationsFile = parsed.getProperty("loadLastCombinationsFile", true);
@@ -31850,6 +31904,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("copyCacheEnabled", copyCacheEnabled);
     obj->setProperty("copyCacheFolder", copyCacheFolder);
     obj->setProperty("consoleGlow", consoleGlow);
+    obj->setProperty("tooltips", tooltipsShown);
     obj->setProperty("hideTopRows", hideTopRows);
     obj->setProperty("topRowsInOneRow", topRowsInOneRow);
     {
@@ -33042,7 +33097,7 @@ MemorySlot MainComponent::captureCurrentState() const
             juce::DynamicObject::Ptr st = new juce::DynamicObject();
             st->setProperty("name", s->name);
             st->setProperty("perspective", s->perspective);
-            st->setProperty("enabled", s->enabled);
+            st->setProperty("enabled", s->folderChild() ? false : s->enabled);   // 0.9.161: a stop folder's row is no registration item (its own switch lives with the voicing)
             st->setProperty("db", s->db);
             st->setProperty("gainDb", s->gainDb);
             st->setProperty("attackMs", s->attackMs);
@@ -33319,6 +33374,32 @@ void MainComponent::addVoicingToSlot(MemorySlot& slot)
             }
             voicing->setProperty("recordings", recordings);
         }
+        {
+            // 0.9.161: a stop folder's rows - their own switches (stops and transmissions indented under it) go
+            // with the folder's voicing: a combination that holds the voicing brings back which rows sound.
+            juce::Array<juce::var> rows;
+            for (auto* other : engine.getStops())
+            {
+                if (other->groupMasterPtr == stop && other->folderChild())
+                {
+                    juce::DynamicObject::Ptr row = new juce::DynamicObject();
+                    row->setProperty("name", other->name);
+                    row->setProperty("on", other->folderRowOn);
+                    rows.add(juce::var(row.get()));
+                }
+                for (const auto& t : other->transmissions)
+                    if (t.folderChild() && t.manual == stop->primaryManual && t.groupMaster == stop->name)
+                    {
+                        juce::DynamicObject::Ptr row = new juce::DynamicObject();
+                        row->setProperty("name", other->name);
+                        row->setProperty("manual", other->primaryManual);
+                        row->setProperty("id", t.id);
+                        row->setProperty("on", t.folderRowOn);
+                        rows.add(juce::var(row.get()));
+                    }
+            }
+            if (!rows.isEmpty()) voicing->setProperty("folderRows", rows);
+        }
         entry->setProperty("voicing", juce::var(voicing.get()));
         // The transmission entries stand in the stop's own order (the slot was captured just now).
         if (auto* list = entry->getProperty("transmissions").getArray())
@@ -33381,6 +33462,24 @@ void MainComponent::applySlotVoicing(const MemorySlot& slot)
                         if (note >= 0 && note < 128) { recording->setNoteDb(note, recordingDb[(size_t)note]); recording->setNoteToneDb(note, recordingTone[(size_t)note]); }
                     recording->attackKeyMs = keysOf(r.getProperty("keyAttackMs", juce::var()));
                 }
+        if (const auto* rows = voicing.getProperty("folderRows", juce::var()).getArray())   // 0.9.161: the own switches of a stop folder's rows
+            for (const auto& row : *rows)
+            {
+                const auto rowName = row.getProperty("name", "").toString();
+                const bool on = (bool)row.getProperty("on", true);
+                const int id = (int)row.getProperty("id", 0);
+                for (auto* other : engine.getStops())
+                {
+                    if (id <= 0)
+                    {
+                        if (other->groupMasterPtr == stop && other->folderChild() && other->name == rowName) engine.setFolderRowOn(other, on);
+                        continue;
+                    }
+                    if (other->name != rowName || other->primaryManual != (int)row.getProperty("manual", -1)) continue;
+                    const int index = other->transmissionIndexOfId(id);
+                    if (index >= 0 && other->transmissions[(size_t)index].folderChild()) engine.setTransmissionFolderRowOn(other, index, on);
+                }
+            }
         // The transmissions: each stored entry finds its transmission by the id, an entry without one by its place.
         if (const auto* list = stopObj.getProperty("transmissions", juce::var()).getArray())
         {
@@ -33484,7 +33583,10 @@ void MainComponent::applyRegistrationState(const MemorySlot& memory, bool includ
                     CrashHandler::note("Registration: the stored list of \"" + target->name + "\" has " + juce::String((int)wanted.size())
                         + " transmission(s), the organ " + juce::String((int)target->transmissions.size()) + " - the organ's list stays, on/off states applied by division and ordinal");
             }
-            engine.setStopEnabled(target, shouldBeEnabled);
+            // 0.9.161: a row of a stop folder (a stop or a transmission indented under it) has a switch of its own
+            // that lives with the voicing - a registration sets the folder's button alone. (An older file's rows
+            // carry the folder's state here; it is not read: every row is on until the user switches it off.)
+            if (!target->folderChild()) engine.setStopEnabled(target, shouldBeEnabled);
             std::vector<bool> on(target->transmissions.size(), false);
             for (const auto& stored : storedTransmissionsOn(stopObj))
             {
@@ -33492,7 +33594,7 @@ void MainComponent::applyRegistrationState(const MemorySlot& memory, bool includ
                 if (index >= 0) on[(size_t)index] = true;
             }
             for (int index = 0; index < (int)on.size(); ++index)
-                engine.setTransmissionEnabled(target, index, on[(size_t)index]);
+                if (!target->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(target, index, on[(size_t)index]);
         }
     }
 
@@ -33581,10 +33683,12 @@ MainComponent::CombinationLive MainComponent::combinationLive() const
             item.noiseKey = stop->noiseButton != 0 ? stop->noiseKey : juce::String();
             item.manual = stop->primaryManual;
             item.noise = stop->noiseButton != 0;
+            item.folderRow = stop->folderChild();   // 0.9.161: a stop folder's row - its own switch is no item of a combination
             const auto base = juce::String(item.manual) + "|" + item.name;
-            if (stop->enabled) live.on.insert(((item.noise ? "noise|" : "stop|") + base).toStdString());
+            if (stop->enabled && !item.folderRow) live.on.insert(((item.noise ? "noise|" : "stop|") + base).toStdString());
             for (const auto& t : stop->transmissions)
             {
+                if (t.folderChild()) { item.folderTransmissions.push_back(t.id); continue; }   // ... nor is a transmission indented under a stop folder
                 item.transmissions.push_back({ t.id, t.manual });
                 if (t.enabled && !item.noise) live.on.insert(("trans|" + base + "|id" + juce::String(t.id)).toStdString());
             }
@@ -33647,11 +33751,13 @@ std::set<std::string> MainComponent::combinationOnSet(const MemorySlot& slot, co
         const int group = found->noise ? combNoise : combStops;
         if ((group & groups) == 0) continue;
         const auto base = juce::String(found->manual) + "|" + found->name;
-        if (stopOn) keys.insert(((found->noise ? "noise|" : "stop|") + base).toStdString());
+        if (stopOn && !found->folderRow) keys.insert(((found->noise ? "noise|" : "stop|") + base).toStdString());
         if (found->noise) continue;
         for (const auto& stored : transmissionsOn)
         {
             int id = 0;
+            if (stored.id > 0 && std::find(found->folderTransmissions.begin(), found->folderTransmissions.end(), stored.id) != found->folderTransmissions.end())
+                continue;   // 0.9.161: one indented under a stop folder is no item (an older combination lists it)
             if (stored.id > 0) { for (const auto& t : found->transmissions) if (t.id == stored.id) id = t.id; }
             else
             {
@@ -33695,7 +33801,7 @@ MemorySlot MainComponent::captureCombination(int groups, const CombinationLive& 
         juce::Array<juce::var> transmissions;
         if (!item.noise)
             for (const auto& t : stop->transmissions)
-                if (t.enabled)
+                if (t.enabled && !t.folderChild())   // 0.9.161: never one indented under a stop folder
                 {
                     juce::DynamicObject::Ptr entry = new juce::DynamicObject();
                     entry->setProperty("id", t.id);
@@ -33703,11 +33809,12 @@ MemorySlot MainComponent::captureCombination(int groups, const CombinationLive& 
                     entry->setProperty("enabled", true);
                     transmissions.add(juce::var(entry.get()));
                 }
-        if (!stop->enabled && transmissions.isEmpty()) continue;
+        const bool stopOn = stop->enabled && !item.folderRow;   // 0.9.161: a stop folder's row is no item
+        if (!stopOn && transmissions.isEmpty()) continue;
         juce::DynamicObject::Ptr st = new juce::DynamicObject();
         st->setProperty("name", item.name);
         st->setProperty("primaryManual", item.manual);
-        st->setProperty("enabled", stop->enabled);
+        st->setProperty("enabled", stopOn);
         if (item.noiseKey.isNotEmpty()) st->setProperty("noise", item.noiseKey);
         if (!transmissions.isEmpty()) st->setProperty("transmissions", transmissions);
         slot.stopData.add(juce::var(st.get()));
@@ -34268,6 +34375,25 @@ void MainComponent::timerCallback()
         {
             CrashHandler::note("Memory: Windows refused the working set floor (" + error + ") - tried again every second");
             refusalLogged = error;
+        }
+        {
+            // 0.9.161: the samples locked in the RAM - said once their amount has stood still for three seconds
+            // (after a load, an unload, a packing), and what Windows refused to lock, with its error.
+            static juce::int64 lockedSeen = -1, lockedLogged = 0, refusedLogged = 0;
+            static int stableTicks = 0;
+            auto& hold = MemoryInfo::ramHold();
+            const juce::int64 lockedNow = hold.wanted.load(), refused = hold.refused.load();
+            stableTicks = lockedNow == lockedSeen ? stableTicks + 1 : 0;
+            lockedSeen = lockedNow;
+            if (stableTicks == 120 && (std::abs(lockedNow - lockedLogged) >= (juce::int64)256 * 1024 * 1024 || refused != refusedLogged))
+            {
+                auto gb = [](juce::int64 b) { return juce::String((double)b / 1073741824.0, 2) + " GB"; };
+                CrashHandler::note("Memory: " + gb(lockedNow) + " of samples are locked in the RAM (Windows cannot take them out of the program's working set; its floor "
+                    + gb(hold.floorSet.load()) + ")" + (refused > refusedLogged ? "; Windows REFUSED to lock " + gb(refused - refusedLogged) + " since the last note (error "
+                        + juce::String(hold.refusedError.load()) + ") - those can still be taken out" : juce::String()));
+                lockedLogged = lockedNow;
+                refusedLogged = refused;
+            }
         }
     }
    #endif
@@ -35529,8 +35655,10 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
                 {
                     const int index = byId ? stop->transmissionIndexOfId(number) : stop->transmissionIndex(targetManual, number);
                     if (index < 0) return;
-                    const bool currentlyOn = stop->transmissions[(size_t)index].enabled;
-                    engine.setTransmissionEnabled(stop, index, toggleBehaviour ? !currentlyOn : isOn);
+                    // 0.9.161: one indented under a stop folder has its own switch there (as its button's click)
+                    const auto& bound = stop->transmissions[(size_t)index];
+                    if (bound.folderChild()) engine.setTransmissionFolderRowOn(stop, index, toggleBehaviour ? !bound.folderRowOn : isOn);
+                    else engine.setTransmissionEnabled(stop, index, toggleBehaviour ? !bound.enabled : isOn);
                     if (voicer) voicer->updateStopStates();
                     return;
                 }
@@ -35546,7 +35674,11 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
         for (auto* stop : engine.getStops())
             if (stop->name == name && (manual < 0 || stop->primaryManual == manual))
             {
-                engine.setStopEnabled(stop, toggleBehaviour ? !stop->enabled : isOn);
+                // 0.9.161: as the button's click - a row of a stop folder switches its own switch; a stop folder
+                // switches itself and its rows sound by their own switches (before, MIDI lit the folder's button
+                // and left its rows off: a lit stop that was silent).
+                if (stop->folderChild()) engine.setFolderRowOn(stop, toggleBehaviour ? !stop->folderRowOn : isOn);
+                else engine.setStopEnabled(stop, toggleBehaviour ? !stop->enabled : isOn);
                 if (voicer) voicer->updateStopStates();
                 return;
             }
@@ -37710,9 +37842,10 @@ void MainComponent::enableAllStops()
     {
         if (s->noiseButton != 0) continue;   // Tutti is the pipes: no zimbelstern, no birds
         if (s->tremmedManual >= 0) continue; // 0.9.153: a recording with a tremulant goes with its stop's button
-        engine.setStopEnabled(s, true);
+        // 0.9.161: the rows of a stop folder keep their own switches - Tutti draws the folder.
+        if (!s->folderChild()) engine.setStopEnabled(s, true);
         for (int index = 0; index < (int)s->transmissions.size(); ++index)
-            engine.setTransmissionEnabled(s, index, true);
+            if (!s->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(s, index, true);
     }
     updateCombinationLights();
     if (voicer) voicer->rebuildUI(stopsContent, stopsViewport);
@@ -37725,9 +37858,10 @@ void MainComponent::disableAllStops()
     {
         if (s->noiseButton == 2) continue;   // the blower runs on: the general cancel is the registration's
         if (s->tremmedManual >= 0) continue; // 0.9.153: a recording with a tremulant goes with its stop's button
-        engine.setStopEnabled(s, false);
+        // 0.9.161: the rows of a stop folder keep their own switches - the cancel closes the folder.
+        if (!s->folderChild()) engine.setStopEnabled(s, false);
         for (int index = 0; index < (int)s->transmissions.size(); ++index)
-            engine.setTransmissionEnabled(s, index, false);
+            if (!s->transmissions[(size_t)index].folderChild()) engine.setTransmissionEnabled(s, index, false);
     }
     {
         const juce::ScopedLock lock(couplerLock);
@@ -39850,6 +39984,11 @@ void MainComponent::showConfigurationEditor()
                 { o.consoleGlow = state; o.glowLayer.enabled = state; o.saveSettings(); },
                 "The golden halo of the instruction video on the console itself: every button pressed with the left mouse button "
                 "and every stop being dragged glows for a moment. Off: the console as it was.");
+            // 0.9.161 (the user: "musí být možnost v configu tooltipy úplně vypnout ... Checkbox").
+            addToggle("Tooltips: a hint when the mouse rests on a control", o.tooltipsShown, [&o](bool state)
+                { o.tooltipsShown = state; HelpTooltipWindow::shown().store(state); o.saveSettings(); },
+                "On: a short hint comes up when the mouse rests on a control for a moment - never while you click, "
+                "turn the wheel or drag. Off: no hints at all (F1 over a control still opens its chapter of the manual).");
             // 0.9.135 (the user: "musíme mít možnost ty první dvě řady úplně skrýt ... na nějaký checkbox v nastavení").
             addToggle("Hide the top rows", o.hideTopRows, [&o](bool state)
                 { o.hideTopRows = state; o.topRowsOut = false; o.topRowsPinned = false; o.saveSettings(); o.resized(); },

@@ -750,6 +750,28 @@ Sample::Sample(int channels, int64_t frames, double sr, bool asFloat)
     else pcm16.calloc(total);
 }
 
+Sample::~Sample()
+{
+    if (heldInRamBytes != 0) MemoryInfo::planLocked(-(juce::int64)heldInRamBytes);   // its pages go with its memory
+}
+
+void Sample::holdInRam() noexcept
+{
+    const size_t bytes = frameBytes();
+    if (bytes == 0 || (heldInRamBytes == bytes && heldPacked == compressed)) return;
+    MemoryInfo::planLocked((juce::int64)bytes - (juce::int64)heldInRamBytes);   // the floor goes above them first
+    heldInRamBytes = bytes;
+    heldPacked = compressed;
+    if (!compressed)
+        MemoryInfo::lockInRam(storesFloat ? (const void*)pcm32.get() : (const void*)pcm16.get(), bytes);
+    else
+        for (const auto& pc : packed)
+        {
+            MemoryInfo::lockInRam(pc.data.data(), pc.data.size());
+            MemoryInfo::lockInRam(pc.blockOffsets.data(), pc.blockOffsets.size() * sizeof(uint32_t));
+        }
+}
+
 void Sample::finaliseLoops(std::vector<LoopPoints> lp)
 {
     loops.clear();
@@ -6628,7 +6650,7 @@ struct SamplerEngine::Impl
             ? juce::jlimit(0.0f, 1.0f, state.heldWeight / (float)effectiveCount) : 0.0f;
         float effectiveStopLoad = 0.0f;
         for (auto* stop : owner.stops)
-            if (stop->primaryManual == sourceManual && stop->enabled)
+            if (stop->primaryManual == sourceManual && (stop->folderChild() ? stop->folderRowOn && stop->groupMasterPtr->enabled : stop->enabled))   // 0.9.161: a folder's row by its folder and its own switch
                 effectiveStopLoad += stop->windContribution;
         // Stops: one 8' stop alone (load 1.0) produces the "one stop share" of the
         // full sag (Configuration Editor, default 20 %); more stops approach the
@@ -6751,7 +6773,13 @@ struct SamplerEngine::Impl
     // 0.9.150: a recording with a tremulant (a row of the second level) has no button and no transmissions of its
     // own - it sounds through the routes of the stop it stands under, so every route question is its parent's.
     static const Stop* routeOwner(const Stop* stop) noexcept { return stop->tremmedOfPtr != nullptr ? stop->tremmedOfPtr : stop; }
-    static bool buttonOn(const Stop* stop) noexcept { return routeOwner(stop)->enabled; }
+    // 0.9.161: a row of a stop folder sounds while the folder's button is on AND its own switch is on - the folder
+    // no longer switches its rows, each keeps its own state (Stop::folderRowOn).
+    static bool buttonOn(const Stop* stop) noexcept
+    {
+        const Stop* owner = routeOwner(stop);
+        return owner->folderChild() ? owner->folderRowOn && owner->groupMasterPtr->enabled : owner->enabled;
+    }
     // 0.9.151 (the user: "musí reagovat na to, co není v jeho vlastním voicingu"): a recording with a tremulant has
     // a voicing of its own for its stop volume, its per-key rows and its release crossfade ONLY - everything else
     // is its stop's: the perspective boxes, the velocity-layer boxes, attack gain / time, the random detune of each
@@ -6777,7 +6805,7 @@ struct SamplerEngine::Impl
     {
         const Stop* stop = routeOwner(stopIn);
         for (const auto& t : stop->transmissions) fn(t);
-        if (stop->groupMasterPtr != nullptr)
+        if (stop->groupMasterPtr != nullptr && (!stop->folderChild() || stop->folderRowOn))   // 0.9.161: a row that is off is silent through the folder's transmissions too
             for (const auto& t : stop->groupMasterPtr->transmissions) fn(t);
     }
 
@@ -11856,6 +11884,7 @@ void SamplerEngine::packForLoad(Sample& sample, int manual, int key, bool record
 {
     if (compressSamples || packedTree) packIfEnabled(sample, true);
     else if (packAutomatic && packOrderOf(manual, key, recording) <= autoPackLevel.load(std::memory_order_relaxed)) packIfEnabled(sample, true);
+    sample.holdInRam();   // 0.9.161: finished - its frames stay in the RAM
 }
 
 juce::String SamplerEngine::packLevelText(int level)
@@ -11993,7 +12022,7 @@ bool SamplerEngine::repackOneLevel(const std::vector<Stop*>& loading, bool insid
 
 void SamplerEngine::packIfEnabled(Sample& sample, bool whateverTheOption) noexcept
 {
-    if ((!compressSamples && !whateverTheOption) || sample.compressed) return;
+    if ((!compressSamples && !whateverTheOption) || sample.compressed) { sample.holdInRam(); return; }   // 0.9.161: locked in the RAM as it stands
     const int64_t raw = (int64_t)sample.frameBytes();
     size_t packedBytes = 0;
     const auto started = std::chrono::steady_clock::now();
@@ -12003,12 +12032,14 @@ void SamplerEngine::packIfEnabled(Sample& sample, bool whateverTheOption) noexce
     if (packedBytes == 0)
     {
         if (sample.numFrames >= Sample::kPackBlock) (sample.storesFloat ? packFloatsLeftRaw : packFailed).fetch_add(1, std::memory_order_relaxed);
+        sample.holdInRam();
         return;
     }
     if (sample.packRounded) packFloatsRounded.fetch_add(1, std::memory_order_relaxed);
     packRawBytes.fetch_add(raw, std::memory_order_relaxed);
     packPackedBytes.fetch_add((int64_t)packedBytes, std::memory_order_relaxed);
     packSamples.fetch_add(1, std::memory_order_relaxed);
+    sample.holdInRam();   // 0.9.161: the packed frames are the ones to stay in the RAM now
 }
 
 void SamplerEngine::notePackStats(const juce::String& what)
@@ -13557,6 +13588,10 @@ void SamplerEngine::setStopEnabled(Stop* stop, bool enabled)
         // (a transmission, a coupler) are released; the others keep sounding.
         impl->releaseUnheldPipes(stop);
         for (auto* recording : stop->tremmedAlternates) impl->releaseUnheldPipes(recording);   // 0.9.150: its recordings sound through its button
+        // 0.9.161: a stop folder's rows (and their recordings) sound through the folder's button.
+        for (auto* child : stops)
+            if (child->groupMasterPtr == stop && child != stop) impl->releaseUnheldPipes(child);
+        syncFolderTransmissions();   // ... and the transmissions indented under it
         return;
     }
 
@@ -13567,6 +13602,50 @@ void SamplerEngine::setStopEnabled(Stop* stop, bool enabled)
         if (manualIndex >= 0 && stop->primaryManual != manualIndex) continue;
         impl->startNote(keyNote(key), impl->heldVelocity[(size_t)key], manualIndex, key);
     }
+    syncFolderTransmissions();   // 0.9.161: the transmissions indented under this folder come on with it
+}
+
+void SamplerEngine::setFolderRowOn(Stop* stop, bool on)
+{
+    if (stop == nullptr) return;
+    const juce::ScopedLock sl(controlLock);
+    if (stop->folderRowOn == on) return;
+    stop->folderRowOn = on;
+    impl->reclaimFinished();
+    if (!on)
+    {
+        impl->releaseUnheldPipes(stop);
+        for (auto* recording : stop->tremmedAlternates) impl->releaseUnheldPipes(recording);
+        return;
+    }
+    // Every held key (the row also sounds through its folder's transmissions in other divisions).
+    for (int key = 0; key < kSourceKeys; ++key)
+        if (impl->heldVelocity[(size_t)key] >= 0)
+            impl->startNote(keyNote(key), impl->heldVelocity[(size_t)key], keyManual(key), key);
+}
+
+void SamplerEngine::setTransmissionFolderRowOn(Stop* stop, int index, bool on)
+{
+    if (stop == nullptr || index < 0 || index >= (int)stop->transmissions.size()) return;
+    const juce::ScopedLock sl(controlLock);
+    stop->transmissions[(size_t)index].folderRowOn = on;
+    syncFolderTransmissions();
+}
+
+void SamplerEngine::syncFolderTransmissions()
+{
+    const juce::ScopedLock sl(controlLock);
+    for (auto* source : stops)
+        for (int index = 0; index < (int)source->transmissions.size(); ++index)
+        {
+            const auto& t = source->transmissions[(size_t)index];
+            if (!t.folderChild()) continue;
+            const Stop* folder = nullptr;
+            for (const auto* other : stops)
+                if (other->primaryManual == t.manual && other->name == t.groupMaster) { folder = other; break; }
+            const bool wanted = t.folderRowOn && (folder == nullptr || folder->enabled);
+            if (t.enabled != wanted) setTransmissionEnabled(source, index, wanted);
+        }
 }
 
 void SamplerEngine::setRankEnabled(Stop* logicalStop, Stop* rank, bool enabled)
@@ -13597,7 +13676,7 @@ void SamplerEngine::setRankEnabled(Stop* logicalStop, Stop* rank, bool enabled)
             }
         return;
     }
-    if (!logicalStop->enabled) return;
+    if (!Impl::buttonOn(logicalStop)) return;   // 0.9.161: a folder's row by its folder and its own switch
     for (int key = 0; key < kSourceKeys; ++key)
         if (impl->heldVelocity[(size_t)key] >= 0)
             impl->startNote(keyNote(key), impl->heldVelocity[(size_t)key], keyManual(key), key);
@@ -13708,7 +13787,7 @@ void SamplerEngine::replaceTransmissions(Stop* stop, std::vector<Stop::Transmiss
         {
             t.manual = juce::jlimit(0, maxManuals - 1, t.manual);
             t.shift = juce::jlimit(-Stop::Transmission::maxShift, Stop::Transmission::maxShift, t.shift);
-            wanted.push_back(t.enabled);
+            wanted.push_back(t.enabled && !t.folderChild());   // 0.9.161: one indented under a stop folder goes by its folder and its own switch (below)
             t.enabled = false;
         }
         stop->transmissions = std::move(list);
@@ -13720,6 +13799,7 @@ void SamplerEngine::replaceTransmissions(Stop* stop, std::vector<Stop::Transmiss
     // that held keys start sounding.
     for (int i = 0; i < (int)wanted.size(); ++i)
         if (wanted[(size_t)i]) setTransmissionEnabled(stop, i, true);
+    syncFolderTransmissions();
 }
 
 //------------------------------------------------------------------------------

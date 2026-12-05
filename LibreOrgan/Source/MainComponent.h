@@ -178,6 +178,7 @@ private:
     UIScale::BarValueTyping barValueTyping;   // 0.9.134: a click on a bar slider (any window) opens a field for its value
     UIScale::WheelGate wheelGate;             // 0.9.136: in a scrolling area the wheel scrolls; a slider takes it only when the mouse moved onto it and the page stands
     bool consoleGlow = false;   // 0.8.213: off by default (the user)
+    bool tooltipsShown = true;  // 0.9.161: Configuration Editor > Console > "Tooltips ..." (machine key "tooltips")
     // 0.9.135: the top bar and the sliders' row hidden behind a tab at the top edge ("Hide the top rows"), and the
     // wish to have both in ONE row when they fit ("Top buttons and sliders in one row when they fit"). Machine keys.
     bool hideTopRows = false, topRowsInOneRow = false;
@@ -2017,8 +2018,10 @@ private:
             juce::String name, noiseKey;
             int manual = 0;
             bool noise = false;
+            bool folderRow = false;             // 0.9.161: a row of a stop folder - its own switch is no item of a combination
             struct Trans { int id = 0, manual = 0; };
-            std::vector<Trans> transmissions;   // in the stop's own order
+            std::vector<Trans> transmissions;   // in the stop's own order (without those indented under a stop folder)
+            std::vector<int> folderTransmissions;   // ids of the ones indented under a stop folder: no items either
         };
         std::vector<LiveStop> stops;            // what a combination may hold (no recording, no blower)
         std::set<juce::String> leftOut;         // "<division>|<name>" of the recordings and the blower: an entry naming one is passed over

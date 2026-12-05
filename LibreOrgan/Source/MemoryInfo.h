@@ -1,6 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
+#include <mutex>
 
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
@@ -230,9 +232,23 @@ namespace MemoryInfo
     // The floor says: this much of the program stays in its working set - Windows gives up cache instead.
     // Called once a second with the working set as it is (it follows a load up and an unload down; 64 MB steps).
     // Returns the floor set (bytes), 0 where there is none (not Windows), -1 when Windows refused ('error').
+    // 0.9.161 (the user: "samply musí být jen v RAM"): the state of the working set floor and of the samples'
+    // lock - the floor is moved by the window's timer AND by the loader's threads (a lock needs room under it).
+    struct RamHold
+    {
+        std::mutex mutex;
+        std::atomic<juce::int64> floorSet { 0 };       // the minimum working set as set last
+        std::atomic<juce::int64> wanted { 0 };         // bytes of samples that are to be locked (the samples alive)
+        std::atomic<juce::int64> refused { 0 };        // bytes Windows refused to lock
+        std::atomic<int> refusedError { 0 };
+    };
+    inline RamHold& ramHold() { static RamHold state; return state; }
+
     inline juce::int64 holdWorkingSetInRam(juce::String* error = nullptr)
     {
        #if JUCE_WINDOWS
+        auto& hold = ramHold();
+        const std::lock_guard<std::mutex> guard(hold.mutex);
         static bool privilegeAsked = false;
         if (!privilegeAsked)
         {
@@ -252,17 +268,20 @@ namespace MemoryInfo
         counters.cb = sizeof(counters);
         if (!GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&counters, sizeof(counters))) return -1;
         const SIZE_T step = (SIZE_T)64 * 1024 * 1024;
-        static SIZE_T floorSet = 0;
+        const SIZE_T floorSet = (SIZE_T)hold.floorSet.load();
         // The floor goes DOWN only as far as the program itself gave memory back (its private bytes): a working
         // set that Windows made smaller all the same (seen once in six loads: 7.3 GB) does not take the floor with it.
         const SIZE_T ownMemory = counters.PrivateUsage > 8 * step ? counters.PrivateUsage - 8 * step : 0;
-        const SIZE_T wanted = juce::jmax(counters.WorkingSetSize, juce::jmin(floorSet, ownMemory));
-        const SIZE_T floor = juce::jmax(step, (wanted / step) * step);
+        // 0.9.161: ... and never under the samples that are locked (Windows locks no more pages than the minimum
+        // working set holds, less a little): their bytes and a quarter of a GB.
+        const SIZE_T forLocks = (SIZE_T)juce::jmax((juce::int64)0, hold.wanted.load()) + 4 * step;
+        const SIZE_T wanted = juce::jmax(juce::jmax(counters.WorkingSetSize, juce::jmin(floorSet, ownMemory)), forLocks);
+        const SIZE_T floor = juce::jmax(step, ((wanted + step - 1) / step) * step);
         if (floor == floorSet) return (juce::int64)floor;
         const SIZE_T top = juce::jmax(floor + step, (SIZE_T)installedBytes());
         if (SetProcessWorkingSetSizeEx(GetCurrentProcess(), floor, top, QUOTA_LIMITS_HARDWS_MIN_ENABLE | QUOTA_LIMITS_HARDWS_MAX_DISABLE))
         {
-            floorSet = floor;
+            hold.floorSet.store((juce::int64)floor);
             return (juce::int64)floor;
         }
         if (error != nullptr) *error = "Windows error " + juce::String((int)GetLastError());
@@ -270,6 +289,37 @@ namespace MemoryInfo
        #else
         juce::ignoreUnused(error);
         return 0;
+       #endif
+    }
+
+    // 0.9.161 SAMPLES LOCKED IN THE RAM (the user: "samply musí být jen v RAM ... nesmí být žádný stránkovací
+    // soubor"). 0.9.160's floor did not hold: at idle Windows took 11 GB of the program out of its working set in
+    // two seconds, UNDER the floor. A locked page cannot leave the working set at all (VirtualLock): every sample
+    // locks its frames when it is finished (Sample::holdInRam). 'planLocked' counts the bytes first, so the floor
+    // stands above them before the lock is asked for. Nothing is ever unlocked by hand: a freed block's pages go
+    // with it. Other systems: nothing (Linux and macOS give an ordinary user no such lock of this size).
+    inline void planLocked(juce::int64 bytesMoreOrLess) noexcept
+    {
+       #if JUCE_WINDOWS
+        auto& hold = ramHold();
+        const juce::int64 wanted = hold.wanted.fetch_add(bytesMoreOrLess) + bytesMoreOrLess;
+        if (bytesMoreOrLess > 0 && wanted + (juce::int64)128 * 1024 * 1024 > hold.floorSet.load()) holdWorkingSetInRam(nullptr);
+       #else
+        juce::ignoreUnused(bytesMoreOrLess);
+       #endif
+    }
+    inline bool lockInRam(const void* address, size_t bytes) noexcept
+    {
+       #if JUCE_WINDOWS
+        if (address == nullptr || bytes == 0) return true;
+        if (VirtualLock((LPVOID)address, bytes)) return true;
+        auto& hold = ramHold();
+        hold.refusedError.store((int)GetLastError());
+        hold.refused.fetch_add((juce::int64)bytes);
+        return false;
+       #else
+        juce::ignoreUnused(address, bytes);
+        return true;
        #endif
     }
 

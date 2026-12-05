@@ -41,7 +41,9 @@ public:
     bool routeEnabled() const noexcept
     {
         if (tremmedRow()) return SamplerEngine::stopHoldsSamples(stop);
-        auto* t = transmission(); return t != nullptr ? t->enabled : stop->enabled;
+        // 0.9.161: a row of a stop folder shows its OWN switch (it sounds while its folder is on too).
+        if (auto* t = transmission()) return t->folderChild() ? t->folderRowOn : t->enabled;
+        return stop->folderChild() ? stop->folderRowOn : stop->enabled;
     }
     int divisionIndex() const noexcept { auto* t = transmission(); return t != nullptr ? t->manual : stop->primaryManual; }
     int pipeForKey(int note) const noexcept { auto* t = transmission(); return t != nullptr ? note + t->shift : note; }
