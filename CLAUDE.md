@@ -7631,6 +7631,25 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   HE REFUSED FOR NOW the fixed regression suite I proposed ("extrémně zdlouhavé ... vývoj úplně zasekal. To
   nechceme, zatím") - do not build it unasked; what he accepted in spirit: a reported bug is traced in the code and
   log first, the cause told, then fixed.
+  v0.9.161 RELEASED (CI run 47563332788 green at the first attempt, five archives, every older release gone).
+  THE LOCK ON A BIG ORGAN, MEASURED (5 Dec 2026 night, the user: "zámek paměti je nutno vyzkoušet s obřím sample
+  setem, kurva, musíš líp plánovat své testy" - RULE: a memory change is tested on Billerbeck BEFORE it is released,
+  never on Rural alone). Run: C:\LibreOrgan\LibreOrgan_0.9.161.exe, test_0127b.ps1 -Odf "%TEMP%\t0160\Billerbeck
+  t0160.json" -Seconds 960 -Env "ORGAN_TEST_PACKING=automatic;ORGAN_TEST_STORAGE=float" + %TEMP%\t0160\sampler.ps1
+  -Out mem_0161.csv (cold disk after a restart: the trees at 334-350 MB/s = the SATA disk, no cost of the lock seen).
+  RESULT: "99.28 GB of samples are locked in the RAM ... its floor 100.12 GB", NO "REFUSED" line; the whole organ
+  (117 stops), level 21, 79 % packed, 100.8 GB held, 17.5 GB free, load 8 min 49 s, no stall of the window, quit 6 s.
+  Windows STILL TRIMMED twice - during the load at 21:29:32 (13 GB available: the system's modified list 0.4 -> 2.7 GB,
+  19 MB written to the page file, the program lost 0.32 GB) and AT IDLE 2 min after the load (21:34:34: working set
+  100.05 -> 99.86 GB, 28 MB written) - but it could take only the program's UNLOCKED memory (private 100.82 - locked
+  99.28 = 1.5 GB of heap / tables / code; 0.96 GB outside the working set at the end); 0.9.160 lost 11 GB of samples
+  in such an event. The working set stood UNDER its hard floor again (99.86 < 100.12): the floor alone stops nothing,
+  the lock does. ONE run, 6 minutes of idle; not run: playing through it, a measurement, another program taking
+  memory beside it, hours of use.
+  THE COLLAPSE OF HIS COMPUTER the same evening (21:11:08, hard restart) was HARDWARE: WHEA-Logger 18 "Machine Check
+  Exception, Cache Hierarchy Error, processor APIC ID 4" - no LibreOrgan ran (my last test had ended at 21:04:59);
+  an unexpected shutdown also on 4 Dec 20:43 (no WHEA entry). When he reports a collapse: `Get-WinEvent` System,
+  providers Microsoft-Windows-WHEA-Logger / Kernel-Power 41 / EventLog 6008, before looking at the program.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
