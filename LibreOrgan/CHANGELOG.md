@@ -12,6 +12,30 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.162] - 2026-12-06
+
+### Added
+- MIDI panels (top bar): two-way MIDI for hardware with lamps and displays, in the formats Hauptwerk-compatible
+  hardware understands. A panel is described once for this computer - its MIDI in and out, its positions (the
+  message a switch sends, the message its lamp follows, the address of its display) - and every organ fills it by
+  itself in the grid's order: stops by division, couplers, tremulants, noises; in pages when the organ has more
+  than the panel holds; the order can be changed by hand for one organ. Fixed positions: combinations, Set, <<, >>,
+  bank, Tutti, cancel, Crescendo, page. The stops' names go to the displays (Hauptwerk's 32-character LCD
+  messages) with a colour for each division, for couplers, tremulants, noises and buttons.
+- Free displays with one thing a line: organ name or the loading in per cent, combination (also the number
+  alone, as the console reads it: "314", and "31-" while no button of the bank is chosen), bank (also the number
+  alone), temperament, pitch, master, crescendo and every swell as per cent, as a bar or as a number,
+  polyphony, DSP, RAM, output level, what changed last, a fixed text. Values (crescendo, swells, master, the
+  combination number, the bank number) go out as control changes or NRPN; crescendo, swells and master come in
+  the same way.
+- Hauptwerk's status variables where they mean the same here; "everything ready" (variable 38) once the organ is
+  loaded and the audio runs, and "not ready" as the very first message when the organ or the program goes - for
+  hardware that switches the amplifiers; raw messages of the user's own for the same two moments.
+- MIDI monitor: every message in and out, in hex or decimal, with its meaning and what the program did with it;
+  the last messages are part of a problem report.
+- MIDI learn understands NRPN (a switch that sends one was learned as "controller 99" before).
+- Tools/MidiPanelMock: a stand-in for a hardware panel, for our own tests (not part of a release).
+
 ## [0.9.161] - 2026-12-05
 
 ### Changed

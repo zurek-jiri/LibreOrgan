@@ -7728,10 +7728,72 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   "b" ) the COMMA binds tighter than + - wrap every concatenated element in parentheses. LOOPMIDI: one port carries
   one direction (a port is a loop: Hauptwerk rightly refuses the same port as IN and OUT); the ports here are
   "loopMIDI Port" (panel -> organ: Hauptwerk Console MIDI IN, the mock's MIDI out) and "loopMIDI Port 1" (organ ->
-  panel: Hauptwerk Console MIDI OUT, the mock's MIDI in); HAUPTWERK SEES A NEW PORT ONLY AFTER ITS RESTART. NOT DONE
-  YET: nothing received from Hauptwerk (he must tick the ports and auto-detect a stop / insert an LCD panel /
-  choose the status output port); then read %TEMP%\midipanel_live.log for Hauptwerk's real bytes (the NRPN
-  sequence, address - 1) BEFORE any code in LibreOrgan.
+  panel: Hauptwerk Console MIDI OUT, the mock's MIDI in); HAUPTWERK SEES A NEW PORT ONLY AFTER ITS RESTART.
+  HAUPTWERK 9's REAL BYTES (6 Dec 2026, the mock's log %TEMP%\midipanel_live.log; he set the ports, auto-detected a
+  stop on tab 1, inserted LCD 001 / 041 and the status output; the mock is committed - he: "klidně ať je ve veřejném
+  repositáři"): (1) a stop's state = FOUR control changes: B0 63 <number high> / B0 62 <number low> / B0 06 <7F or
+  00> / B0 26 <THE SAME 7F or 00> (CC 38 repeats the value); (2) F0 7D 02 F7 IS HAUPTWERK'S OWN ("clear every
+  display"): sent by itself at every MIDI start, before the labels and the status dump - not in the guide;
+  (3) a label is sent as a BLANK frame and then the text frame (colour 01 = white as chosen); "Test: send text now" =
+  four such pairs; address - 1 confirmed (LCD 041 = 28 hex); (4) the status output = a DUMP OF EVERY VARIABLE when
+  the organ is ready (38, 71, 27, then 83, 85, 40, 84, 1, 0, 2, 3 ... 95, about 80 messages within 15 ms), then
+  changes only (83 IsReadyForUserInput flips often); floats x 10 as documented (base pitch 4405, trim -100);
+  (5) continuous controls learned from the panel's CC (crescendo, swell III) are NOT echoed - Hauptwerk sets no
+  output for them by itself, and the organ's own crescendo is in no status variable (47 / 64 are the MASTER
+  crescendo); (6) "ALL READY" (his point: hardware switches the amplifiers' socket on by it, and off at the end so
+  that nothing pops) = status variable 38 IsOrganAndAudioAndMIDIReady: F0 7D 1B 26 01 F7 came as the FIRST message
+  of the dump once the organ was loaded and audio ran; HAUPTWERK'S SHUTDOWN, as logged: every switch output set
+  to off (the stop's NRPN = 0), 0.4 s later F0 7D 1B 56 00 F7 (86 IsMIDIReady = 0), F0 7D 1B 26 00 F7 (38 = 0),
+  83 = 0, 59 / 60 / 61 = 0, then a BLANK frame to every LCD panel; no F0 7D 02 F7 and nothing about 84 / 85 at the
+  end. Hauptwerk's other way for the same: "Custom MIDI output messages" (<= 48 raw bytes) at activation and at
+  deactivation. OURS: 38 = 1 only after the load with audio running, 38 = 0 FIRST at a quit / unload (before the
+  cards close - the 0.9.128 quit already fades and waits), plus raw messages "when ready" / "before the end".
+  0.9.162 = THE IMPLEMENTATION (6 Dec 2026, he went to sleep: "pokračuj sám"; LOCAL, not pushed). FILES:
+  `Source/MidiPanel.h` (header-only; namespace MidiPanel: Msg {note / cc / nrpn / pc, channel, number; text "nrpn 1 12"},
+  asciiOf (marks dropped, never "?"), labelLines (caption -> two lines of 16: name / footage), lcdFrame, clearFrame,
+  variable7 / variable28 / variableText, rawMessages (hex, commas), Position {role, in = what the hardware SENDS,
+  out = what its LAMP follows, address, momentary}, Display {address, colour, line1, line2 {item, text, division}},
+  Value {item crescendo / swell / master / combination / loading, in, out}, Panel, Colours, Monitor (a ring of 1024
+  entries, SpinLock, `noteEffect(text)` = what the program did with the message being handled on this thread),
+  Sender (ONE thread; per port: priorities 0 lamps / 1 values / 2 names / 3 status, a keyed message replaces the one
+  waiting, DIN 3125 B/s token bucket, `wasJustSent` = our own message back); class `MidiPanelHost` (friend of
+  MainComponent): load / save `MidiPanels.json` beside settings.json (env ORGAN_MIDI_PANELS_FILE = another file: tests
+  never touch his), `devicesChanged()` (from MainComponent::midiDevicesChanged: ports opened ON THE MESSAGE THREAD,
+  a port that came -> everything sent), `midiIn(identifier, message, nrpn)` on the MIDI thread (0 not for a panel,
+  1 taken, 2 a whole NRPN for the classic bindings, 3 a part of an NRPN), `tick()` from the 25 ms timer (every 2nd:
+  buildItems from gridStopItems() + noise-button stops + visible couplers + a tremulant per division; layout() = what
+  every position holds on its page; sendPositions / sendValues / sendDisplays / sendVariables against "sent"
+  caches), `shutdown()` FIRST in ~MainComponent (38 = 0 + the user's end messages at the front, lamps off, blank
+  names, 86 / 84 = 0, flush 1.5 s). `Source/MidiPanelDialog.h`: `MidiPanelContent` (ModelessDialog "MIDI panels",
+  top-bar button `midiPanelButton` key "midiPanels"; tabs Positions / Displays and values / Colours and messages; the
+  Grid of positions: click = select, drag onto another = swapContents, right-click = setContent menu; Learn / Learn
+  in a row; pages) and `MidiMonitorContent` ("MIDI monitor": In / Out / Keys / Displays and status, Hex / Dec,
+  Pause, Clear, Copy). MAINCOMPONENT: `midiPanel` made right before applicationReady; handleMidiFrom starts with
+  midiIn (1 / 3 return, 2 -> processMidiButtonMessage(source, message, nrpn.number, nrpn.value)); a classic binding of
+  an NRPN has messageType 0x1b0 and its number (a learn used to catch "controller 99"); `pistonLit[]` set in
+  updateCombinationLights; `MidiPanel::loadProgress()` set in the loader's progress lambda; midi.txt +
+  MidiPanels.json in logs.zip. RULES OF THE MODEL: a free position's role = "free:all" | "free:division:<n>" |
+  "free:couplers" | "free:tremulants" | "free:noises" - an item goes to the most particular field the panel has;
+  fixed roles "piston:<n>" (n = 0-9 = THE CONSOLE'S OWN BUTTON and the program's own MIDI target; my first build
+  counted 1-10 and pressed the wrong one - the console's combination number is bank x 10 + button, its display reads
+  "314" and "31-" while no button of the bank is chosen: the text item "combinationNumber" shows exactly that - the
+  user's order of 6 Dec: "display Combination ukazovat i dílčí kombinaci ... např. 31-" - and "bankNumber" the bank
+  alone ("musí být i displej pro banku"); the VALUES "combination" / "bank" go out as whole numbers, the
+  combination's number stays the last one while the console reads "31-"; status variable 20 the same), "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "crescendo",
+  "pageDown", "pageUp"; item keys as the combinations' ("stop|<m>|<name>", "trans|<m>|<name>|id<n>", "noise|...",
+  "coupler|<id>", "trem|<m>"); the user's own order = `panel.organs[<organ name lower>]` = keys of pages x positions
+  ("" free place, "-" emptied by hand), made from the automatic one at the first change; a state goes out only when
+  it CHANGED (no loop by construction), a value that came from the hardware is not sent back, a position that flips
+  more than 12 times a second is left alone 5 s (Messages); "ready" = items exist, no loader, audio not muted, for
+  1.5 s. Dev: ORGAN_TEST_MIDI_PANEL="<s>|swap|<a>|<b>^<s>|put|<n>|<key>^<s>|page|<+1/-1>^<s>|automatic^<s>|sendall^
+  <s>|state". TEST: %TEMP%\test_midi0162.ps1 [-Seconds -MockActs "<s>|press|tab|<n>^..." -Env -Tabs <n>] = the mock
+  with a timed script + test_0127b.ps1 with Rural + a panels file made by the script (40 tabs "nrpn 1 n" both ways,
+  20 buttons "note 16 n", displays 41-45, values cc 16 1-6); the mock's log %TEMP%\midi0162\mock.log is the proof.
+  FOUND BY THE FIRST RUNS: LibreOrgan opens EVERY MIDI input, so over a loop port it heard its own output - a port
+  is taken for one that hands things back once a SYSTEM EXCLUSIVE message of ours returned from it; then each
+  returned message is matched against one sent (250 ms) and ignored.
+  HIS GO for the implementation in LibreOrgan: pages at once, crescendo without an option, colours
+  user-set (divisions, couplers, tremulants, noises), the monitor inside LibreOrgan.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

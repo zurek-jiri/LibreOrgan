@@ -67,7 +67,9 @@ namespace
 #include "ManualData.h"         // the user manual embedded (GenerateManualData.ps1)
 #include "GuidedTour.h"         // the guided tour of a teaching organ (0.8.206)
 #include "OrganCatalog.h"       // the Organ catalog: the published organs, downloaded and loaded (0.9.145)
-#include "AudioRouting.h"       // the Audio routing dialog: cards as blocks, routes as chips (0.9.79, #236)
+#include "AudioRouting.h"
+#include "MidiPanel.h"
+#include "MidiPanelDialog.h"       // the Audio routing dialog: cards as blocks, routes as chips (0.9.79, #236)
 #include "PluginHost.h"         // plug-ins (VST3, AU on macOS): the scan in a process of its own, the safe start (0.9.102)
 #include "EffectsDialog.h"      // the Effects dialog of a route / a perspective: Volume, Separation, EQ, IR, LINKED (0.9.89)
 #include "ManualView.h"         // the manual's text laid out block by block (0.8.213)
@@ -1528,6 +1530,11 @@ MainComponent::MainComponent()
     organCatalogButton.setTooltip("The organs published for LibreOrgan Sampler on the internet: choose one, the program downloads its configuration and loads it "
         "(the sample folders must be on this computer). The internet is asked only when this window is open.");
     organCatalogButton.onClick = [this] { showOrganCatalog(); };
+    // 0.9.162: two-way MIDI - the hardware panels of this computer (lamps, names, displays), MidiPanel.h
+    addAndMakeVisible(midiPanelButton);
+    midiPanelButton.setTooltip("MIDI hardware with lamps and displays: a panel is described once (its ports, its switches, its displays) and every organ "
+        "fills it by itself - the stops' names and states, combinations, crescendo, swells, the status displays. The MIDI monitor is there too.");
+    midiPanelButton.onClick = [this] { showMidiPanelDialog(); };
     // 0.9.39 (the user: no strip at the bottom, "zvoneček" in the top bar instead): a button that is there
     // while a message is unread, a click opens the Messages tab; nothing periodic behind it.
     addChildComponent(messagesButton);
@@ -2209,6 +2216,7 @@ MainComponent::MainComponent()
     suppressKeyboardStateNotesTL = true;
     for (auto& state : manualKeyboardStates) state.allNotesOff(0);
     suppressKeyboardStateNotesTL = false;
+    midiPanel = std::make_unique<MidiPanelHost>(*this);   // 0.9.162: the MIDI panels of this computer (MidiPanels.json)
     applicationReady.store(true);
     // Remember folder locations, but never allocate/load sample folders merely
     // because the application was launched. A portable configuration load is
@@ -3977,6 +3985,11 @@ void MainComponent::askToKeepChanges(const juce::String& title, const juce::Stri
 
 MainComponent::~MainComponent()
 {
+    // 0.9.162: the hardware hears "not ready" (Hauptwerk's status variable 38 = 0) before anything else happens -
+    // a relay takes the amplifiers off by it, so that nothing of the end can pop.
+    if (midiPanel != nullptr) midiPanel->shutdown();
+    midiMonitorWindow.reset();
+    midiPanelWindow.reset();
     for (int i = 0; i < 1200 && noisesLoading.load(); ++i) juce::Thread::sleep(50);   // 0.9.127: the noises' loading thread uses the engine
     for (int i = 0; i < 1200 && recordingLoadsRunning.load() > 0; ++i) juce::Thread::sleep(50);   // 0.9.150: so does a recording's samples being read in place
     if (deviceListListener != nullptr)
@@ -4502,6 +4515,7 @@ void MainComponent::reopenMidiInputs()
 void MainComponent::midiDevicesChanged()
 {
     systemDevicesChanged();   // 0.9.107: a device came or went - the sound cards are looked at too
+    if (midiPanel != nullptr) midiPanel->devicesChanged();   // 0.9.162: a panel's output that came gets everything sent again
     // The devices that came are opened, the ones that went are let go; the
     // rest keep playing (nothing is closed and reopened under the player's
     // hands). Devices are known by their identifiers.
@@ -4609,6 +4623,20 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
         routedManualCount = juce::jlimit(0, SamplerEngine::maxManuals - 1, midiRoutingManualCount);
     }
 
+    // 0.9.162: the monitor sees every message; a MIDI panel takes what its own positions send; the control
+    // changes of an NRPN are put together and reach the learned bindings as ONE message with its number.
+    if (midiPanel != nullptr)
+    {
+        MidiPanel::Event nrpn;
+        const int taken = midiPanel->midiIn(sourceIdentifier, message, nrpn);
+        if (taken == 1 || taken == 3) return;
+        if (taken == 2)
+        {
+            if (!processMidiButtonMessage(sourceIdentifier, message, nrpn.number, nrpn.value)) MidiPanel::noteEffect("NRPN " + juce::String(nrpn.number) + ": nothing listens to it");
+            return;
+        }
+    }
+
     const int expressionLearnIndex = listeningExpressionManual.load();
     if (expressionLearnIndex >= 0 && expressionLearnIndex < SamplerEngine::maxManuals && message.isController())
     {
@@ -4658,6 +4686,7 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
             setExpressionTarget(manual, juce::jlimit(0.0f, 1.0f,
                 (float)(message.getControllerValue() - config.expressionMinimum) / (float)span));
             operatedExpression = true;
+            MidiPanel::noteEffect("swell pedal of " + MidiPanel::divisionNumeral(manual));
         }
     }
     // Learned swell controllers take precedence over generic button bindings;
@@ -4694,6 +4723,7 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
         if (routedNote >= 0)
             routeKeyboardNote(manual, routedNote, routedVelocity,
                 message.isNoteOn() && routedVelocity > 0);
+        MidiPanel::noteEffect("key " + juce::String(routedNote) + " of " + MidiPanel::divisionNumeral(manual));
         if (voicer) voicer->pulseManualActivity(manual);   // the green thumbs follow the routed notes (applyRoutedNoteDelta)
     }
     return;
@@ -5314,6 +5344,40 @@ void MainComponent::showOrganCatalog()
     organCatalogWindow->setVisible(true);
     organCatalogWindow->toFront(true);
     CrashHandler::note("Organ catalog opened");
+}
+
+// 0.9.162: the two windows of the two-way MIDI (MidiPanelDialog.h) - kept once made, as the other dialogs.
+void MainComponent::showMidiPanelDialog()
+{
+    if (midiPanel == nullptr) return;
+    if (midiPanelWindow != nullptr)
+    {
+        midiPanelWindow->setVisible(true);
+        midiPanelWindow->toFront(true);
+        return;
+    }
+    auto* content = new MidiPanelContent(*this);
+    midiPanelWindow = std::make_unique<ModelessDialog>("MIDI panels", content, true);
+    placeDialog(*midiPanelWindow, "midiPanels", 1180, 760);
+    midiPanelWindow->setVisible(true);
+    midiPanelWindow->toFront(true);
+    CrashHandler::note("MIDI panels opened");
+}
+
+void MainComponent::showMidiMonitor()
+{
+    if (midiMonitorWindow != nullptr)
+    {
+        midiMonitorWindow->setVisible(true);
+        midiMonitorWindow->toFront(true);
+        return;
+    }
+    auto* content = new MidiMonitorContent(*this);
+    content->setSize(980, 420);
+    midiMonitorWindow = std::make_unique<ModelessDialog>("MIDI monitor", content, true);
+    placeDialog(*midiMonitorWindow, "midiMonitor", 980, 420);
+    midiMonitorWindow->setVisible(true);
+    midiMonitorWindow->toFront(true);
 }
 
 void MainComponent::loadFromCatalog(const juce::File& configuration, const juce::String& organ, int pluginsSwitchedOff)
@@ -9122,6 +9186,13 @@ juce::File MainComponent::writeProblemReport(const juce::String& what, const juc
         const auto selfTest = settingsFile.getParentDirectory().getChildFile("selftest.txt");
         if (selfTest.existsAsFile()) builder.addFile(selfTest, 6, "selftest.txt");
         builder.addEntry(new juce::MemoryInputStream(system.toRawUTF8(), system.getNumBytesAsUTF8(), true), 6, "system.txt", now);
+        if (midiPanel != nullptr)   // 0.9.162: the last MIDI messages in and out, with what the program did with them
+        {
+            const auto midi = midiPanel->monitorText(600);
+            if (midi.isNotEmpty()) builder.addEntry(new juce::MemoryInputStream(midi.toRawUTF8(), midi.getNumBytesAsUTF8(), true), 6, "midi.txt", now);
+            const auto panelsFile = settingsFile.getSiblingFile("MidiPanels.json");
+            if (panelsFile.existsAsFile()) builder.addFile(panelsFile, 6, "MidiPanels.json");
+        }
         // 0.9.97 (the user: "automatické screenshoty dělej ze všeho, i z Audio Routing dialogu, a dalších dialogů"):
         // every window that is open, every dialog that was open in this session and is closed now (kept hidden by
         // the program: "... (closed)" - the manual left out), and the Audio routing ALWAYS - built for the picture
@@ -21181,6 +21252,7 @@ public:
                     if (threadShouldExit()) engine.cancelLoading();   // the dialog's Cancel (0.8.139): the engine stops at the next stop, the rest compiles as usual
                     const double overall = ((double)index + localProgress) / count;
                     setProgress(overall);
+                    MidiPanel::loadProgress().store((float)overall);   // 0.9.162: "Loading: 57%" on a MIDI display
                     progressLine = who + ": " + juce::String(juce::roundToInt(localProgress * 100.0)) + "%   |   total " + juce::String(juce::roundToInt(overall * 100.0)) + "%";
                     diskSpeed();
                     show();
@@ -22055,6 +22127,7 @@ std::vector<MainComponent::HeaderButtonInfo> MainComponent::builtInHeaderButtons
         { &saveStopSettingsButton, 140, "saveVoicing", "Save Voicing", false },
         { &audioRoutingButton, 130, "audioRouting", "Audio routing", true },   // 0.9.79 (#236); 0.9.99: right before Load Configuration (the user)
         { &organCatalogButton, 135, "organCatalog", "Organ catalog", true },   // 0.9.145: beside Load Configuration - one more way to an organ
+        { &midiPanelButton, 120, "midiPanels", "MIDI panels", true },          // 0.9.162: two-way MIDI, beside Audio routing's neighbours
         { &loadConfigurationButton, 170, "loadConfiguration", "Load Configuration", true },
         { &saveConfigurationButton, 170, "saveConfiguration", "Save Configuration", true },
         { &configurationEditorButton, 175, "configurationEditor", "Configuration Editor", true },
@@ -33950,6 +34023,7 @@ void MainComponent::updateCombinationLights()
         {
             const bool matches = matchesByPiston[(size_t)piston];
             const bool selectedMatch = matches && piston == activePiston;
+            pistonLit[(size_t)piston] = selectedMatch;   // 0.9.162: the lamp of a MIDI panel's combination button
             const auto found = combinations.find(combinationKey(currentBank, piston));
             // A stored combination with nothing on is painted as an empty one (0.8.250, the
             // user: "when a combination has nothing in it, the plain grey, not the shade of
@@ -34267,6 +34341,7 @@ void MainComponent::bringLostModalsToFront()
 
 void MainComponent::timerCallback()
 {
+    if (midiPanel != nullptr) midiPanel->tick();   // 0.9.162: what the MIDI panels show, twenty times a second
     updateExpressionInertia();
     updateHeldBankNavigation();
     if (settingsSavePending && !juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()   // 0.9.90: the deferred write
@@ -34628,6 +34703,7 @@ juce::String MainComponent::manualChapterForTarget(const juce::String& target)
         if (key == "oneShotPatterns") return "One-shot stops (folder contains)";
         if (key == "stopMerging") return "Stop-Merging";
         if (key == "organCatalog") return "The organ catalog";   // 0.9.145
+        if (key == "midiPanels") return "MIDI panels";           // 0.9.162
         if (key == "loadConfiguration" || key == "saveConfiguration") return "Saving and loading";
         if (key == "configurationEditor") return "Configuration Editor reference";
         if (key == "unpackArchive") return "Sample archives (RAR)";
@@ -34666,6 +34742,7 @@ juce::String MainComponent::manualChapterForWindowTitle(const juce::String& titl
     static const Pair pairs[]{
         { "Audio routing", "Audio routing" },   // 0.9.79 (#236)
         { "Organ catalog", "The organ catalog" },   // 0.9.145
+        { "MIDI panels", "MIDI panels" }, { "MIDI monitor", "The MIDI monitor" },   // 0.9.162
         { "Couplers", "Couplers" }, { "Noises", "The Noises window" }, { "Temperaments", "Temperaments" }, { "General Crescendo", "The crescendo" },
         { "Divisions", "Divisions and audio" }, { "Stop List", "The Stop List" }, { "Configuration Editor", "Configuration Editor reference" },
         { "Report a problem", "Report a problem" }, { "IR reverb settings", "IR reverb" }, { "Set for all", "Audio routing" }, { "Effects", "Effects" },   // 0.9.89: the Effects dialog, the audio tabs are gone
@@ -35255,13 +35332,19 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
 }
 
 bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifier,
-    const juce::MidiMessage& message)
+    const juce::MidiMessage& message, int nrpnNumber, int nrpnValue)
 {
     if (message.getRawDataSize() < 1 || message.isActiveSense() || message.isMidiClock())
         return false;
+    // 0.9.162: an NRPN (what Hauptwerk advises for switches, what Tabula Magna sends) is one message with a number
+    // of its own - type 0x1b0 in a binding; it acts as a control change does (on from 64, a value for a slider).
+    const bool isNrpn = nrpnNumber >= 0;
     int type = message.getRawData()[0] & 0xf0;
     if (type == 0x80) type = 0x90;
-    const int number = message.getRawDataSize() > 1 ? message.getRawData()[1] : 0;
+    if (isNrpn) type = 0x1b0;
+    const int number = isNrpn ? nrpnNumber : (message.getRawDataSize() > 1 ? message.getRawData()[1] : 0);
+    const bool isController = isNrpn || message.isController();
+    const int controllerValue = isNrpn ? nrpnValue : (message.isController() ? message.getControllerValue() : 0);
     const int channel = message.getChannel();
 
     juce::String learnedTarget;
@@ -35271,7 +35354,7 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
         const juce::ScopedLock lock(midiButtonBindingLock);
         if (pendingButtonLearnTarget.isNotEmpty())
         {
-            if (pendingButtonLearnContinuous && !message.isController()) return false;
+            if (pendingButtonLearnContinuous && !isController) return false;
             learnedTarget = pendingButtonLearnTarget;
             learnedToggle = pendingButtonLearnToggle;
             learnedContinuous = pendingButtonLearnContinuous;
@@ -35289,8 +35372,8 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
     }
     if (learnedTarget.isNotEmpty())
     {
-        const float learnedValue = message.isController()
-            ? message.getControllerValue() / 127.0f : 0.0f;
+        const float learnedValue = isController ? controllerValue / 127.0f : 0.0f;
+        MidiPanel::noteEffect("learned for " + learnedTarget);
         juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue]
         {
             if (learnedContinuous) applyMidiSliderValue(learnedTarget, learnedValue);
@@ -35314,17 +35397,17 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             const juce::String target(entry.first);
             if (binding.continuous)
             {
-                if (message.isController())
+                if (isController)
                     actions.push_back({ target, true, false, false, true,
-                        message.getControllerValue() / 127.0f });
+                        controllerValue / 127.0f });
                 consumed = true;
                 continue;
             }
             bool isOn = true;
             if (type == 0x90)
                 isOn = message.isNoteOn() && message.getVelocity() > 0;
-            else if (type == 0xb0)
-                isOn = message.getControllerValue() >= 64;
+            else if (type == 0xb0 || type == 0x1b0)
+                isOn = controllerValue >= 64;
             const bool pulseMessage = type == 0xc0;
             const bool stateChanged = pulseMessage || isOn != binding.lastOn;
             const bool rising = pulseMessage || (isOn && !binding.lastOn);
@@ -35341,6 +35424,9 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             if (action.continuous) applyMidiSliderValue(action.target, action.value);
             else activateMidiTarget(action.target, action.on, action.toggle, action.pulse);
         });
+    if (!actions.empty())   // 0.9.162: the monitor says what the message did
+        MidiPanel::noteEffect(actions.front().target + (actions.front().continuous ? juce::String() : juce::String(actions.front().on ? " on" : " off"))
+            + (actions.size() > 1 ? " (+" + juce::String((int)actions.size() - 1) + ")" : juce::String()));
     return consumed;
 }
 

@@ -1,0 +1,1785 @@
+#pragma once
+// TWO-WAY MIDI: THE MIDI PANELS (the user's design of 6 Dec 2026, after Hauptwerk's and Tabula Magna's manuals and
+// Hauptwerk 9's real bytes read off a mock panel).
+//
+// A PANEL is a piece of hardware of THIS computer, described once (MidiPanels.json beside settings.json): its MIDI in
+// and out ports and its POSITIONS - a switch with a lamp and, when it has one, a display. A position has a message it
+// SENDS when operated, a message its lamp FOLLOWS (Hauptwerk's rule: the same message both ways; Tabula Magna listens
+// on one channel and sends on another) and the address of its display. An organ is never assigned by hand: the free
+// positions FILL THEMSELVES from the grid (row by row, division by division; then couplers, tremulants, noises),
+// in PAGES when the organ has more than the panel holds; what the user moves by hand is kept for that organ on this
+// computer. Fixed positions (combination n, Set, <<, >>, bank, Tutti, cancel, Crescendo, page) are the same for
+// every organ.
+//
+// ON THE WIRE - nothing of our own, only what Hauptwerk-compatible hardware already understands:
+//   - a switch's state: note on / off, control change 127 / 0, program change, or NRPN as Hauptwerk sends it
+//     (CC 99 number high, CC 98 number low, CC 6 value, CC 38 the value again);
+//   - a name:  F0 7D 01 <address - 1, low 7 bits> <high> <colour 0-7> <32 ASCII = two lines of 16> F7;
+//   - "clear every display":  F0 7D 02 F7  (Hauptwerk sends it at every MIDI start, before the names);
+//   - Hauptwerk's status variables:  F0 7D 1B <id> <0-127> F7,  F0 7D 1A <id> <4 x 7 bits, high first> F7,
+//     F0 7D 19 <id> <16 ASCII> F7 - only the ids that mean the same thing here. Variable 38 ("everything ready",
+//     F0 7D 1B 26 01 F7) goes out once the organ is loaded and the audio runs, and its 00 is the FIRST thing sent
+//     when the organ or the program goes - hardware switches the amplifiers by it.
+//
+// The state is not hooked into the places that change it: twenty times a second the panel's picture is worked out
+// from the program's own state and what differs from what was sent goes out (lamps first, then values, names,
+// meters) - so nothing can be forgotten (Tutti, a combination, the crescendo, a load), a message that comes back from
+// the hardware changes nothing and makes no loop, and everything can be sent again at any time (a port that
+// appears, an organ loaded, the button). One thread sends; per port a queue with priorities, the newest value of a
+// thing replacing an older one still waiting, and a byte rate limit for a DIN cable (3125 bytes a second).
+//
+// THE MONITOR: every message in and out, with what the program did with it, kept in a fixed ring written without
+// allocation; the window reads it.
+
+#include <JuceHeader.h>
+#include "MainComponent.h"
+#include <deque>
+
+namespace MidiPanel
+{
+inline std::atomic<float>& loadProgress() { static std::atomic<float> progress{ -1.0f }; return progress; }   // the loader's 0..1, -1 = nothing loads
+
+//==============================================================================
+struct Msg
+{
+    enum Kind { none, note, cc, nrpn, pc };
+    int kind = none, channel = 1, number = 0;
+
+    static Msg parse(const juce::String& text)
+    {
+        Msg m;
+        auto t = juce::StringArray::fromTokens(text.trim().toLowerCase(), " ", "");
+        t.removeEmptyStrings();
+        if (t.size() < 3) return m;
+        m.kind = t[0] == "note" ? note : t[0] == "cc" ? cc : t[0] == "nrpn" ? nrpn : t[0] == "pc" ? pc : none;
+        m.channel = juce::jlimit(1, 16, t[1].getIntValue());
+        m.number = juce::jlimit(0, m.kind == nrpn ? 16383 : 127, t[2].getIntValue());
+        return m;
+    }
+
+    juce::String text() const
+    {
+        static const char* const names[] = { "-", "note", "cc", "nrpn", "pc" };
+        return kind == none ? juce::String("-") : juce::String(names[kind]) + " " + juce::String(channel) + " " + juce::String(number);
+    }
+
+    bool operator== (const Msg& o) const { return kind == o.kind && (kind == none || (channel == o.channel && number == o.number)); }
+    juce::int64 key() const { return ((juce::int64) kind << 24) | ((juce::int64) channel << 16) | number; }
+};
+
+struct Event { int kind = Msg::none, channel = 1, number = 0, value = 0, wide = -1; };   // what came in; wide = a 14-bit NRPN value
+
+//==============================================================================
+// Text for a display: 7-bit ASCII only (the frames carry nothing else) - letters with marks lose their marks.
+inline juce::String asciiOf(const juce::String& text)
+{
+    static const juce::String from = juce::CharPointer_UTF8(
+        "\xc3\xa1\xc3\xa0\xc3\xa2\xc3\xa4\xc3\xa3\xc3\xa5\xc4\x83\xc4\x85\xc4\x81"   // a
+        "\xc3\x81\xc3\x80\xc3\x82\xc3\x84\xc3\x83\xc3\x85\xc4\x82\xc4\x84\xc4\x80"   // A
+        "\xc3\xa9\xc3\xa8\xc3\xaa\xc3\xab\xc4\x9b\xc4\x99\xc4\x93\xc4\x97"           // e
+        "\xc3\x89\xc3\x88\xc3\x8a\xc3\x8b\xc4\x9a\xc4\x98\xc4\x92\xc4\x96"           // E
+        "\xc3\xad\xc3\xac\xc3\xae\xc3\xaf\xc4\xab"                                   // i
+        "\xc3\x8d\xc3\x8c\xc3\x8e\xc3\x8f\xc4\xaa"                                   // I
+        "\xc3\xb3\xc3\xb2\xc3\xb4\xc3\xb6\xc3\xb5\xc5\x91\xc3\xb8"                   // o
+        "\xc3\x93\xc3\x92\xc3\x94\xc3\x96\xc3\x95\xc5\x90\xc3\x98"                   // O
+        "\xc3\xba\xc3\xb9\xc3\xbb\xc3\xbc\xc5\xaf\xc5\xb1\xc5\xab"                   // u
+        "\xc3\x9a\xc3\x99\xc3\x9b\xc3\x9c\xc5\xae\xc5\xb0\xc5\xaa"                   // U
+        "\xc3\xbd\xc3\xbf\xc3\x9d"                                                   // y y Y
+        "\xc4\x8d\xc3\xa7\xc4\x87\xc4\x8c\xc3\x87\xc4\x86"                           // c c c C C C
+        "\xc4\x8f\xc4\x91\xc4\x8e\xc4\x90"                                           // d d D D
+        "\xc5\x88\xc3\xb1\xc5\x84\xc5\x87\xc3\x91\xc5\x83"                           // n n n N N N
+        "\xc5\x99\xc5\x95\xc5\x98\xc5\x94"                                           // r r R R
+        "\xc5\xa1\xc5\x9b\xc5\x9f\xc5\xa0\xc5\x9a\xc5\x9e"                           // s s s S S S
+        "\xc5\xa5\xc5\xa3\xc5\xa4\xc5\xa2"                                           // t t T T
+        "\xc5\xbe\xc5\xba\xc5\xbc\xc5\xbd\xc5\xb9\xc5\xbb"                           // z z z Z Z Z
+        "\xc4\xbe\xc4\xba\xc5\x82\xc4\xbd\xc4\xb9\xc5\x81"                           // l l l L L L
+        "\xe2\x80\x99\xe2\x80\x98\xe2\x80\xb2\xe2\x80\x93\xe2\x80\x94");            // quotes, prime, dashes
+    static const char* const to =
+        "aaaaaaaaa" "AAAAAAAAA" "eeeeeeee" "EEEEEEEE" "iiiii" "IIIII" "ooooooo" "OOOOOOO" "uuuuuuu" "UUUUUUU"
+        "yyY" "cccCCC" "ddDD" "nnnNNN" "rrRR" "sssSSS" "ttTT" "zzzZZZ" "lllLLL" "'''--";
+    juce::String out;
+    for (auto p = text.getCharPointer(); !p.isEmpty(); ++p)
+    {
+        const juce::juce_wchar c = *p;
+        if (c >= 32 && c < 127) { out << c; continue; }
+        const int at = from.indexOfChar(c);
+        if (at >= 0) out << (juce::juce_wchar) to[at];
+        else if (c == 0x00df) out << "ss";
+        else if (c == 0x00e6) out << "ae";
+        else if (c == 0x00c6) out << "AE";
+        else if (c == 0x0153) out << "oe";
+        else if (c == 0x0152) out << "OE";
+        else if (c == 0x00bd) out << "1/2";
+        // anything else is left out: a display never shows a question mark for a letter it cannot draw
+    }
+    return out;
+}
+
+// A caption on two lines of 16: the name above, the footage (or what follows the name) below when both fit,
+// else the words wrapped; what does not fit is cut.
+inline void labelLines(const juce::String& caption, juce::String& line1, juce::String& line2)
+{
+    const auto text = asciiOf(caption).trim();
+    auto words = juce::StringArray::fromTokens(text, " ", "");
+    words.removeEmptyStrings();
+    line1.clear();
+    line2.clear();
+    for (int i = 1; i < words.size(); ++i)
+    {
+        const auto w = words[i];
+        const bool tail = (juce::CharacterFunctions::isDigit(w[0]) && words.joinIntoString(" ", i).containsChar('\''))
+                       || w.startsWithChar('(') || w.startsWithChar('[');
+        if (!tail) continue;
+        const auto name = words.joinIntoString(" ", 0, i), rest = words.joinIntoString(" ", i);
+        if (name.length() <= 16 && rest.length() <= 16) { line1 = name; line2 = rest; return; }
+        break;
+    }
+    if (text.length() <= 16) { line1 = text; return; }
+    int used = 0;
+    for (; used < words.size(); ++used)
+    {
+        const auto next = line1.isEmpty() ? words[used] : line1 + " " + words[used];
+        if (next.length() > 16) break;
+        line1 = next;
+    }
+    if (line1.isEmpty()) { line1 = text.substring(0, 16); line2 = text.substring(16, 32).trim(); return; }
+    line2 = words.joinIntoString(" ", used).substring(0, 16);
+}
+
+inline juce::MidiMessage lcdFrame(int address, int colour, const juce::String& line1, const juce::String& line2)
+{
+    juce::uint8 data[39];
+    const int id = juce::jlimit(0, 16383, address - 1);
+    data[0] = 0xf0; data[1] = 0x7d; data[2] = 0x01;
+    data[3] = (juce::uint8) (id & 127); data[4] = (juce::uint8) ((id >> 7) & 127); data[5] = (juce::uint8) juce::jlimit(0, 127, colour);
+    const auto text = asciiOf(line1).paddedRight(' ', 16).substring(0, 16) + asciiOf(line2).paddedRight(' ', 16).substring(0, 16);
+    for (int i = 0; i < 32; ++i) data[6 + i] = (juce::uint8) (text[i] & 127);
+    data[38] = 0xf7;
+    return juce::MidiMessage(data, 39);
+}
+
+inline juce::MidiMessage clearFrame() { const juce::uint8 data[] = { 0xf0, 0x7d, 0x02, 0xf7 }; return juce::MidiMessage(data, 4); }
+
+inline juce::MidiMessage variable7(int id, int value)
+{
+    const juce::uint8 data[] = { 0xf0, 0x7d, 0x1b, (juce::uint8) (id & 127), (juce::uint8) juce::jlimit(0, 127, value), 0xf7 };
+    return juce::MidiMessage(data, 6);
+}
+
+inline juce::MidiMessage variable28(int id, int value)
+{
+    const juce::uint32 v = (juce::uint32) value & 0x0fffffffu;   // two's complement in 28 bits, as Hauptwerk
+    const juce::uint8 data[] = { 0xf0, 0x7d, 0x1a, (juce::uint8) (id & 127), (juce::uint8) ((v >> 21) & 127), (juce::uint8) ((v >> 14) & 127),
+                                 (juce::uint8) ((v >> 7) & 127), (juce::uint8) (v & 127), 0xf7 };
+    return juce::MidiMessage(data, 9);
+}
+
+inline juce::MidiMessage variableText(int id, const juce::String& text)
+{
+    juce::uint8 data[21];
+    data[0] = 0xf0; data[1] = 0x7d; data[2] = 0x19; data[3] = (juce::uint8) (id & 127);
+    const auto padded = asciiOf(text).paddedRight(' ', 16).substring(0, 16);
+    for (int i = 0; i < 16; ++i) data[4 + i] = (juce::uint8) (padded[i] & 127);
+    data[20] = 0xf7;
+    return juce::MidiMessage(data, 21);
+}
+
+inline std::vector<juce::MidiMessage> rawMessages(const juce::String& hex)
+{
+    // "F0 7D 1B 26 01 F7, 90 3C 7F": messages separated by commas (or new lines), bytes in hex
+    std::vector<juce::MidiMessage> list;
+    for (auto& part : juce::StringArray::fromTokens(hex, ",;\n", ""))
+    {
+        juce::MemoryBlock block;
+        block.loadFromHexString(part);
+        if (block.getSize() >= 1 && block.getSize() <= 64 && (static_cast<const juce::uint8*>(block.getData())[0] & 0x80) != 0)
+            list.emplace_back(block.getData(), (int) block.getSize());
+    }
+    return list;
+}
+
+inline juce::String barText(double value, int cells)
+{
+    const int full = juce::jlimit(0, cells, juce::roundToInt(value * cells));
+    return juce::String::repeatedString("#", full) + juce::String::repeatedString(".", cells - full);
+}
+
+inline juce::String divisionNumeral(int division)
+{
+    static const char* const names[] = { "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+    return names[juce::jlimit(0, 7, division)];
+}
+
+//==============================================================================
+struct Position
+{
+    juce::String role = "free:all";   // free:all | free:division:<n> | free:couplers | free:tremulants | free:noises
+                                      // | piston:<n> | set | previous | next | bankDown | bankUp | tutti | generalCancel
+                                      // | crescendo | pageDown | pageUp
+    Msg in, out;                      // in: what the hardware sends when operated; out: what its lamp follows
+    int address = 0;                  // of its display (as Hauptwerk shows it: 1 = LCD 001), 0 = none
+    bool momentary = false;           // the hardware sends "pressed" only: every press flips the state
+    bool isFree() const { return role.startsWith("free:"); }
+};
+
+struct Line { juce::String item = "blank", text; int division = 1; };
+struct Display { int address = 0, colour = 1; Line line1, line2; };
+struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; };   // crescendo | swell | master | combination | loading
+
+struct Panel
+{
+    juce::String name = "Panel", inName, outName;
+    bool labels = true, status = false, dinSpeed = false, clearFirst = true;
+    juce::String readyHex, endHex;                 // raw messages when everything is ready / before the organ or program goes
+    std::vector<Position> positions;
+    std::vector<Display> displays;
+    std::vector<Value> values;
+    std::map<juce::String, juce::StringArray> organs;   // the user's own order: organ -> the keys of pages x positions
+    // --- running
+    juce::String inIdentifier;
+    int port = -1, page = 0, pages = 1;
+    bool sendAll = true, problemNoted = false;
+    std::vector<int> lampSent;
+    std::vector<juce::String> labelSent, content;   // content: the key of what each position holds on this page
+    std::vector<juce::String> captions;             // and its caption (for the dialog)
+    std::vector<bool> lit;
+    std::map<int, juce::String> displaySent, variableSent;
+    std::vector<int> valueSent;
+    std::vector<int> flips;                          // loop guard: state changes that came from the hardware, this second
+    std::vector<double> mutedUntil;
+};
+
+struct Colours
+{
+    int divisions[8] = { 3, 1, 5, 4, 7, 6, 2, 1 };
+    int couplers = 6, tremulants = 7, noises = 2, buttons = 1;
+    int on = 0;   // the colour of a thing that is on (0 = its own colour: the lamp tells)
+};
+
+inline const juce::StringArray& colourNames()
+{
+    static const juce::StringArray names{ "off", "white", "red", "green", "yellow", "blue", "magenta", "cyan" };
+    return names;
+}
+
+//==============================================================================
+// The monitor: a ring of the last messages, written from the MIDI threads and the sender without allocation.
+struct MonitorEntry
+{
+    juce::uint64 sequence = 0;
+    double ms = 0.0;
+    bool out = false;
+    char port[28] = {};
+    juce::uint8 bytes[40] = {};
+    int size = 0;          // the message's real size (bytes holds the first 40)
+    char effect[72] = {};  // what the program did with it
+};
+
+class Monitor
+{
+public:
+    juce::uint64 add(bool out, const juce::String& port, const juce::MidiMessage& message, const char* effect = nullptr)
+    {
+        const juce::SpinLock::ScopedLockType lock(spin);
+        auto& e = ring[(size_t) (next % capacity)];
+        e.sequence = ++next;
+        e.ms = juce::Time::getMillisecondCounterHiRes();
+        e.out = out;
+        port.copyToUTF8(e.port, sizeof(e.port));
+        e.size = message.getRawDataSize();
+        std::memcpy(e.bytes, message.getRawData(), (size_t) juce::jmin(e.size, (int) sizeof(e.bytes)));
+        e.effect[0] = 0;
+        if (effect != nullptr) { std::strncpy(e.effect, effect, sizeof(e.effect) - 1); e.effect[sizeof(e.effect) - 1] = 0; }
+        return e.sequence;
+    }
+
+    void setEffect(juce::uint64 sequence, const juce::String& text)
+    {
+        if (sequence == 0) return;
+        const juce::SpinLock::ScopedLockType lock(spin);
+        auto& e = ring[(size_t) ((sequence - 1) % capacity)];
+        if (e.sequence == sequence) text.copyToUTF8(e.effect, sizeof(e.effect));
+    }
+
+    std::vector<MonitorEntry> since(juce::uint64 after) const
+    {
+        std::vector<MonitorEntry> list;
+        const juce::SpinLock::ScopedLockType lock(spin);
+        const juce::uint64 first = next > capacity ? next - capacity : 0;
+        for (juce::uint64 s = juce::jmax(first, after); s < next; ++s) list.push_back(ring[(size_t) (s % capacity)]);
+        return list;
+    }
+
+    juce::uint64 count() const { const juce::SpinLock::ScopedLockType lock(spin); return next; }
+
+    static constexpr juce::uint64 capacity = 1024;
+private:
+    mutable juce::SpinLock spin;
+    std::array<MonitorEntry, 1024> ring;
+    juce::uint64 next = 0;
+};
+
+inline Monitor& monitor() { static Monitor m; return m; }
+inline juce::uint64& currentInputSequence() { static thread_local juce::uint64 sequence = 0; return sequence; }
+// Called where the program acts on the message being handled on this thread ("stop II. Principal 8 on").
+inline void noteEffect(const juce::String& text) { monitor().setEffect(currentInputSequence(), text); }
+
+inline juce::String describe(const MonitorEntry& e)
+{
+    const auto* d = e.bytes;
+    const int n = e.size;
+    if (n < 1) return {};
+    if (d[0] == 0xf0)
+    {
+        if (n >= 4 && d[1] == 0x7d && d[2] == 0x02) return "clear every display";
+        if (n >= 39 && d[1] == 0x7d && d[2] == 0x01)
+        {
+            juce::String text;
+            for (int i = 6; i < juce::jmin(38, (int) sizeof(e.bytes)); ++i) text << (juce::juce_wchar) (d[i] >= 32 && d[i] < 127 ? d[i] : '?');
+            const int colour = d[5];
+            return "display " + juce::String((d[3] | (d[4] << 7)) + 1) + " " + (colour < 8 ? colourNames()[colour] : "colour " + juce::String(colour))
+                + " '" + text.substring(0, 16).trimEnd() + " | " + text.substring(16).trimEnd() + "'";
+        }
+        if (n >= 6 && d[1] == 0x7d && d[2] == 0x1b) return "status variable " + juce::String((int) d[3]) + " = " + juce::String((int) d[4]);
+        if (n >= 9 && d[1] == 0x7d && d[2] == 0x1a)
+        {
+            int v = (d[4] << 21) | (d[5] << 14) | (d[6] << 7) | d[7];
+            if ((v & 0x08000000) != 0) v -= 0x10000000;
+            return "status variable " + juce::String((int) d[3]) + " = " + juce::String(v);
+        }
+        if (n >= 21 && d[1] == 0x7d && d[2] == 0x19)
+        {
+            juce::String text;
+            for (int i = 4; i < 20; ++i) text << (juce::juce_wchar) (d[i] >= 32 && d[i] < 127 ? d[i] : '?');
+            return "status variable " + juce::String((int) d[3]) + " = '" + text.trimEnd() + "'";
+        }
+        return "system exclusive, " + juce::String(n) + " bytes";
+    }
+    const int channel = (d[0] & 15) + 1;
+    const auto ch = ", channel " + juce::String(channel);
+    switch (d[0] & 0xf0)
+    {
+        case 0x90: return (n > 2 && d[2] > 0 ? "note on " : "note off ") + juce::String((int) d[1]) + (n > 2 && d[2] > 0 ? " velocity " + juce::String((int) d[2]) : juce::String()) + ch;
+        case 0x80: return "note off " + juce::String((int) d[1]) + ch;
+        case 0xb0:
+            if (d[1] == 99) return "NRPN number, high part " + juce::String((int) d[2]) + ch;
+            if (d[1] == 98) return "NRPN number, low part " + juce::String((int) d[2]) + ch;
+            if (d[1] == 6) return "data entry (NRPN value) " + juce::String((int) d[2]) + ch;
+            if (d[1] == 38) return "data entry, low part " + juce::String((int) d[2]) + ch;
+            return "controller " + juce::String((int) d[1]) + " = " + juce::String((int) d[2]) + ch;
+        case 0xc0: return "program change " + juce::String((int) d[1]) + ch;
+        case 0xa0: return "key pressure " + juce::String((int) d[1]) + " = " + juce::String((int) d[2]) + ch;
+        case 0xd0: return "channel pressure " + juce::String((int) d[1]) + ch;
+        case 0xe0: return "pitch bend" + ch;
+        default: return "system message";
+    }
+}
+
+//==============================================================================
+// The one thread that sends. Per port: priorities, the newest message of a key replacing one still waiting, a byte rate.
+class Sender final : private juce::Thread
+{
+public:
+    Sender() : juce::Thread("MIDI panel sender") { startThread(juce::Thread::Priority::normal); }
+    ~Sender() override { signalThreadShouldExit(); wake.signal(); stopThread(2000); }
+
+    struct Port
+    {
+        juce::String name;
+        std::unique_ptr<juce::MidiOutput> device;
+        bool din = false;
+        double tokens = 0.0, lastMs = 0.0;
+    };
+
+    int portCount() const { const juce::ScopedLock lock(portLock); return (int) ports.size(); }
+
+    // message thread: the port of that name, opened when the system has it (-1: none of that name wanted)
+    int portFor(const juce::String& name, const juce::Array<juce::MidiDeviceInfo>& devices, bool din, bool& openedNow, juce::String& problem)
+    {
+        openedNow = false;
+        if (name.isEmpty()) return -1;
+        int index = -1;
+        {
+            const juce::ScopedLock lock(portLock);
+            for (int i = 0; i < (int) ports.size(); ++i) if (ports[(size_t) i]->name == name) index = i;
+            if (index < 0) { ports.push_back(std::make_unique<Port>()); index = (int) ports.size() - 1; ports[(size_t) index]->name = name; }
+            ports[(size_t) index]->din = din;
+        }
+        juce::String identifier;
+        for (auto& d : devices) if (d.name == name) identifier = d.identifier;
+        bool open = false;
+        { const juce::ScopedLock lock(portLock); open = ports[(size_t) index]->device != nullptr; }
+        if (identifier.isEmpty())
+        {
+            if (open) { const juce::ScopedLock lock(portLock); ports[(size_t) index]->device.reset(); }
+            problem = "the system has no MIDI output of that name now";
+            return index;
+        }
+        if (!open)
+        {
+            auto device = juce::MidiOutput::openDevice(identifier);
+            if (device == nullptr) { problem = "the output did not open (another program may hold it)"; return index; }
+            const juce::ScopedLock lock(portLock);
+            ports[(size_t) index]->device = std::move(device);
+            openedNow = true;
+        }
+        return index;
+    }
+
+    bool isOpen(int port) const
+    {
+        const juce::ScopedLock lock(portLock);
+        return port >= 0 && port < (int) ports.size() && ports[(size_t) port]->device != nullptr;
+    }
+
+    void closeAll() { const juce::ScopedLock lock(portLock); for (auto& p : ports) p->device.reset(); }
+
+    // priority 0 lamps and "ready", 1 values, 2 names, 3 status and meters
+    void post(int port, int priority, const juce::String& key, std::vector<juce::MidiMessage> messages, bool first = false)
+    {
+        if (port < 0 || messages.empty()) return;
+        {
+            const juce::ScopedLock lock(queueLock);
+            auto& queue = queues[(size_t) juce::jlimit(0, 3, priority)];
+            const auto fullKey = juce::String(port) + "|" + key;
+            bool replaced = false;
+            if (key.isNotEmpty())
+                for (auto& item : queue)
+                    if (item.key == fullKey) { item.messages = std::move(messages); replaced = true; break; }
+            if (!replaced)
+            {
+                Item item;
+                item.port = port; item.key = fullKey; item.messages = std::move(messages);
+                if (first) queue.push_front(std::move(item)); else queue.push_back(std::move(item));
+            }
+        }
+        wake.signal();
+    }
+
+    int waiting() const
+    {
+        const juce::ScopedLock lock(queueLock);
+        int n = 0;
+        for (auto& q : queues) n += (int) q.size();
+        return n + (sending.load() ? 1 : 0);
+    }
+
+    void flush(int milliseconds)
+    {
+        const double until = juce::Time::getMillisecondCounterHiRes() + milliseconds;
+        while (waiting() > 0 && juce::Time::getMillisecondCounterHiRes() < until) juce::Thread::sleep(5);
+    }
+
+    std::atomic<int> bytesSentTotal{ 0 };
+
+    // A message that comes in from a port of the same name within a moment of being sent there is our own: a virtual
+    // cable (a loop port) hands back what goes into it, and hardware that answers a lamp with the same message would
+    // make a loop. (MIDI thread.)
+    // A port is known to hand things back once a SYSTEM EXCLUSIVE message of ours (a name, a status variable -
+    // nothing hardware sends by itself) returned from it; only then its channel messages are matched too, each
+    // returned message against one sent - a switch really pressed in the same moment is not mistaken for an echo.
+    bool wasJustSent(const juce::String& portName, const juce::MidiMessage& message)
+    {
+        const juce::uint32 hash = hashOf(portName, message);
+        const juce::uint32 portHash = (juce::uint32) portName.hashCode();
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const juce::SpinLock::ScopedLockType lock(recentLock);
+        const bool known = std::find(echoPorts.begin(), echoPorts.end(), portHash) != echoPorts.end();
+        if (!message.isSysEx() && !known) return false;
+        for (auto& r : recent)
+            if (r.hash == hash && now - r.ms < 250.0 && now >= r.ms)
+            {
+                r.ms = -1.0e9;   // one sent, one returned
+                if (!known && echoPorts.size() < 16) echoPorts.push_back(portHash);
+                return true;
+            }
+        return false;
+    }
+
+private:
+    struct Item { int port = -1; juce::String key; std::vector<juce::MidiMessage> messages; };
+    struct Recent { juce::uint32 hash = 0; double ms = -1.0e9; };
+
+    static juce::uint32 hashOf(const juce::String& portName, const juce::MidiMessage& message)
+    {
+        juce::uint32 h = 2166136261u ^ (juce::uint32) portName.hashCode();
+        const auto* d = message.getRawData();
+        for (int i = 0; i < message.getRawDataSize(); ++i) h = (h ^ d[i]) * 16777619u;
+        return h;
+    }
+
+    void noteSent(const juce::String& portName, const juce::MidiMessage& message)
+    {
+        const juce::SpinLock::ScopedLockType lock(recentLock);
+        recent[(size_t) (recentNext++ % recent.size())] = { hashOf(portName, message), juce::Time::getMillisecondCounterHiRes() };
+    }
+
+    mutable juce::SpinLock recentLock;
+    std::array<Recent, 512> recent;
+    std::vector<juce::uint32> echoPorts;
+    size_t recentNext = 0;
+
+    void run() override
+    {
+        while (!threadShouldExit())
+        {
+            Item item;
+            bool have = false;
+            double waitMs = 50.0;
+            {
+                const juce::ScopedLock lock(queueLock);
+                const double now = juce::Time::getMillisecondCounterHiRes();
+                for (auto& queue : queues)
+                {
+                    for (auto it = queue.begin(); it != queue.end() && !have; ++it)
+                    {
+                        int bytes = 0;
+                        for (auto& m : it->messages) bytes += m.getRawDataSize();
+                        if (!budget(it->port, bytes, now, waitMs)) continue;   // that port's cable is full: the next port's turn
+                        item = std::move(*it);
+                        queue.erase(it);
+                        have = true;
+                        sending.store(true);
+                        break;
+                    }
+                    if (have) break;
+                }
+            }
+            if (!have) { wake.wait((int) juce::jlimit(1.0, 50.0, waitMs)); continue; }
+            {
+                const juce::ScopedLock lock(portLock);
+                if (item.port < (int) ports.size())
+                    if (auto* device = ports[(size_t) item.port]->device.get())
+                        for (auto& m : item.messages)
+                        {
+                            noteSent(ports[(size_t) item.port]->name, m);
+                            device->sendMessageNow(m);
+                            bytesSentTotal.fetch_add(m.getRawDataSize());
+                            monitor().add(true, ports[(size_t) item.port]->name, m);
+                        }
+            }
+            sending.store(false);
+        }
+    }
+
+    // a DIN cable carries 3125 bytes a second; a tenth of a second may be sent in one go
+    bool budget(int port, int bytes, double now, double& waitMs)
+    {
+        const juce::ScopedLock lock(portLock);
+        if (port < 0 || port >= (int) ports.size()) return true;
+        auto& p = *ports[(size_t) port];
+        if (!p.din) return true;
+        if (p.lastMs <= 0.0) { p.lastMs = now; p.tokens = 312.0; }
+        p.tokens = juce::jmin(312.0, p.tokens + (now - p.lastMs) * 3.125);
+        p.lastMs = now;
+        if (p.tokens >= bytes || bytes > 312) { p.tokens -= juce::jmin((double) bytes, p.tokens); return true; }
+        waitMs = juce::jmin(waitMs, (bytes - p.tokens) / 3.125);
+        return false;
+    }
+
+    mutable juce::CriticalSection portLock, queueLock;
+    std::vector<std::unique_ptr<Port>> ports;
+    std::array<std::deque<Item>, 4> queues;
+    juce::WaitableEvent wake;
+    std::atomic<bool> sending{ false };
+};
+}   // namespace MidiPanel
+
+//==============================================================================
+class MidiPanelHost final
+{
+public:
+    using Panel = MidiPanel::Panel;
+    using Position = MidiPanel::Position;
+    using Msg = MidiPanel::Msg;
+
+    // one thing of the organ that a free position can hold
+    struct Item
+    {
+        juce::String key, caption, target;   // key: "stop|<division>|<name>", "trans|...|id<n>", "noise|...", "coupler|<id>", "trem|<division>"
+        int kind = 0, division = 0;          // kind: 0 stop, 1 coupler, 2 tremulant, 3 noise
+        bool on = false;
+        Voicer::GridItem grid;               // kind 0 and 3
+    };
+
+    explicit MidiPanelHost(MainComponent& ownerToUse) : owner(ownerToUse)
+    {
+        const auto testFile = juce::SystemStats::getEnvironmentVariable("ORGAN_MIDI_PANELS_FILE", {});   // tests never touch the user's own panels
+        file = testFile.isNotEmpty() ? juce::File(testFile) : owner.settingsFile.getSiblingFile("MidiPanels.json");
+        load();
+        devicesChanged();
+        // Dev: ORGAN_TEST_MIDI_PANEL="<seconds>|swap|<position>|<position>^<seconds>|put|<position>|<key or empty>^<seconds>|page|<+1 or -1>^
+        // <seconds>|automatic^<seconds>|sendall^<seconds>|state" - the acts of the dialog on the first panel (positions 1-based)
+        for (auto& part : juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("ORGAN_TEST_MIDI_PANEL", {}), "^", ""))
+        {
+            auto fields = juce::StringArray::fromTokens(part, "|", "");
+            if (fields.size() < 2) continue;
+            testActs.push_back({ fields[0].getDoubleValue() * 1000.0 + juce::Time::getMillisecondCounterHiRes(), fields });
+        }
+    }
+
+    ~MidiPanelHost() { sender.closeAll(); }
+
+    //==========================================================================
+    // the file
+    void load()
+    {
+        panels.clear();
+        colours = {};
+        const auto root = juce::JSON::parse(file.loadFileAsString());
+        if (const auto* c = root.getProperty("colours", {}).getDynamicObject())
+        {
+            if (const auto* d = c->getProperty("divisions").getArray())
+                for (int i = 0; i < juce::jmin(8, d->size()); ++i) colours.divisions[i] = juce::jlimit(0, 7, (int) (*d)[i]);
+            colours.couplers = juce::jlimit(0, 7, (int) root["colours"].getProperty("couplers", colours.couplers));
+            colours.tremulants = juce::jlimit(0, 7, (int) root["colours"].getProperty("tremulants", colours.tremulants));
+            colours.noises = juce::jlimit(0, 7, (int) root["colours"].getProperty("noises", colours.noises));
+            colours.buttons = juce::jlimit(0, 7, (int) root["colours"].getProperty("buttons", colours.buttons));
+            colours.on = juce::jlimit(0, 7, (int) root["colours"].getProperty("on", colours.on));
+        }
+        if (const auto* list = root.getProperty("panels", {}).getArray())
+            for (auto& p : *list)
+            {
+                Panel panel;
+                panel.name = p.getProperty("name", "Panel").toString();
+                panel.inName = p.getProperty("in", {}).toString();
+                panel.outName = p.getProperty("out", {}).toString();
+                panel.labels = (bool) p.getProperty("labels", true);
+                panel.status = (bool) p.getProperty("status", false);
+                panel.dinSpeed = (bool) p.getProperty("dinSpeed", false);
+                panel.clearFirst = (bool) p.getProperty("clearFirst", true);
+                panel.readyHex = p.getProperty("ready", {}).toString();
+                panel.endHex = p.getProperty("end", {}).toString();
+                if (const auto* positions = p.getProperty("positions", {}).getArray())
+                    for (auto& q : *positions)
+                    {
+                        Position position;
+                        position.role = q.getProperty("role", "free:all").toString();
+                        position.in = Msg::parse(q.getProperty("in", "-").toString());
+                        position.out = Msg::parse(q.getProperty("out", "-").toString());
+                        position.address = (int) q.getProperty("address", 0);
+                        position.momentary = (bool) q.getProperty("momentary", false);
+                        panel.positions.push_back(position);
+                    }
+                auto readLine = [](const juce::var& v, MidiPanel::Line& line)
+                {
+                    line.item = v.getProperty("item", "blank").toString();
+                    line.text = v.getProperty("text", {}).toString();
+                    line.division = (int) v.getProperty("division", 1);
+                };
+                if (const auto* displays = p.getProperty("displays", {}).getArray())
+                    for (auto& d : *displays)
+                    {
+                        MidiPanel::Display display;
+                        display.address = (int) d.getProperty("address", 0);
+                        display.colour = juce::jlimit(0, 7, (int) d.getProperty("colour", 1));
+                        readLine(d.getProperty("line1", {}), display.line1);
+                        readLine(d.getProperty("line2", {}), display.line2);
+                        panel.displays.push_back(display);
+                    }
+                if (const auto* values = p.getProperty("values", {}).getArray())
+                    for (auto& v : *values)
+                    {
+                        MidiPanel::Value value;
+                        value.item = v.getProperty("item", "crescendo").toString();
+                        value.division = (int) v.getProperty("division", 1);
+                        value.in = Msg::parse(v.getProperty("in", "-").toString());
+                        value.out = Msg::parse(v.getProperty("out", "-").toString());
+                        panel.values.push_back(value);
+                    }
+                if (const auto* organs = p.getProperty("organs", {}).getDynamicObject())
+                    for (auto& entry : organs->getProperties())
+                    {
+                        juce::StringArray keys;
+                        if (const auto* k = entry.value.getArray()) for (auto& key : *k) keys.add(key.toString());
+                        panel.organs[entry.name.toString()] = keys;
+                    }
+                panels.push_back(std::move(panel));
+            }
+        rebuildInputMap();
+    }
+
+    void save()
+    {
+        auto* root = new juce::DynamicObject();
+        root->setProperty("libreOrganMidiPanels", 1);
+        auto* c = new juce::DynamicObject();
+        juce::Array<juce::var> divisions;
+        for (int d : colours.divisions) divisions.add(d);
+        c->setProperty("divisions", divisions);
+        c->setProperty("couplers", colours.couplers);
+        c->setProperty("tremulants", colours.tremulants);
+        c->setProperty("noises", colours.noises);
+        c->setProperty("buttons", colours.buttons);
+        c->setProperty("on", colours.on);
+        root->setProperty("colours", juce::var(c));
+        juce::Array<juce::var> list;
+        for (auto& panel : panels)
+        {
+            auto* p = new juce::DynamicObject();
+            p->setProperty("name", panel.name);
+            p->setProperty("in", panel.inName);
+            p->setProperty("out", panel.outName);
+            p->setProperty("labels", panel.labels);
+            p->setProperty("status", panel.status);
+            p->setProperty("dinSpeed", panel.dinSpeed);
+            p->setProperty("clearFirst", panel.clearFirst);
+            p->setProperty("ready", panel.readyHex);
+            p->setProperty("end", panel.endHex);
+            juce::Array<juce::var> positions;
+            for (auto& position : panel.positions)
+            {
+                auto* q = new juce::DynamicObject();
+                q->setProperty("role", position.role);
+                q->setProperty("in", position.in.text());
+                q->setProperty("out", position.out.text());
+                q->setProperty("address", position.address);
+                if (position.momentary) q->setProperty("momentary", true);
+                positions.add(juce::var(q));
+            }
+            p->setProperty("positions", positions);
+            auto writeLine = [](const MidiPanel::Line& line)
+            {
+                auto* o = new juce::DynamicObject();
+                o->setProperty("item", line.item);
+                if (line.text.isNotEmpty()) o->setProperty("text", line.text);
+                o->setProperty("division", line.division);
+                return juce::var(o);
+            };
+            juce::Array<juce::var> displays;
+            for (auto& display : panel.displays)
+            {
+                auto* d = new juce::DynamicObject();
+                d->setProperty("address", display.address);
+                d->setProperty("colour", display.colour);
+                d->setProperty("line1", writeLine(display.line1));
+                d->setProperty("line2", writeLine(display.line2));
+                displays.add(juce::var(d));
+            }
+            p->setProperty("displays", displays);
+            juce::Array<juce::var> values;
+            for (auto& value : panel.values)
+            {
+                auto* v = new juce::DynamicObject();
+                v->setProperty("item", value.item);
+                v->setProperty("division", value.division);
+                v->setProperty("in", value.in.text());
+                v->setProperty("out", value.out.text());
+                values.add(juce::var(v));
+            }
+            p->setProperty("values", values);
+            auto* organs = new juce::DynamicObject();
+            for (auto& entry : panel.organs)
+            {
+                juce::Array<juce::var> keys;
+                for (auto& key : entry.second) keys.add(key);
+                organs->setProperty(entry.first, keys);
+            }
+            p->setProperty("organs", juce::var(organs));
+            list.add(juce::var(p));
+        }
+        root->setProperty("panels", list);
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText(juce::JSON::toString(juce::var(root)));
+    }
+
+    // after any change of the panels (the dialog): saved, the ports looked at, everything sent anew
+    void changed()
+    {
+        save();
+        rebuildInputMap();
+        devicesChanged();
+        for (auto& panel : panels) resetSent(panel);
+        ++version;
+    }
+
+    //==========================================================================
+    // the ports (message thread; called when the system reports a device and after a change)
+    void devicesChanged()
+    {
+        const auto outputs = juce::MidiOutput::getAvailableDevices();
+        const auto inputs = juce::MidiInput::getAvailableDevices();
+        inputNames.clear();
+        outputNames.clear();
+        for (auto& d : inputs) inputNames.add(d.name);
+        for (auto& d : outputs) outputNames.add(d.name);
+        {
+            const juce::ScopedLock lock(inputLock);
+            identifierNames.clear();
+            for (auto& d : inputs) identifierNames[d.identifier] = d.name;
+        }
+        for (auto& panel : panels)
+        {
+            panel.inIdentifier.clear();
+            for (auto& d : inputs) if (d.name == panel.inName) panel.inIdentifier = d.identifier;
+            bool openedNow = false;
+            juce::String problem;
+            const bool wasOpen = sender.isOpen(panel.port);
+            panel.port = sender.portFor(panel.outName, outputs, panel.dinSpeed, openedNow, problem);
+            if (openedNow)
+            {
+                CrashHandler::note("MIDI panel \"" + panel.name + "\": the output " + panel.outName + " opened - everything is sent to it");
+                resetSent(panel);
+            }
+            else if (panel.outName.isNotEmpty() && !sender.isOpen(panel.port) && (wasOpen || !panel.problemNoted))
+            {
+                panel.problemNoted = true;
+                CrashHandler::note("MIDI panel \"" + panel.name + "\": the output " + panel.outName + " is not there - " + problem);
+            }
+            if (sender.isOpen(panel.port)) panel.problemNoted = false;
+        }
+        rebuildInputMap();
+        ++version;
+    }
+
+    //==========================================================================
+    // MIDI thread. Returns 0 = not for a panel, 1 = taken, 2 = a whole NRPN came (nrpn filled; the caller's own
+    // bindings may want it), 3 = a part of an NRPN (nothing to do yet).
+    int midiIn(const juce::String& identifier, const juce::MidiMessage& message, MidiPanel::Event& nrpn)
+    {
+        if (message.isActiveSense() || message.isMidiClock()) return 0;
+        juce::String portName;
+        MidiPanel::Event event;
+        int result = 0;
+        std::vector<std::pair<int, int>> hits, valueHits;   // panel, position / value
+        int learnPanel = -1;
+        {
+            const juce::ScopedLock lock(inputLock);
+            const auto named = identifierNames.find(identifier);
+            portName = named != identifierNames.end() ? named->second : identifier;
+        }
+        if (sender.wasJustSent(portName, message))
+        {
+            // our own message back (a loop port, or hardware echoing its lamp): seen once in the monitor's "out", never acted on
+            const double now = juce::Time::getMillisecondCounterHiRes();
+            if (now - echoNotedMs.load() > 60000.0)
+            {
+                echoNotedMs.store(now);
+                juce::MessageManager::callAsync([portName] { CrashHandler::note("MIDI panels: what is sent to \"" + portName + "\" comes back from an input of the same name (a loop port, or hardware that echoes) - it is ignored"); });
+            }
+            return 1;
+        }
+        {
+            const juce::ScopedLock lock(inputLock);
+            if (!assemble(identifier, message, event, result)) { /* a part of an NRPN, or nothing a panel can use */ }
+            else
+            {
+                const auto found = inputMap.find(identifier);
+                if (found != inputMap.end())
+                {
+                    const juce::int64 key = ((juce::int64) event.kind << 24) | ((juce::int64) event.channel << 16) | event.number;
+                    const auto range = found->second.equal_range(key);
+                    for (auto it = range.first; it != range.second; ++it)
+                        (it->second.value ? valueHits : hits).emplace_back(it->second.panel, it->second.index);
+                    if (learningPanel >= 0 && learningPanel < (int) inputPanelIdentifiers.size() && inputPanelIdentifiers[(size_t) learningPanel] == identifier)
+                        learnPanel = learningPanel;
+                }
+                else if (learningPanel >= 0 && learningPanel < (int) inputPanelIdentifiers.size() && inputPanelIdentifiers[(size_t) learningPanel] == identifier)
+                    learnPanel = learningPanel;
+            }
+        }
+        MidiPanel::currentInputSequence() = MidiPanel::monitor().add(false, portName, message);
+        if (result == 3) { MidiPanel::noteEffect("part of an NRPN"); return 3; }
+        if (event.kind == Msg::none) return 0;
+        const juce::uint64 sequence = MidiPanel::currentInputSequence();
+        if (learnPanel >= 0)
+        {
+            // a release (off) teaches nothing: the press already did
+            if (event.value >= 64 || event.kind == Msg::pc)
+                juce::MessageManager::callAsync([this, learnPanel, event, sequence] { learned(learnPanel, event, sequence); });
+            return 1;
+        }
+        if (!hits.empty() || !valueHits.empty())
+        {
+            juce::MessageManager::callAsync([this, hits, valueHits, event, sequence]
+            {
+                for (auto& hit : hits) positionInput(hit.first, hit.second, event, sequence);
+                for (auto& hit : valueHits) valueInput(hit.first, hit.second, event, sequence);
+            });
+            return 1;
+        }
+        if (event.kind == Msg::nrpn) { nrpn = event; return 2; }
+        return 0;
+    }
+
+    //==========================================================================
+    // message thread, from MainComponent's timer (25 ms)
+    void tick()
+    {
+        if (ended) return;
+        if (++tickDivider < 2) return;   // twenty times a second
+        tickDivider = 0;
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const bool loading = owner.activeFolderLoader != nullptr;
+        if (!loading) MidiPanel::loadProgress().store(-1.0f);
+        const bool meters = ++meterDivider >= 5;   // four times a second
+        if (meters) meterDivider = 0;
+        if (now - secondStartMs >= 1000.0)
+        {
+            secondStartMs = now;
+            for (auto& panel : panels) std::fill(panel.flips.begin(), panel.flips.end(), 0);
+        }
+        if (panels.empty()) return;
+
+        buildItems();
+        // "everything ready": an organ is loaded, nothing loads, the audio is not muted - for a second and a half
+        const bool readyNow = !items.empty() && !loading && !owner.audioMuted.load() && owner.applicationReady.load();
+        if (!readyNow) { readySinceMs = 0.0; }
+        else if (readySinceMs <= 0.0) readySinceMs = now;
+        const bool readyState = readyNow && now - readySinceMs >= 1500.0;
+        if (readyState != ready)
+        {
+            ready = readyState;
+            for (auto& panel : panels) announceReady(panel, ready);
+            CrashHandler::note(ready ? "MIDI panels: everything ready (status variable 38 = 1)" : "MIDI panels: not ready any more (status variable 38 = 0, sent first)");
+        }
+        const auto organ = organKey();
+        if (organ != lastOrgan)
+        {
+            lastOrgan = organ;
+            for (auto& panel : panels) { panel.page = 0; resetSent(panel); }
+        }
+        for (int index = 0; index < (int) panels.size(); ++index)
+        {
+            auto& panel = panels[(size_t) index];
+            layout(panel);
+            if (!sender.isOpen(panel.port)) continue;
+            if (panel.sendAll) beginSendAll(panel);
+            sendPositions(panel, index, now);
+            sendValues(panel);
+            sendDisplays(panel, meters);
+            if (panel.status) sendVariables(panel, meters, loading);
+            panel.sendAll = false;
+        }
+        for (auto& act : testActs)
+            if (!act.done && now >= act.atMs) { act.done = true; runTestAct(act.fields); }
+    }
+
+    // the user's button, and a port that came back
+    void sendEverythingAgain()
+    {
+        for (auto& panel : panels) resetSent(panel);
+        CrashHandler::note("MIDI panels: everything is sent again");
+    }
+
+    // The program or the organ goes: "not ready" FIRST (the amplifiers' relay), then the lamps and displays cleared.
+    void shutdown()
+    {
+        if (ended) return;
+        ended = true;
+        for (auto& panel : panels)
+        {
+            if (!sender.isOpen(panel.port)) continue;
+            announceReady(panel, false);
+            std::vector<juce::MidiMessage> off;
+            for (auto& position : panel.positions) appendSwitch(off, position.out, false);
+            if (!off.empty()) sender.post(panel.port, 1, {}, std::move(off));
+            if (panel.labels)
+            {
+                std::vector<juce::MidiMessage> blank;
+                for (auto& position : panel.positions) if (position.address > 0) blank.push_back(MidiPanel::lcdFrame(position.address, 0, {}, {}));
+                for (auto& display : panel.displays) if (display.address > 0) blank.push_back(MidiPanel::lcdFrame(display.address, 0, {}, {}));
+                if (!blank.empty()) sender.post(panel.port, 2, {}, std::move(blank));
+            }
+            if (panel.status) sender.post(panel.port, 3, {}, { MidiPanel::variable7(86, 0), MidiPanel::variable7(84, 0) });
+        }
+        ready = false;
+        sender.flush(1500);
+        CrashHandler::note("MIDI panels: \"not ready\" sent first, the lamps and displays cleared");
+    }
+
+    //==========================================================================
+    // for the dialog
+    std::vector<Panel> panels;
+    MidiPanel::Colours colours;
+    juce::StringArray inputNames, outputNames;
+    int version = 0;              // grows with every change the dialog should show
+    juce::String lastLearned;     // what the learning last took
+
+    bool portOpen(const Panel& panel) const { return sender.isOpen(panel.port); }
+    int waiting() const { return sender.waiting(); }
+    const std::vector<Item>& currentItems() const { return items; }
+
+    void beginLearning(int panel, int firstPosition, bool inARow)
+    {
+        const juce::ScopedLock lock(inputLock);
+        learningPanel = panel; learningPosition = firstPosition; learningInARow = inARow;
+    }
+    void endLearning() { const juce::ScopedLock lock(inputLock); learningPanel = -1; }
+    bool isLearning(int& position) const { position = learningPosition; return learningPanel >= 0; }
+
+    void turnPage(Panel& panel, int direction)
+    {
+        const int page = juce::jlimit(0, juce::jmax(0, panel.pages - 1), panel.page + direction);
+        if (page == panel.page) return;
+        panel.page = page;
+        ++version;
+        CrashHandler::note("MIDI panel \"" + panel.name + "\": page " + juce::String(page + 1) + " of " + juce::String(panel.pages));
+    }
+
+    // the user's own order: the contents of two places of this page change places (kept for this organ)
+    void swapContents(Panel& panel, int positionA, int positionB)
+    {
+        const int n = (int) panel.positions.size();
+        if (positionA < 0 || positionB < 0 || positionA >= n || positionB >= n || positionA == positionB) return;
+        if (!panel.positions[(size_t) positionA].isFree() || !panel.positions[(size_t) positionB].isFree()) return;
+        auto& keys = ownOrder(panel);
+        keys.getReference(panel.page * n + positionA).swapWith(keys.getReference(panel.page * n + positionB));
+        save();
+        ++version;
+    }
+
+    void setContent(Panel& panel, int position, const juce::String& key)
+    {
+        const int n = (int) panel.positions.size();
+        if (position < 0 || position >= n || !panel.positions[(size_t) position].isFree()) return;
+        auto& keys = ownOrder(panel);
+        if (key.isNotEmpty())
+            for (auto& k : keys) if (k == key) k = "-";   // a thing stands in one place
+        keys.set(panel.page * n + position, key.isEmpty() ? juce::String("-") : key);
+        save();
+        ++version;
+    }
+
+    bool hasOwnOrder(const Panel& panel) const { return panel.organs.count(organKey()) != 0; }
+    void automaticOrder(Panel& panel) { panel.organs.erase(organKey()); save(); ++version; }
+
+    static void makePositions(Panel& panel, int preset, int count, int firstNumber, int firstAddress, int channel)
+    {
+        // preset 0: Tabula Magna (the unit listens on a channel and sends on the next); 1: one NRPN both ways; 2: notes both ways
+        for (int i = 0; i < count; ++i)
+        {
+            Position position;
+            const int number = firstNumber + i;
+            if (preset == 0) { position.out = Msg::parse("nrpn " + juce::String(channel) + " " + juce::String(number)); position.in = Msg::parse("nrpn " + juce::String(juce::jmin(16, channel + 1)) + " " + juce::String(number)); }
+            else if (preset == 1) position.in = position.out = Msg::parse("nrpn " + juce::String(channel) + " " + juce::String(number));
+            else position.in = position.out = Msg::parse("note " + juce::String(channel) + " " + juce::String(juce::jmin(127, number)));
+            position.address = firstAddress > 0 ? firstAddress + i : 0;
+            panel.positions.push_back(position);
+        }
+    }
+
+    juce::String monitorText(int lines) const   // for the problem report
+    {
+        juce::String text;
+        const auto count = MidiPanel::monitor().count();
+        for (auto& e : MidiPanel::monitor().since(count > (juce::uint64) lines ? count - (juce::uint64) lines : 0))
+        {
+            text << juce::String(e.ms / 1000.0, 3) << (e.out ? "  out  " : "  in   ") << juce::String(e.port).paddedRight(' ', 26) << " ";
+            for (int i = 0; i < juce::jmin(e.size, (int) sizeof(e.bytes)); ++i) text << juce::String::toHexString((int) e.bytes[i]).paddedLeft('0', 2).toUpperCase() << " ";
+            text << " | " << MidiPanel::describe(e) << (e.effect[0] != 0 ? juce::String(" -> ") + juce::String(juce::CharPointer_UTF8(e.effect)) : juce::String()) << "\r\n";
+        }
+        return text;
+    }
+
+    juce::String organKey() const { return owner.currentConfigurationName.toLowerCase().replace(".portable", "").trim(); }
+
+private:
+    //==========================================================================
+    // what the organ has
+    void buildItems()
+    {
+        items.clear();
+        std::vector<Item> noises;
+        for (auto& g : owner.gridStopItems())
+        {
+            if (g.stop == nullptr) continue;
+            Item item;
+            item.grid = g;
+            item.division = g.manual;
+            item.caption = g.caption;
+            item.on = g.enabled;
+            if (g.transmission >= 0 && g.transmission < (int) g.stop->transmissions.size())
+                item.key = "trans|" + juce::String(g.stop->primaryManual) + "|" + g.stop->name + "|id" + juce::String(g.stop->transmissions[(size_t) g.transmission].id);
+            else item.key = "stop|" + juce::String(g.stop->primaryManual) + "|" + g.stop->name;
+            items.push_back(std::move(item));
+        }
+        for (auto* stop : owner.engine.getStops())
+            if (stop != nullptr && stop->noiseButton != 0)
+            {
+                Item item;
+                item.kind = 3;
+                item.division = stop->primaryManual;
+                item.caption = stop->displayName();
+                item.on = stop->enabled;
+                item.key = "noise|" + juce::String(stop->primaryManual) + "|" + stop->name;
+                item.grid.stop = stop;
+                item.grid.manual = stop->primaryManual;
+                noises.push_back(std::move(item));
+            }
+        if (items.empty() && noises.empty()) return;   // no organ: nothing to show
+        {
+            const juce::ScopedLock lock(owner.couplerLock);
+            for (auto& coupler : owner.couplers)
+                if (coupler.visible)
+                {
+                    Item item;
+                    item.kind = 1;
+                    item.division = coupler.targetManual;
+                    item.caption = coupler.label;
+                    item.on = coupler.enabled;
+                    item.key = "coupler|" + coupler.id;
+                    item.target = "coupler:" + coupler.id;
+                    items.push_back(std::move(item));
+                }
+        }
+        for (int division = 0; division <= owner.manualCount && division < SamplerEngine::maxManuals; ++division)
+        {
+            Item item;
+            item.kind = 2;
+            item.division = division;
+            item.caption = "Tremulant " + MidiPanel::divisionNumeral(division);
+            item.on = owner.manualConfigs[(size_t) division].tremulantEnabled;
+            item.key = "trem|" + juce::String(division);
+            item.target = "tremulant:" + juce::String(division);
+            items.push_back(std::move(item));
+        }
+        for (auto& noise : noises) items.push_back(std::move(noise));
+    }
+
+    const Item* itemOf(const juce::String& key) const
+    {
+        if (key.isEmpty() || key == "-") return nullptr;
+        for (auto& item : items) if (item.key == key) return &item;
+        return nullptr;
+    }
+
+    // where an item goes by itself: the most particular field the panel has for it
+    static juce::String fieldFor(const Item& item, const juce::StringArray& fields)
+    {
+        juce::StringArray wanted;
+        const auto division = "free:division:" + juce::String(item.division);
+        if (item.kind == 3) wanted = { "free:noises", division, "free:all" };
+        else if (item.kind == 1) wanted = { "free:couplers", "free:all" };
+        else if (item.kind == 2) wanted = { "free:tremulants", division, "free:all" };
+        else wanted = { division, "free:all" };
+        for (auto& w : wanted) if (fields.contains(w)) return w;
+        return {};
+    }
+
+    // Works out what every position holds on the panel's page: the user's own order when there is one (new things
+    // of the organ join it in free places), else the automatic one.
+    void layout(Panel& panel)
+    {
+        const int n = (int) panel.positions.size();
+        panel.content.assign((size_t) n, {});
+        panel.captions.assign((size_t) n, {});
+        panel.lit.assign((size_t) n, false);
+        if ((int) panel.lampSent.size() != n) resetSent(panel);
+        if (n == 0) { panel.pages = 1; panel.page = 0; return; }
+        juce::StringArray fields;
+        for (auto& position : panel.positions) if (position.isFree()) fields.addIfNotAlreadyThere(position.role);
+        const auto own = panel.organs.find(organKey());
+        if (own != panel.organs.end() && own->second.size() >= n && own->second.size() % n == 0)
+        {
+            auto& keys = own->second;
+            // what the organ gained since: into the first free place of its field, else a new page
+            for (auto& item : items)
+            {
+                if (keys.contains(item.key)) continue;
+                const auto field = fieldFor(item, fields);
+                if (field.isEmpty()) continue;
+                bool placed = false;
+                for (int pass = 0; pass < 2 && !placed; ++pass)
+                {
+                    for (int slot = 0; slot < keys.size() && !placed; ++slot)
+                        if (keys[slot].isEmpty() && panel.positions[(size_t) (slot % n)].role == field) { keys.set(slot, item.key); placed = true; }
+                    if (!placed && pass == 0) for (int i = 0; i < n; ++i) keys.add({});
+                }
+            }
+            panel.pages = juce::jmax(1, keys.size() / n);
+            panel.page = juce::jlimit(0, panel.pages - 1, panel.page);
+            for (int i = 0; i < n; ++i)
+                if (panel.positions[(size_t) i].isFree()) panel.content[(size_t) i] = keys[panel.page * n + i];
+        }
+        else
+        {
+            int pages = 1;
+            for (auto& field : fields)
+            {
+                std::vector<int> places;
+                for (int i = 0; i < n; ++i) if (panel.positions[(size_t) i].role == field) places.push_back(i);
+                std::vector<const Item*> mine;
+                for (auto& item : items) if (fieldFor(item, fields) == field) mine.push_back(&item);
+                const int perPage = (int) places.size();
+                pages = juce::jmax(pages, ((int) mine.size() + perPage - 1) / juce::jmax(1, perPage));
+            }
+            panel.pages = pages;
+            panel.page = juce::jlimit(0, pages - 1, panel.page);
+            for (auto& field : fields)
+            {
+                std::vector<int> places;
+                for (int i = 0; i < n; ++i) if (panel.positions[(size_t) i].role == field) places.push_back(i);
+                int k = 0;
+                for (auto& item : items)
+                    if (fieldFor(item, fields) == field)
+                    {
+                        const int slot = k++ - panel.page * (int) places.size();
+                        if (slot >= 0 && slot < (int) places.size()) panel.content[(size_t) places[(size_t) slot]] = item.key;
+                    }
+            }
+        }
+    }
+
+    // the order the user changes: the automatic one written down for this organ
+    juce::StringArray& ownOrder(Panel& panel)
+    {
+        const int n = (int) panel.positions.size();
+        auto& keys = panel.organs[organKey()];
+        if (keys.size() >= n && n > 0 && keys.size() % n == 0) return keys;
+        keys.clear();
+        const int page = panel.page;
+        panel.organs.erase(organKey());
+        juce::StringArray all;
+        for (panel.page = 0; panel.page < juce::jmax(1, panel.pages); ++panel.page)
+        {
+            layout(panel);
+            for (int i = 0; i < n; ++i) all.add(panel.content[(size_t) i]);
+        }
+        panel.page = page;
+        auto& fresh = panel.organs[organKey()];
+        fresh = all;
+        layout(panel);
+        return fresh;
+    }
+
+    //==========================================================================
+    // what a position shows
+    struct Shown { bool on = false; juce::String line1, line2; int colour = 0; juce::String caption; };
+
+    Shown shownAt(const Panel& panel, int index) const
+    {
+        Shown s;
+        const auto& position = panel.positions[(size_t) index];
+        const auto& role = position.role;
+        if (position.isFree())
+        {
+            if (const auto* item = itemOf(panel.content[(size_t) index]))
+            {
+                s.on = item->on;
+                s.caption = item->caption;
+                MidiPanel::labelLines(item->caption, s.line1, s.line2);
+                s.colour = item->kind == 1 ? colours.couplers : item->kind == 2 ? colours.tremulants : item->kind == 3 ? colours.noises
+                         : colours.divisions[juce::jlimit(0, 7, item->division)];
+                if (s.on && colours.on != 0) s.colour = colours.on;
+            }
+            return s;
+        }
+        s.colour = colours.buttons;
+        if (role.startsWith("piston:"))
+        {
+            const int piston = role.fromFirstOccurrenceOf(":", false, false).getIntValue();
+            // "piston:<n>" = the console's own button n (0-9) and the program's own MIDI target
+            s.on = piston >= 0 && piston < owner.pistonCount && owner.pistonLit[(size_t) piston];
+            s.line1 = "Combination"; s.line2 = juce::String(piston);
+        }
+        else if (role == "set") { s.on = owner.combinationSetButton.getToggleState(); s.line1 = "Set"; }
+        else if (role == "crescendo") { s.on = owner.crescendoEnabled; s.line1 = "Crescendo"; }
+        else if (role == "previous") s.line1 = "<<";
+        else if (role == "next") s.line1 = ">>";
+        else if (role == "bankDown") { s.line1 = "Bank -"; s.line2 = "Bank " + juce::String(owner.currentBank); }
+        else if (role == "bankUp") { s.line1 = "Bank +"; s.line2 = "Bank " + juce::String(owner.currentBank); }
+        else if (role == "tutti") s.line1 = "Tutti";
+        else if (role == "generalCancel") s.line1 = "Cancel";
+        else if (role == "pageDown") { s.line1 = "Page -"; s.line2 = juce::String(panel.page + 1) + " of " + juce::String(panel.pages); }
+        else if (role == "pageUp") { s.line1 = "Page +"; s.line2 = juce::String(panel.page + 1) + " of " + juce::String(panel.pages); }
+        s.caption = s.line1 + (s.line2.isNotEmpty() ? " " + s.line2 : juce::String());
+        if (s.on && colours.on != 0) s.colour = colours.on;
+        return s;
+    }
+
+    static void appendSwitch(std::vector<juce::MidiMessage>& list, const Msg& m, bool on)
+    {
+        switch (m.kind)
+        {
+            case Msg::note: list.push_back(on ? juce::MidiMessage::noteOn(m.channel, m.number, (juce::uint8) 127) : juce::MidiMessage::noteOff(m.channel, m.number)); break;
+            case Msg::cc: list.push_back(juce::MidiMessage::controllerEvent(m.channel, m.number, on ? 127 : 0)); break;
+            case Msg::nrpn:   // the four control changes Hauptwerk sends
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 99, (m.number >> 7) & 127));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 98, m.number & 127));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 6, on ? 127 : 0));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 38, on ? 127 : 0));
+                break;
+            case Msg::pc: if (on) list.push_back(juce::MidiMessage::programChange(m.channel, m.number)); break;
+            default: break;
+        }
+    }
+
+    void resetSent(Panel& panel)
+    {
+        const size_t n = panel.positions.size();
+        panel.lampSent.assign(n, -1);
+        panel.labelSent.assign(n, juce::String("?"));
+        panel.flips.assign(n, 0);
+        panel.mutedUntil.assign(n, 0.0);
+        panel.valueSent.assign(panel.values.size(), -1);
+        panel.displaySent.clear();
+        panel.variableSent.clear();
+        panel.sendAll = true;
+    }
+
+    void beginSendAll(Panel& panel)
+    {
+        std::vector<juce::MidiMessage> first;
+        if (panel.labels && panel.clearFirst) first.push_back(MidiPanel::clearFrame());   // as Hauptwerk at every MIDI start
+        if (!first.empty()) sender.post(panel.port, 0, {}, std::move(first), true);
+    }
+
+    void sendPositions(Panel& panel, int panelIndex, double now)
+    {
+        juce::ignoreUnused(panelIndex);
+        for (int i = 0; i < (int) panel.positions.size(); ++i)
+        {
+            const auto& position = panel.positions[(size_t) i];
+            const auto shown = shownAt(panel, i);
+            panel.captions[(size_t) i] = shown.caption;
+            panel.lit[(size_t) i] = shown.on;
+            if (panel.lampSent[(size_t) i] != (shown.on ? 1 : 0) && now >= panel.mutedUntil[(size_t) i])
+            {
+                if (panel.lampSent[(size_t) i] >= 0 && shown.caption.isNotEmpty())
+                    lastChanged = shown.caption + (shown.on ? " on" : " off");
+                panel.lampSent[(size_t) i] = shown.on ? 1 : 0;
+                std::vector<juce::MidiMessage> list;
+                appendSwitch(list, position.out, shown.on);
+                sender.post(panel.port, 0, "L" + juce::String(i), std::move(list));
+            }
+            if (panel.labels && position.address > 0)
+            {
+                const auto label = juce::String(shown.colour) + "|" + shown.line1 + "|" + shown.line2;
+                if (panel.labelSent[(size_t) i] != label)
+                {
+                    panel.labelSent[(size_t) i] = label;
+                    sender.post(panel.port, 2, "D" + juce::String(position.address),
+                        { MidiPanel::lcdFrame(position.address, shown.caption.isEmpty() ? 0 : shown.colour, shown.line1, shown.line2) });
+                }
+            }
+        }
+    }
+
+    //==========================================================================
+    // values
+    double valueOf(const juce::String& item, int division, int& whole) const
+    {
+        whole = -1;
+        if (item == "crescendo") return owner.crescendoPosition;
+        if (item == "swell") return owner.expressionTargetPositions[(size_t) juce::jlimit(0, SamplerEngine::maxManuals - 1, division)].load();
+        if (item == "master") return juce::jlimit(0.0, 1.0, (owner.masterVolumeSlider.getValue() - owner.masterVolumeSlider.getMinimum())
+                                                           / juce::jmax(1.0, owner.masterVolumeSlider.getMaximum() - owner.masterVolumeSlider.getMinimum()));
+        if (item == "loading") return juce::jlimit(0.0, 1.0, (double) MidiPanel::loadProgress().load());
+        if (item == "combination") { whole = combinationNumber(); return juce::jlimit(0.0, 1.0, whole / 127.0); }
+        if (item == "bank") { whole = owner.currentBank; return juce::jlimit(0.0, 1.0, whole / 127.0); }
+        return 0.0;
+    }
+
+    // The number as the console's own display counts it: bank x 10 + the button (0-9). While no combination of the
+    // bank is chosen the console reads "31-": a NUMBER cannot say that, so the last number stays (the text item
+    // "combinationNumber" shows "31-", and the bank has a value and a text of its own).
+    int combinationNumber() const
+    {
+        if (owner.activePiston >= 0) lastCombinationNumber = owner.currentBank * 10 + owner.activePiston;
+        return lastCombinationNumber;
+    }
+
+    void sendValues(Panel& panel)
+    {
+        if (panel.valueSent.size() != panel.values.size()) panel.valueSent.assign(panel.values.size(), -1);
+        for (int i = 0; i < (int) panel.values.size(); ++i)
+        {
+            const auto& value = panel.values[(size_t) i];
+            int whole = -1;
+            const double v = valueOf(value.item, value.division, whole);
+            const bool wide = value.out.kind == Msg::nrpn;
+            const int raw = whole >= 0 ? whole : juce::roundToInt(v * (wide ? 16383.0 : 127.0));
+            if (panel.valueSent[(size_t) i] == raw) continue;
+            if (panel.valueSent[(size_t) i] >= 0)
+                lastChanged = valueName(value) + " " + (whole >= 0 ? juce::String(whole) : juce::String(juce::roundToInt(v * 100.0)) + " %");
+            panel.valueSent[(size_t) i] = raw;
+            const auto& m = value.out;
+            std::vector<juce::MidiMessage> list;
+            if (m.kind == Msg::cc) list.push_back(juce::MidiMessage::controllerEvent(m.channel, m.number, juce::jlimit(0, 127, raw)));
+            else if (m.kind == Msg::pc) list.push_back(juce::MidiMessage::programChange(m.channel, juce::jlimit(0, 127, raw)));
+            else if (m.kind == Msg::nrpn)
+            {
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 99, (m.number >> 7) & 127));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 98, m.number & 127));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 6, (raw >> 7) & 127));
+                list.push_back(juce::MidiMessage::controllerEvent(m.channel, 38, raw & 127));
+            }
+            sender.post(panel.port, 1, "V" + juce::String(i), std::move(list));
+        }
+    }
+
+    static juce::String valueName(const MidiPanel::Value& value)
+    {
+        if (value.item == "swell") return "Swell " + MidiPanel::divisionNumeral(value.division);
+        if (value.item == "master") return "Master";
+        if (value.item == "combination") return "Combination";
+        if (value.item == "bank") return "Bank";
+        if (value.item == "loading") return "Loading";
+        return "Crescendo";
+    }
+
+    //==========================================================================
+    // displays
+    static juce::String fitted(const juce::String& left, const juce::String& right)
+    {
+        // "Swell II.    75 %": the name left, the figure right, 16 in all
+        const auto l = MidiPanel::asciiOf(left), r = MidiPanel::asciiOf(right);
+        if (l.isEmpty()) return r.substring(0, 16);
+        const int room = 16 - r.length() - 1;
+        if (room <= 0) return r.substring(0, 16);
+        return l.substring(0, room).paddedRight(' ', 16 - r.length()) + r;
+    }
+
+    static bool isMeter(const juce::String& item)
+    {
+        return item == "polyphony" || item == "dsp" || item == "ram" || item == "level" || item == "recording" || item == "messages" || item == "loadingBar" || item == "loadingPercent" || item == "organStatus";
+    }
+
+    juce::String lineText(const Panel& panel, const MidiPanel::Line& line) const
+    {
+        const auto& item = line.item;
+        const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, line.division);
+        const float loading = MidiPanel::loadProgress().load();
+        const bool isLoading = owner.activeFolderLoader != nullptr;
+        const int loadPercent = juce::jlimit(0, 100, juce::roundToInt(juce::jmax(0.0f, loading) * 100.0f));
+        const double crescendo = owner.crescendoPosition;
+        const double swell = owner.expressionTargetPositions[(size_t) division].load();
+        const auto swellName = line.text.isNotEmpty() ? line.text : "Swell " + MidiPanel::divisionNumeral(division);
+        const auto crescendoName = line.text.isNotEmpty() ? line.text : juce::String("Crescendo");
+        if (item == "text") return line.text;
+        if (item == "organ") return owner.currentConfigurationName;
+        if (item == "organStatus") return isLoading ? "Loading: " + juce::String(loadPercent) + "%" : owner.currentConfigurationName;   // Hauptwerk's "Status, organ name"
+        if (item == "loadingPercent") return isLoading ? fitted(line.text.isNotEmpty() ? line.text : "Loading", juce::String(loadPercent) + " %") : juce::String();
+        if (item == "loadingBar") return isLoading ? MidiPanel::barText(loadPercent / 100.0, 16) : juce::String();
+        if (item == "combinationsFile") return owner.combinationsFileName;
+        if (item == "bank")
+        {
+            const auto note = owner.bankNotes.find(owner.currentBank);
+            return "Bank " + juce::String(owner.currentBank) + (note != owner.bankNotes.end() && note->second.isNotEmpty() ? " " + note->second : juce::String());
+        }
+        // the number alone, as the console's own display: "314", and "31-" while the last digit is not chosen yet
+        const auto combinationText = owner.activePiston >= 0 ? juce::String(owner.currentBank * 10 + owner.activePiston).paddedLeft('0', 2)
+                                                             : juce::String(owner.currentBank) + "-";
+        if (item == "combinationNumber") return line.text.isNotEmpty() ? fitted(line.text, combinationText) : combinationText;
+        if (item == "bankNumber") return line.text.isNotEmpty() ? fitted(line.text, juce::String(owner.currentBank)) : juce::String(owner.currentBank);
+        if (item == "combinationState")
+            return fitted("Comb. " + combinationText, owner.combinationSetButton.getToggleState() ? "Set" : "");   // the number holds the bank
+        if (item == "temperament") return owner.selectedTemperamentName;
+        if (item == "pitch") { const int cents = juce::roundToInt(owner.pitchSlider.getValue()); return fitted(line.text.isNotEmpty() ? line.text : "Pitch", (cents > 0 ? "+" : "") + juce::String(cents) + " c"); }
+        if (item == "master") return fitted(line.text.isNotEmpty() ? line.text : "Master", juce::String(owner.masterVolumeSlider.getValue(), 1) + " dB");
+        if (item == "crescendoPercent") return fitted(crescendoName, juce::String(juce::roundToInt(crescendo * 100.0)) + " %");
+        if (item == "crescendoStep") return fitted(line.text.isNotEmpty() ? line.text : "Cresc", juce::String(owner.crescendoStep) + "/" + juce::String(owner.crescendoStepCount));
+        if (item == "crescendoBar") return MidiPanel::barText(crescendo, 16);
+        if (item == "swellPercent") return fitted(swellName, juce::String(juce::roundToInt(swell * 100.0)) + " %");
+        if (item == "swellValue") return fitted(swellName, juce::String(juce::roundToInt(swell * 127.0)));
+        if (item == "swellBar") return MidiPanel::barText(swell, 16);
+        if (item == "polyphony") return fitted(line.text.isNotEmpty() ? line.text : "Poly", juce::String(owner.engine.getCurrentPolyphony()) + "/" + juce::String(owner.engine.getMaxPolyphony()));
+        if (item == "dsp") return fitted(line.text.isNotEmpty() ? line.text : "DSP", juce::String(juce::roundToInt(owner.engine.getDisplayLoad() * 100.0f)) + " %");
+        if (item == "ram") return fitted(line.text.isNotEmpty() ? line.text : "RAM", juce::String((double) MainComponent::processMemoryBytes() / (1024.0 * 1024.0 * 1024.0), 1) + " GB");
+        if (item == "level")
+        {
+            float db = -100.0f; bool clipNow = false, clipLatched = false;
+            owner.outputMeterState(db, clipNow, clipLatched);
+            return clipNow ? juce::String("CLIP  CLIP  CLIP ") .substring(0, 16) : MidiPanel::barText(juce::jlimit(0.0, 1.0, (db + 48.0) / 48.0), 16);
+        }
+        if (item == "recording") return owner.engine.isRecording() ? juce::String("Recording") : juce::String();
+        if (item == "messages") return owner.unreadMessages > 0 ? fitted("Messages", juce::String(owner.unreadMessages)) : juce::String();
+        if (item == "lastChanged")
+        {
+            // sixteen characters: the name gives way, never the "on" / "off" at its end
+            if (lastChanged.length() <= 16) return lastChanged;
+            const auto suffix = lastChanged.fromLastOccurrenceOf(" ", true, false);
+            const auto name = lastChanged.upToLastOccurrenceOf(" ", false, false).replace("Combination", "Comb.");
+            return name.substring(0, juce::jmax(1, 16 - suffix.length())).trimEnd() + suffix;
+        }
+        if (item == "page") return fitted(line.text.isNotEmpty() ? line.text : "Page", juce::String(panel.page + 1) + " of " + juce::String(panel.pages));
+        return {};
+    }
+
+    void sendDisplays(Panel& panel, bool meters)
+    {
+        if (!panel.labels) return;
+        for (auto& display : panel.displays)
+        {
+            if (display.address <= 0) continue;
+            const bool slow = isMeter(display.line1.item) || isMeter(display.line2.item);
+            const auto sent = panel.displaySent.find(display.address);
+            if (slow && !meters && sent != panel.displaySent.end()) continue;   // meters: four times a second
+            const auto line1 = lineText(panel, display.line1), line2 = lineText(panel, display.line2);
+            const auto text = juce::String(display.colour) + "|" + line1 + "|" + line2;
+            if (sent != panel.displaySent.end() && sent->second == text) continue;
+            panel.displaySent[display.address] = text;
+            sender.post(panel.port, slow ? 3 : 2, "D" + juce::String(display.address), { MidiPanel::lcdFrame(display.address, display.colour, line1, line2) });
+        }
+    }
+
+    //==========================================================================
+    // Hauptwerk's status variables - the ones that mean the same thing here
+    void postVariable(Panel& panel, int id, const juce::String& shown, juce::MidiMessage message, int priority = 3)
+    {
+        const auto sent = panel.variableSent.find(id);
+        if (sent != panel.variableSent.end() && sent->second == shown) return;
+        panel.variableSent[id] = shown;
+        sender.post(panel.port, priority, "S" + juce::String(id), { std::move(message) });
+    }
+
+    void variable(Panel& panel, int id, int value) { postVariable(panel, id, juce::String(value), MidiPanel::variable7(id, value)); }
+    void variableWide(Panel& panel, int id, int value) { postVariable(panel, id, juce::String(value), MidiPanel::variable28(id, value)); }
+    void variableText(Panel& panel, int id, const juce::String& text) { postVariable(panel, id, text, MidiPanel::variableText(id, text)); }
+
+    void sendVariables(Panel& panel, bool meters, bool loading)
+    {
+        const bool all = panel.variableSent.empty();
+        variable(panel, 38, ready ? 1 : 0);                                              // IsOrganAndAudioAndMIDIReady
+        variable(panel, 86, 1);                                                          // IsMIDIReady
+        variable(panel, 85, loading ? 1 : 0);                                            // IsOrganLoading
+        variable(panel, 84, !items.empty() && !loading ? 1 : 0);                         // IsOrganLoaded
+        variable(panel, 40, loading ? juce::jlimit(0, 100, juce::roundToInt(juce::jmax(0.0f, MidiPanel::loadProgress().load()) * 100.0f)) : (items.empty() ? 0 : 100));
+        variableText(panel, 0, owner.currentConfigurationName);                          // CurrOrganShortName
+        variableText(panel, 4, owner.combinationsFileName);                              // CurrCombSetShortName
+        variableText(panel, 7, owner.selectedTemperamentName);                           // CurrTemperShortName
+        variableWide(panel, 20, combinationNumber());                                    // CurrCombStepperFrameNum
+        variable(panel, 33, owner.combinationSetButton.getToggleState() ? 1 : 0);        // IsSetterModeOn
+        variable(panel, 58, owner.crescendoEnabled ? 1 : 0);                             // IsMasterCrescendoActive
+        variable(panel, 47, juce::jlimit(0, 31, juce::roundToInt(owner.crescendoPosition * 31.0f)));   // MasterCrescPedCC, 0-31
+        variableWide(panel, 64, juce::jlimit(0, 16383, juce::roundToInt(owner.crescendoPosition * 16383.0f)));
+        int whole = 0;
+        const double master = valueOf("master", 0, whole);
+        variable(panel, 41, juce::roundToInt(master * 100.0));                           // MasterOutputLevelCCPct
+        variableWide(panel, 65, juce::roundToInt(master * 16383.0));
+        variableWide(panel, 29, juce::roundToInt(owner.masterVolumeSlider.getValue() * 10.0));   // a decimal number: times ten
+        variableWide(panel, 28, juce::roundToInt(owner.pitchSlider.getValue()));         // MasterTuningIncCents
+        variable(panel, 35, owner.engine.isRecording() ? 1 : 0);                         // IsRecordingAudio
+        if (meters || all)
+        {
+            float db = -100.0f; bool clipNow = false, clipLatched = false;
+            owner.outputMeterState(db, clipNow, clipLatched);
+            const int limit = juce::jmax(1, owner.engine.getMaxPolyphony()), sounding = owner.engine.getCurrentPolyphony();
+            const float load = owner.engine.getDisplayLoad();
+            variableWide(panel, 30, limit);                                              // PolyphonyLimitSetting
+            variable(panel, 48, clipNow ? 2 : db > -9.0f ? 1 : 0);                       // AudioLevelClipping: green / orange / red
+            variable(panel, 49, sounding >= limit ? 2 : sounding * 10 >= limit * 9 ? 1 : 0);
+            variable(panel, 50, load > 0.85f ? 2 : load > 0.6f ? 1 : 0);
+        }
+    }
+
+    // "Everything ready" and its end go out at once and before anything else - with the user's own raw messages.
+    void announceReady(Panel& panel, bool nowReady)
+    {
+        if (!sender.isOpen(panel.port)) return;
+        std::vector<juce::MidiMessage> list;
+        if (panel.status) { list.push_back(MidiPanel::variable7(38, nowReady ? 1 : 0)); panel.variableSent[38] = juce::String(nowReady ? 1 : 0); }
+        for (auto& m : MidiPanel::rawMessages(nowReady ? panel.readyHex : panel.endHex)) list.push_back(m);
+        if (!list.empty()) sender.post(panel.port, 0, {}, std::move(list), !nowReady);
+    }
+
+    //==========================================================================
+    // what comes from a panel (message thread)
+    void positionInput(int panelIndex, int index, const MidiPanel::Event& event, juce::uint64 sequence)
+    {
+        if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
+        auto& panel = panels[(size_t) panelIndex];
+        if (index < 0 || index >= (int) panel.positions.size() || index >= (int) panel.content.size()) return;
+        const auto& position = panel.positions[(size_t) index];
+        const bool pressed = event.kind == Msg::pc || event.value >= 64;
+        const bool momentary = position.momentary || event.kind == Msg::pc;
+        const auto& role = position.role;
+        auto effect = [sequence](const juce::String& text) { MidiPanel::monitor().setEffect(sequence, text); };
+        // the loop guard: hardware that answers every lamp with a press would flip a thing for ever
+        if ((int) panel.flips.size() > index && ++panel.flips[(size_t) index] > 12)
+        {
+            if ((int) panel.mutedUntil.size() > index && panel.mutedUntil[(size_t) index] < juce::Time::getMillisecondCounterHiRes())
+            {
+                panel.mutedUntil[(size_t) index] = juce::Time::getMillisecondCounterHiRes() + 5000.0;
+                owner.noteMessage("MIDI panel", "Position " + juce::String(index + 1) + " of the panel \"" + panel.name
+                    + "\" sent more than twelve changes within a second - most likely it answers its own lamp (a loop). It is left alone for five seconds.");
+                CrashHandler::note("MIDI panel \"" + panel.name + "\": position " + juce::String(index + 1) + " loops - muted for 5 s");
+            }
+            effect("ignored: this position loops");
+            return;
+        }
+        if (position.isFree())
+        {
+            const auto* item = itemOf(panel.content[(size_t) index]);
+            if (item == nullptr) { effect("an empty position"); return; }
+            if (momentary && !pressed) { effect("release"); return; }
+            const bool wanted = momentary ? !item->on : pressed;
+            if (wanted == item->on) { effect(item->caption + " is " + (wanted ? "on" : "off") + " already"); return; }
+            if (item->target.isNotEmpty()) owner.activateMidiTarget(item->target, wanted, false);
+            else if (item->kind == 3) { owner.engine.setStopEnabled(item->grid.stop, wanted); if (owner.voicer) owner.voicer->updateStopStates(); }
+            else { owner.setGridItemEnabled(item->grid, wanted); if (owner.voicer) owner.voicer->updateStopStates(); }
+            effect(item->caption + (wanted ? " on" : " off"));
+            return;
+        }
+        if (role == "pageDown" || role == "pageUp") { if (pressed) { turnPage(panel, role == "pageUp" ? 1 : -1); effect("page " + juce::String(panel.page + 1) + " of " + juce::String(panel.pages)); } return; }
+        if (role == "set" || role == "crescendo")
+        {
+            if (momentary && !pressed) return;
+            owner.activateMidiTarget(role, pressed, momentary);
+            effect(role == "set" ? "Set" : "Crescendo");
+            return;
+        }
+        if (!pressed) { effect("release"); return; }
+        if (role == "bankDown" || role == "bankUp") owner.activateMidiTarget(role, true, false, true);
+        else if (role.startsWith("piston:"))
+        {
+            const int piston = role.fromFirstOccurrenceOf(":", false, false).getIntValue();
+            if (piston < 0 || piston >= owner.pistonCount) { effect("no such combination button"); return; }
+            owner.activateMidiTarget(role, true, false);
+        }
+        else owner.activateMidiTarget(role, true, false);
+        effect(shownAt(panel, index).caption);
+    }
+
+    void valueInput(int panelIndex, int index, const MidiPanel::Event& event, juce::uint64 sequence)
+    {
+        if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
+        auto& panel = panels[(size_t) panelIndex];
+        if (index < 0 || index >= (int) panel.values.size()) return;
+        const auto& value = panel.values[(size_t) index];
+        const float v = event.wide >= 0 ? (float) event.wide / 16383.0f : (float) event.value / 127.0f;
+        // what the hardware said is what it shows: nothing goes back for it (a moving pedal is not fought)
+        if ((int) panel.valueSent.size() > index)
+            panel.valueSent[(size_t) index] = value.out.kind == Msg::nrpn ? juce::roundToInt(v * 16383.0f) : juce::roundToInt(v * 127.0f);
+        if (value.item == "crescendo") owner.applyMidiSliderValue("slider:crescendo", v);
+        else if (value.item == "swell") owner.setExpressionTarget(juce::jlimit(0, SamplerEngine::maxManuals - 1, value.division), v);
+        else if (value.item == "master") owner.applyMidiSliderValue("slider:global:master", v);
+        MidiPanel::monitor().setEffect(sequence, valueName(value) + " " + juce::String(juce::roundToInt(v * 100.0f)) + " %");
+    }
+
+    void learned(int panelIndex, const MidiPanel::Event& event, juce::uint64 sequence)
+    {
+        int position = -1;
+        bool inARow = false;
+        {
+            const juce::ScopedLock lock(inputLock);
+            if (learningPanel != panelIndex) return;
+            position = learningPosition; inARow = learningInARow;
+        }
+        if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
+        auto& panel = panels[(size_t) panelIndex];
+        if (position < 0 || position >= (int) panel.positions.size()) { endLearning(); ++version; return; }
+        Msg m;
+        m.kind = event.kind; m.channel = event.channel; m.number = event.number;
+        for (int i = 0; i < position; ++i)
+            if (inARow && panel.positions[(size_t) i].in == m) { MidiPanel::monitor().setEffect(sequence, "learning: this one is position " + juce::String(i + 1) + " already"); return; }
+        auto& target = panel.positions[(size_t) position];
+        const bool same = target.out == target.in || target.out.kind == Msg::none;
+        target.in = m;
+        if (same) target.out = m;                 // Hauptwerk's rule: the lamp follows what the switch sends
+        lastLearned = "Position " + juce::String(position + 1) + ": " + m.text();
+        MidiPanel::monitor().setEffect(sequence, "learned as position " + juce::String(position + 1));
+        {
+            const juce::ScopedLock lock(inputLock);
+            if (inARow && position + 1 < (int) panel.positions.size()) learningPosition = position + 1;
+            else learningPanel = -1;
+        }
+        save();
+        rebuildInputMap();
+        ++version;
+    }
+
+    //==========================================================================
+    // the MIDI thread's side
+    struct InputHit { int panel = 0, index = 0; bool value = false; };
+
+    void rebuildInputMap()
+    {
+        std::map<juce::String, std::multimap<juce::int64, InputHit>> fresh;
+        std::vector<juce::String> identifiers;
+        for (int p = 0; p < (int) panels.size(); ++p)
+        {
+            auto& panel = panels[(size_t) p];
+            identifiers.push_back(panel.inIdentifier);
+            if (panel.inIdentifier.isEmpty()) continue;
+            auto& map = fresh[panel.inIdentifier];
+            for (int i = 0; i < (int) panel.positions.size(); ++i)
+                if (panel.positions[(size_t) i].in.kind != Msg::none) map.insert({ panel.positions[(size_t) i].in.key(), InputHit{ p, i, false } });
+            for (int i = 0; i < (int) panel.values.size(); ++i)
+                if (panel.values[(size_t) i].in.kind != Msg::none) map.insert({ panel.values[(size_t) i].in.key(), InputHit{ p, i, true } });
+        }
+        const juce::ScopedLock lock(inputLock);
+        inputMap.swap(fresh);
+        inputPanelIdentifiers.swap(identifiers);
+    }
+
+    // Puts the control changes of an NRPN together (under inputLock). False: nothing whole yet (result 3) or not a channel message.
+    bool assemble(const juce::String& identifier, const juce::MidiMessage& m, MidiPanel::Event& event, int& result)
+    {
+        const int channel = m.getChannel();
+        if (channel < 1 || channel > 16) return false;
+        event.channel = channel;
+        if (m.isNoteOn()) { event.kind = Msg::note; event.number = m.getNoteNumber(); event.value = 127; return true; }
+        if (m.isNoteOff()) { event.kind = Msg::note; event.number = m.getNoteNumber(); event.value = 0; return true; }
+        if (m.isProgramChange()) { event.kind = Msg::pc; event.number = m.getProgramChangeNumber(); event.value = 127; return true; }
+        if (!m.isController()) return false;
+        auto& s = nrpnStates[identifier][(size_t) (channel - 1)];
+        const int n = m.getControllerNumber(), v = m.getControllerValue();
+        if (n == 99) { s.high = v; s.selected = true; result = 3; return false; }
+        if (n == 98) { s.low = v; s.selected = true; result = 3; return false; }
+        if (n == 101 || n == 100) { s.selected = false; return false; }
+        if (n == 6 && s.selected) { s.value = v; event.kind = Msg::nrpn; event.number = (s.high << 7) | s.low; event.value = v; return true; }
+        if (n == 38 && s.selected)
+        {
+            // the low part of a value: a switch has had its state from the high part already (Hauptwerk repeats it here);
+            // a continuous value gets its fourteen bits
+            event.kind = Msg::nrpn; event.number = (s.high << 7) | s.low; event.value = s.value; event.wide = (s.value << 7) | v;
+            const auto found = inputMap.find(identifier);
+            bool wanted = false;
+            if (found != inputMap.end())
+            {
+                const juce::int64 key = ((juce::int64) Msg::nrpn << 24) | ((juce::int64) channel << 16) | event.number;
+                const auto range = found->second.equal_range(key);
+                for (auto it = range.first; it != range.second; ++it) wanted = wanted || it->second.value;
+            }
+            if (!wanted) { event.kind = Msg::none; result = 3; return false; }
+            return true;
+        }
+        event.kind = Msg::cc; event.number = n; event.value = v;
+        return true;
+    }
+
+    struct NrpnState { int high = 0, low = 0, value = 0; bool selected = false; };
+    struct TestAct { double atMs = 0.0; juce::StringArray fields; bool done = false; };
+    std::vector<TestAct> testActs;
+
+    void runTestAct(const juce::StringArray& f)
+    {
+        if (panels.empty()) return;
+        auto& panel = panels.front();
+        const auto act = f[1];
+        if (act == "swap") swapContents(panel, f[2].getIntValue() - 1, f[3].getIntValue() - 1);
+        else if (act == "put") setContent(panel, f[2].getIntValue() - 1, f[3]);
+        else if (act == "page") turnPage(panel, f[2].getIntValue());
+        else if (act == "automatic") automaticOrder(panel);
+        else if (act == "sendall") sendEverythingAgain();
+        juce::String state = "ORGAN_TEST_MIDI_PANEL " + f.joinIntoString("|", 1) + ": page " + juce::String(panel.page + 1) + " of " + juce::String(panel.pages)
+            + (hasOwnOrder(panel) ? ", own order" : ", automatic order") + ";";
+        layout(panel);
+        for (int i = 0; i < (int) panel.positions.size() && i < 12; ++i)
+            if (const auto* item = itemOf(panel.content[(size_t) i])) state << " " << (i + 1) << "=" << item->caption << (item->on ? "*" : "");
+        CrashHandler::note(state);
+    }
+
+    MainComponent& owner;
+    juce::File file;
+    MidiPanel::Sender sender;
+    std::vector<Item> items;
+    juce::String lastOrgan, lastChanged;
+    mutable int lastCombinationNumber = 0;
+    int tickDivider = 0, meterDivider = 0;
+    double secondStartMs = 0.0, readySinceMs = 0.0;
+    bool ready = false, ended = false;
+
+    juce::CriticalSection inputLock;
+    std::map<juce::String, std::multimap<juce::int64, InputHit>> inputMap;
+    std::vector<juce::String> inputPanelIdentifiers;
+    std::map<juce::String, juce::String> identifierNames;
+    std::map<juce::String, std::array<NrpnState, 16>> nrpnStates;
+    int learningPanel = -1, learningPosition = 0;
+    bool learningInARow = false;
+    std::atomic<double> echoNotedMs{ -1.0e9 };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiPanelHost)
+};

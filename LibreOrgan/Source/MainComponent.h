@@ -41,6 +41,8 @@ struct LoadStep
     std::function<void()> work;
 };
 
+class MidiPanelHost;   // MidiPanel.h
+
 class MainComponent : public juce::AudioAppComponent,
     public juce::FileDragAndDropTarget,   // 0.9.18: folders, archives and configurations dropped on the console
     private juce::MidiInputCallback,
@@ -170,6 +172,7 @@ private:
     LeftOnlyTextButton guidedTourButton{ "Guided tour" };   // shown on a teaching organ only (0.8.206)
     LeftOnlyTextButton audioRoutingButton{ "Audio routing" };   // 0.9.79 (#236)
     LeftOnlyTextButton organCatalogButton{ "Organ catalog" };   // 0.9.145: the published organs, downloaded and loaded from the program
+    LeftOnlyTextButton midiPanelButton{ "MIDI panels" };        // 0.9.162: two-way MIDI - the hardware panels (MidiPanel.h)
     LeftOnlyTextButton messagesButton{ "Messages" };   // 0.9.39: shown while messages are unread (the top bar's bell; no timer of its own)
     void updateMessagesButton();   // caption from the count; the top bar laid out again only when the button comes or goes
     double compileDoneMs = 0.0;    // 0.9.39: when "Compiling the Stop List: done" was logged (the loader's release is timed against it)
@@ -1481,6 +1484,13 @@ private:
     void pluginFaulted(const juce::String& perspective, const juce::String& id, const juce::String& where);
     std::unique_ptr<juce::DialogWindow> organCatalogWindow;   // 0.9.145: "Organ catalog" (OrganCatalog.h)
     std::unique_ptr<juce::DialogWindow> audioRoutingWindow;   // 0.9.79 (#236): "Audio routing" - the sound cards as blocks, the routes as chips in their channel cells
+    // 0.9.162 TWO-WAY MIDI (MidiPanel.h): the panels of this computer (lamps, names, displays, Hauptwerk's status
+    // variables), the monitor of everything that comes and goes, and their two windows.
+    std::unique_ptr<MidiPanelHost> midiPanel;
+    std::unique_ptr<juce::DialogWindow> midiPanelWindow, midiMonitorWindow;
+    void showMidiPanelDialog();
+    void showMidiMonitor();
+    std::array<bool, 64> pistonLit{};   // the combination button that is lit (orange) now, set by updateCombinationLights
     // Set by the open Configuration Editor: rebuilds its rows. Called (deferred)
     // after every action that changes the values it shows.
     std::function<void()> configEditorRefresh;
@@ -1924,6 +1934,9 @@ private:
     friend class OrganCatalogContent;   // 0.9.145: OrganCatalog.h hands its downloads to the load paths
     friend class AudioRoutingContent;   // 0.9.79 (#236): AudioRouting.h reads the routes and applies devices/channels
     friend class EffectsContent;        // 0.9.89: EffectsDialog.h - the effects of a route / a perspective (LINKED)
+    friend class MidiPanelHost;         // 0.9.162: MidiPanel.h reads the console's state and acts on what a panel sends
+    friend class MidiPanelContent;
+    friend class MidiMonitorContent;
     // Before a configuration loads: the WAV bytes of its trees against the free
     // memory, a warning (log + message) when the samples will not fit - the
     // system then pages them out and every stroke stalls (#16, #17). Counted on
@@ -2053,7 +2066,9 @@ private:
     // The settings of one feature of a division ("swell", "tremulant", "wind")
     // in a small dialog: the same rows as the Configuration Editor's.
     void showFeatureSettings(int manualIndex, const juce::String& feature);
-    bool processMidiButtonMessage(const juce::String& sourceIdentifier, const juce::MidiMessage& message);
+    // nrpnNumber >= 0 (0.9.162): the message completed an NRPN - it is bound and matched by that number, not as its
+    // last control change (a learn used to catch "controller 99" of every NRPN switch alike)
+    bool processMidiButtonMessage(const juce::String& sourceIdentifier, const juce::MidiMessage& message, int nrpnNumber = -1, int nrpnValue = 0);
     void activateMidiTarget(const juce::String& target, bool isOn, bool toggleBehaviour,
         bool pulseMessage = false);
     bool applyMidiSliderValue(const juce::String& target, float normalizedValue);

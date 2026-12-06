@@ -461,6 +461,8 @@ static const char* const kManualText_part2 =
     "  removes or moves a transmission.\n"
     "- **Organ catalog** - the published organs, downloaded and loaded from the\n"
     "  program ([The organ catalog](#the-organ-catalog)).\n"
+    "- **MIDI panels** - MIDI hardware with lamps and displays, and the MIDI\n"
+    "  monitor ([MIDI panels](#67-midi-panels)).\n"
     "- **Load Configuration / Save Configuration** - the instrument as a file; a\n"
     "  right-click on Load offers the merge.\n"
     "- **Shut down PC** (hidden by default) saves everything, quits and shuts the\n"
@@ -604,10 +606,10 @@ static const char* const kManualText_part2 =
     "where you left it. *Console > Program windows* opens a second window; *Shown\n"
     "in window* in a division's section, or *Move this division to window 2* in\n"
     "the right-click menu of its header, moves the division there. *Interface\n"
-    "size* is the program's own scale over the system's display scale, estimated\n"
-    "at the first start for Full HD, 4K and Retina screens alike. Every dialog\n"
     ;
 static const char* const kManualText_part3 =
+    "size* is the program's own scale over the system's display scale, estimated\n"
+    "at the first start for Full HD, 4K and Retina screens alike. Every dialog\n"
     "scrolls when the window is smaller than its content.\n"
     "\n"
     "---\n"
@@ -806,10 +808,10 @@ static const char* const kManualText_part3 =
     "([Attack cut fade-in](#attack-cut-fade-in), 20 ms by default), so a lazy\n"
     "pipe speaks promptly. *Randomize* (on by default): 30 to 100 % of the value at\n"
     "every stroke, and a tone repeated within the delay comes sooner, as the global\n"
-    "delay does; off = the value exactly. *Reset to 0 ms* beside the header; the\n"
-    "right mouse button paints a value across the row. A transmission has the row\n"
     ;
 static const char* const kManualText_part4 =
+    "delay does; off = the value exactly. *Reset to 0 ms* beside the header; the\n"
+    "right mouse button paints a value across the row. A transmission has the row\n"
     "too: its value is **added** to what the parent stop has for the pipe the key\n"
     "sounds, so a lazy pipe stays corrected there and the row only trims it for\n"
     "that transmission.\n"
@@ -1008,10 +1010,10 @@ static const char* const kManualText_part4 =
     "cannot be removed or renamed without a warning. Closing the window with\n"
     "changes not applied asks: *Apply and reload*, *Discard* or *Cancel*. What\n"
     "the window shows while it loads: [The loading window](#the-loading-window).\n"
-    "\n"
-    "---\n"
     ;
 static const char* const kManualText_part5 =
+    "\n"
+    "---\n"
     "\n"
     "# 5. Divisions and audio\n"
     "\n"
@@ -1210,10 +1212,10 @@ static const char* const kManualText_part5 =
     "on it resets them to the default. The cables take the primary colours first\n"
     "(yellow, blue, red, then green, magenta, cyan, orange, white) in the order of\n"
     "the perspectives; the auxiliary takes the next one. The header of\n"
-    "the dialog carries the **Master volume** (the console's slider itself - one\n"
-    "value, two places), the console's **audio meter** with its CLIP dot, and\n"
     ;
 static const char* const kManualText_part6 =
+    "the dialog carries the **Master volume** (the console's slider itself - one\n"
+    "value, two places), the console's **audio meter** with its CLIP dot, and\n"
     "**Measure Polyphony**, the [polyphony measurement](#measure-the-maximum-polyphony).\n"
     "Three or more routes dropped onto an Aggregated WASAPI card at once go one by\n"
     "one behind a progress window.\n"
@@ -1412,10 +1414,10 @@ static const char* const kManualText_part6 =
     "LibreOrgan Sampler plays through **several sound cards at the same time**, every\n"
     "route on the device you choose, and can mix kinds of driver in one organ.\n"
     "\n"
-    "### Audio on Windows\n"
-    "\n"
     ;
 static const char* const kManualText_part7 =
+    "### Audio on Windows\n"
+    "\n"
     "- **ASIO**: the professional driver of an interface - the lowest latency, the\n"
     "  most polyphony. One driver is opened once and shared by every route on it;\n"
     "  a second interface with its own driver is opened beside it. Its buffer size\n"
@@ -1590,7 +1592,9 @@ static const char* const kManualText_part7 =
     "...*, then a move of the control: stops, transmissions, couplers, tremulants,\n"
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
     "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
-    "the header). The bindings are part of the configuration.\n"
+    "the header). The bindings are part of the configuration. A switch may send a\n"
+    "note, a control change, a program change or an NRPN. Hardware with lamps and\n"
+    "displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).\n"
     "\n"
     "## 6.5 Recording\n"
     "\n"
@@ -1612,12 +1616,12 @@ static const char* const kManualText_part7 =
     "perspective, with its own cable, volume and effects.\n"
     "\n"
     "- **Where they come from.** An organ made from a Hauptwerk definition takes its\n"
+    ;
+static const char* const kManualText_part8 =
     "  noises with it. For an organ you already have,\n"
     "  [Noises of a folder](#noises-of-a-folder) reads a folder of noises by the\n"
     "  names of its folders - nothing else of the configuration is touched.\n"
     "- **Keys.** The noise of the key that is played; a key without a recording\n"
-    ;
-static const char* const kManualText_part8 =
     "  takes its neighbour's. With several variants of one key they alternate.\n"
     "  See [Key noises follow the couplers](#key-noises-follow-the-couplers).\n"
     "- **Drawknobs.** A stop keeps the noise the definition gives it. A button\n"
@@ -1680,6 +1684,64 @@ static const char* const kManualText_part8 =
     "already has is left out.\n"
     "\n"
     "Nothing clicks while an organ loads.\n"
+    "\n"
+    "## 6.7 MIDI panels\n"
+    "\n"
+    "A stop panel with lamps, drawknobs with magnets, displays under the tabs, a\n"
+    "status display: the program talks to such hardware the way Hauptwerk does, so\n"
+    "what is built or sold for Hauptwerk works here. The top bar's *MIDI panels*\n"
+    "opens the window.\n"
+    "\n"
+    "**A panel is described once, for this computer** - never organ by organ:\n"
+    "\n"
+    "- **Its ports**: the MIDI in it sends on and the MIDI out it listens to.\n"
+    "- **Its positions**: every switch with its lamp. *New positions* makes a run\n"
+    "  of them (Tabula Magna, one NRPN both ways, or notes both ways); *Learn in a\n"
+    "  row* takes them from the hardware as you press the switches one after\n"
+    "  another. A position has the message it sends, the message its lamp follows\n"
+    "  (the same one unless you type another) and the address of its display.\n"
+    "- **What a position holds**: *Free* positions fill themselves from the loaded\n"
+    "  organ in the grid's order - stops division by division, then couplers,\n"
+    "  tremulants and noises; a position may be kept for one division or one kind.\n"
+    "  The fixed ones are the same for every organ: a combination, Set, <<, >>,\n"
+    "  the bank, Tutti, cancel, Crescendo.\n"
+    "- **Pages**: an organ with more than the panel holds is shown in pages; give\n"
+    "  two positions the roles *Page -* and *Page +*.\n"
+    "\n"
+    "Load any organ and the panel shows it: the names on the displays, the lamps\n"
+    "by what is on - whoever switched it, the crescendo included. To change the\n"
+    "order for one organ, drag a position onto another in the window (or\n"
+    "right-click it and choose); *Automatic order* takes that back.\n"
+    "\n"
+    "**Displays and values.** A display is an address and two lines of sixteen\n"
+    "characters; each line shows one thing: the organ's name or the loading in per\n"
+    "cent, the combination, the temperament, the crescendo or a swell as per cent\n"
+    "or as a bar, the polyphony, a fixed text. *Combination: the number alone*\n"
+    "and *Bank: the number alone* are for displays that show nothing else; the\n"
+    "combination reads as on the console - \"314\", and \"31-\" while no button of\n"
+    "bank 31 is chosen yet. A *value* goes out as a number (a bar of lamps, a\n"
+    "motor fader, a number display for the combination or the bank) and comes in\n"
+    "from a pedal or a fader.\n"
+    "\n"
+    "**Colours.** A name is sent with one of eight colours: one for each\n"
+    "division, for couplers, tremulants, noises and buttons.\n"
+    "\n"
+    "**Switching amplifiers.** With *Hauptwerk status variables* the panel gets\n"
+    "\"everything ready\" when the organ is loaded and the audio runs, and \"not\n"
+    "ready\" as the very first thing when the organ or the program goes. Hardware\n"
+    "that does not know those messages gets your own (*Colours and messages*).\n"
+    "\n"
+    "Nothing has to be switched on first: when the panel's port appears, or with\n"
+    "*Send everything again*, everything is sent anew. The details of the\n"
+    "messages: [The MIDI panels on the wire](#1014-the-midi-panels-on-the-wire).\n"
+    "\n"
+    "### The MIDI monitor\n"
+    "\n"
+    "*MIDI monitor* (in the MIDI panels window) lists every MIDI message that\n"
+    "comes in and goes out, in hex or decimal, with its meaning and with what the\n"
+    "program did with it - \"nothing\" shows a switch nobody listens to. *Keys* and\n"
+    "*Displays and status* thin the list out; the last messages go into a problem\n"
+    "report.\n"
     "\n"
     "---\n"
     "\n"
@@ -1756,6 +1818,8 @@ static const char* const kManualText_part8 =
     "messages, the licences), *Report a problem...*, *Show settings.json*,\n"
     "*Refresh values* (reads every control again, after a MIDI-learned change for\n"
     "example) and, on Linux, *Install menu entry and icon*.\n"
+    ;
+static const char* const kManualText_part9 =
     "\n"
     "## 8.1 Engine\n"
     "\n"
@@ -1818,8 +1882,6 @@ static const char* const kManualText_part8 =
     "### Compress samples in RAM (lossless)\n"
     "\n"
     "Off by default. The samples are packed in RAM like FLAC packs a file: every\n"
-    ;
-static const char* const kManualText_part9 =
     "frame comes back exactly and a set takes a third less RAM; float storage is\n"
     "packed as 24-bit integers (a 32-bit float file is rounded to 24 bits - half\n"
     "a step at most). The price: every voice unpacks what it plays before every\n"
@@ -1958,6 +2020,8 @@ static const char* const kManualText_part9 =
     "\n"
     "### Attack minimum delay\n"
     "\n"
+    ;
+static const char* const kManualText_part10 =
     "A small pause between the key press and the pipe's start (0 to 500 ms,\n"
     "default 2), varied at random so that a chord's pipes do not all speak in the\n"
     "same instant; fast repetitions stay crisp.\n"
@@ -2020,8 +2084,6 @@ static const char* const kManualText_part9 =
     "\n"
     "### Tremulant: harmonic filter steady loss\n"
     "\n"
-    ;
-static const char* const kManualText_part10 =
     "The part of that loss that stays all the time the tremulant runs (0 to 3 dB,\n"
     "default 0.5): the dip swings on top of it.\n"
     "\n"
@@ -2160,6 +2222,8 @@ static const char* const kManualText_part10 =
     "The fade-in of a pipe whose attack is cut by a negative [Attack per key](#attack-per-key)\n"
     "value: the sample starts that far in and rises over this time (6 to 150 ms,\n"
     "default 20). Too short clicks or sounds like an edit, too long softens the\n"
+    ;
+static const char* const kManualText_part11 =
     "speech. Travels with the organ.\n"
     "\n"
     "### Voicing changes glide over\n"
@@ -2222,8 +2286,6 @@ static const char* const kManualText_part10 =
     "Heard at once.\n"
     "\n"
     "### Filled pipes: loop crossfade\n"
-    ;
-static const char* const kManualText_part11 =
     "\n"
     "The splice of the copies' loops as a share of each loop (0 to 100 %, default\n"
     "40): a longer blend hides a seam that is not quite periodic. Raise it when a\n"
@@ -2362,6 +2424,8 @@ static const char* const kManualText_part11 =
     "button and dragged stop.\n"
     "\n"
     "### Tooltips: a hint when the mouse rests on a control\n"
+    ;
+static const char* const kManualText_part12 =
     "\n"
     "On by default. A hint comes up only while the mouse rests on a control -\n"
     "never during a click, a turn of the wheel or a drag, and not again until the\n"
@@ -2424,8 +2488,6 @@ static const char* const kManualText_part11 =
     "The size of the main window, saved by itself. Information.\n"
     "\n"
     "### Top bar\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "One switch per top-bar button: PANIC, Record, Stop List, Couplers,\n"
     "Temperaments, Hide/Show all voicing, Perspective Patterns, Ignored Patterns,\n"
@@ -2564,6 +2626,8 @@ static const char* const kManualText_part12 =
     "pitch sounding together pull each other into tune a little, as on one chest.\n"
     "\n"
     "### Tremulant rate\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "2 to 11 Hz (default 4.4).\n"
     "\n"
@@ -2626,8 +2690,6 @@ static const char* const kManualText_part12 =
     "### Wind: also affects divisions\n"
     "\n"
     "The other divisions fed from this wind: they receive half of this division's\n"
-    ;
-static const char* const kManualText_part13 =
     "sag.\n"
     "\n"
     "---\n"
@@ -2766,6 +2828,8 @@ static const char* const kManualText_part13 =
     "start and end in frames; several loops allowed, the type ignored). Unity note\n"
     "and fraction give the exact recorded pitch, from which the tuning, the\n"
     "temperament, the footage and the celeste detection follow. The chunk is\n"
+    ;
+static const char* const kManualText_part14 =
     "checked against the sound and a file without one gets its pitch from the\n"
     "sound ([Measure the pitch of every pipe from its sound](#measure-the-pitch-of-every-pipe-from-its-sound)); a file without\n"
     "loops plays to its end and loops as a whole.\n"
@@ -2828,8 +2892,6 @@ static const char* const kManualText_part13 =
     "those are read, never another archive lying beside them).\n"
     "\n"
     "**You decide which storage wins.** `Locations.txt` has a marker line. Write\n"
-    ;
-static const char* const kManualText_part14 =
     "your own lines **above** it - folders and `.rar` archives, one per line: they\n"
     "are looked through from the top before anything else, and the first place\n"
     "that holds an organ's sample folders is the one it plays from (copy an organ\n"
@@ -2968,6 +3030,8 @@ static const char* const kManualText_part14 =
     "## 10.7 RAM: the storage options measured\n"
     "\n"
     "One organ, 53.9 GB of 32-bit float WAV, the whole program with the copies of\n"
+    ;
+static const char* const kManualText_part15 =
     "the filled pipes:\n"
     "\n"
     "| Storage | Rate on loading | Releases | Packing in RAM | RAM |\n"
@@ -3030,8 +3094,6 @@ static const char* const kManualText_part14 =
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "What it cannot see: a dropout made after the program's buffer - the\n"
     "system's shared mixer with many streams on one endpoint, a USB card starved\n"
     "by the system, an endpoint's \"audio enhancements\" boosting every quiet stream\n"
@@ -3152,8 +3214,40 @@ static const char* const kManualText_part15 =
     "through has no tab and no device. Paths are stored with \"/\"; every path under\n"
     "the library root is relative, only a tree outside it absolute. The voicing is\n"
     "saved automatically and with the configuration; *Save Voicing* / *Load\n"
-    "Voicing* exchange it as a file.\n"
+    "Voicing* exchange it as a file. `MidiPanels.json` holds the MIDI panels of\n"
+    "this computer.\n"
+    "\n"
+    "## 10.14 The MIDI panels on the wire\n"
+    "\n"
+    "Only what Hauptwerk-compatible hardware already understands is sent:\n"
+    "\n"
+    "- **A switch's state**, by the message set for its lamp: note on / note off,\n"
+    "  control change 127 / 0, or an NRPN as four control changes (99 and 98 the\n"
+    "  number, 6 the value 127 or 0, 38 the value again). It is sent when the\n"
+    "  state changes, whoever changed it.\n"
+    "- **A name**: `F0 7D 01 <address - 1, low 7 bits> <high 7 bits> <colour>\n"
+    "  <32 characters> F7` - two lines of sixteen, plain ASCII (letters with marks\n"
+    "  lose their marks). Colours: 0 off, 1 white, 2 red, 3 green, 4 yellow,\n"
+    "  5 blue, 6 magenta, 7 cyan.\n"
+    "- **Clear every display**: `F0 7D 02 F7`, before everything is sent anew.\n"
+    "- **Status variables**: `F0 7D 1B <id> <value> F7` (0-127), `F0 7D 1A <id>\n"
+    "  <four bytes of 7 bits, high first> F7`, `F0 7D 19 <id> <16 characters>\n"
+    ;
+static const char* const kManualText_part16 =
+    "  F7`. Sent: 0 organ name, 4 combinations file, 7 temperament, 20 combination\n"
+    "  number, 28 pitch in cents, 29 master in tenths of a dB, 30 polyphony limit,\n"
+    "  33 Set, 35 recording, 38 everything ready, 40 loading in per cent, 41 and\n"
+    "  65 master, 47 and 64 crescendo, 48 to 50 level / polyphony / processor\n"
+    "  (0 fine, 1 high, 2 over), 58 crescendo on, 84 loaded, 85 loading, 86 MIDI\n"
+    "  running.\n"
+    "- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,\n"
+    "  `F0 7D 1B 26 00 F7` first of all at the end.\n"
+    "\n"
+    "Lamps go first, then values, names, meters; of two messages for one thing\n"
+    "waiting, the newer replaces the older. With *DIN cable speed* no more than\n"
+    "3125 bytes a second are sent. A message that returns from the panel's own\n"
+    "port is not acted on.\n"
     "\n"
     ;
-static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15 };
-static const int kManualTextPartCount = 16;
+static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15, kManualText_part16 };
+static const int kManualTextPartCount = 17;

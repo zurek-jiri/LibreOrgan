@@ -453,6 +453,8 @@ anywhere else to finish; *Top bar: back to the built-in order* undoes it.
   removes or moves a transmission.
 - **Organ catalog** - the published organs, downloaded and loaded from the
   program ([The organ catalog](#the-organ-catalog)).
+- **MIDI panels** - MIDI hardware with lamps and displays, and the MIDI
+  monitor ([MIDI panels](#67-midi-panels)).
 - **Load Configuration / Save Configuration** - the instrument as a file; a
   right-click on Load offers the merge.
 - **Shut down PC** (hidden by default) saves everything, quits and shuts the
@@ -1572,7 +1574,9 @@ Everything a console can play is learned by a right-click and *Learn MIDI
 ...*, then a move of the control: stops, transmissions, couplers, tremulants,
 pistons and stepping buttons, the crescendo, the swell bars, every global
 slider, every top-bar button, the keyboards themselves (the keyboard icon in
-the header). The bindings are part of the configuration.
+the header). The bindings are part of the configuration. A switch may send a
+note, a control change, a program change or an NRPN. Hardware with lamps and
+displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).
 
 ## 6.5 Recording
 
@@ -1660,6 +1664,64 @@ is on. Merging another organ adds its noises; only what the loaded organ
 already has is left out.
 
 Nothing clicks while an organ loads.
+
+## 6.7 MIDI panels
+
+A stop panel with lamps, drawknobs with magnets, displays under the tabs, a
+status display: the program talks to such hardware the way Hauptwerk does, so
+what is built or sold for Hauptwerk works here. The top bar's *MIDI panels*
+opens the window.
+
+**A panel is described once, for this computer** - never organ by organ:
+
+- **Its ports**: the MIDI in it sends on and the MIDI out it listens to.
+- **Its positions**: every switch with its lamp. *New positions* makes a run
+  of them (Tabula Magna, one NRPN both ways, or notes both ways); *Learn in a
+  row* takes them from the hardware as you press the switches one after
+  another. A position has the message it sends, the message its lamp follows
+  (the same one unless you type another) and the address of its display.
+- **What a position holds**: *Free* positions fill themselves from the loaded
+  organ in the grid's order - stops division by division, then couplers,
+  tremulants and noises; a position may be kept for one division or one kind.
+  The fixed ones are the same for every organ: a combination, Set, <<, >>,
+  the bank, Tutti, cancel, Crescendo.
+- **Pages**: an organ with more than the panel holds is shown in pages; give
+  two positions the roles *Page -* and *Page +*.
+
+Load any organ and the panel shows it: the names on the displays, the lamps
+by what is on - whoever switched it, the crescendo included. To change the
+order for one organ, drag a position onto another in the window (or
+right-click it and choose); *Automatic order* takes that back.
+
+**Displays and values.** A display is an address and two lines of sixteen
+characters; each line shows one thing: the organ's name or the loading in per
+cent, the combination, the temperament, the crescendo or a swell as per cent
+or as a bar, the polyphony, a fixed text. *Combination: the number alone*
+and *Bank: the number alone* are for displays that show nothing else; the
+combination reads as on the console - "314", and "31-" while no button of
+bank 31 is chosen yet. A *value* goes out as a number (a bar of lamps, a
+motor fader, a number display for the combination or the bank) and comes in
+from a pedal or a fader.
+
+**Colours.** A name is sent with one of eight colours: one for each
+division, for couplers, tremulants, noises and buttons.
+
+**Switching amplifiers.** With *Hauptwerk status variables* the panel gets
+"everything ready" when the organ is loaded and the audio runs, and "not
+ready" as the very first thing when the organ or the program goes. Hardware
+that does not know those messages gets your own (*Colours and messages*).
+
+Nothing has to be switched on first: when the panel's port appears, or with
+*Send everything again*, everything is sent anew. The details of the
+messages: [The MIDI panels on the wire](#1014-the-midi-panels-on-the-wire).
+
+### The MIDI monitor
+
+*MIDI monitor* (in the MIDI panels window) lists every MIDI message that
+comes in and goes out, in hex or decimal, with its meaning and with what the
+program did with it - "nothing" shows a switch nobody listens to. *Keys* and
+*Displays and status* thin the list out; the last messages go into a problem
+report.
 
 ---
 
@@ -3118,4 +3180,34 @@ in use, the routes that exist and their settings; a route no stop plays
 through has no tab and no device. Paths are stored with "/"; every path under
 the library root is relative, only a tree outside it absolute. The voicing is
 saved automatically and with the configuration; *Save Voicing* / *Load
-Voicing* exchange it as a file.
+Voicing* exchange it as a file. `MidiPanels.json` holds the MIDI panels of
+this computer.
+
+## 10.14 The MIDI panels on the wire
+
+Only what Hauptwerk-compatible hardware already understands is sent:
+
+- **A switch's state**, by the message set for its lamp: note on / note off,
+  control change 127 / 0, or an NRPN as four control changes (99 and 98 the
+  number, 6 the value 127 or 0, 38 the value again). It is sent when the
+  state changes, whoever changed it.
+- **A name**: `F0 7D 01 <address - 1, low 7 bits> <high 7 bits> <colour>
+  <32 characters> F7` - two lines of sixteen, plain ASCII (letters with marks
+  lose their marks). Colours: 0 off, 1 white, 2 red, 3 green, 4 yellow,
+  5 blue, 6 magenta, 7 cyan.
+- **Clear every display**: `F0 7D 02 F7`, before everything is sent anew.
+- **Status variables**: `F0 7D 1B <id> <value> F7` (0-127), `F0 7D 1A <id>
+  <four bytes of 7 bits, high first> F7`, `F0 7D 19 <id> <16 characters>
+  F7`. Sent: 0 organ name, 4 combinations file, 7 temperament, 20 combination
+  number, 28 pitch in cents, 29 master in tenths of a dB, 30 polyphony limit,
+  33 Set, 35 recording, 38 everything ready, 40 loading in per cent, 41 and
+  65 master, 47 and 64 crescendo, 48 to 50 level / polyphony / processor
+  (0 fine, 1 high, 2 over), 58 crescendo on, 84 loaded, 85 loading, 86 MIDI
+  running.
+- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,
+  `F0 7D 1B 26 00 F7` first of all at the end.
+
+Lamps go first, then values, names, meters; of two messages for one thing
+waiting, the newer replaces the older. With *DIN cable speed* no more than
+3125 bytes a second are sent. A message that returns from the panel's own
+port is not acted on.
