@@ -7650,6 +7650,88 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   Exception, Cache Hierarchy Error, processor APIC ID 4" - no LibreOrgan ran (my last test had ended at 21:04:59);
   an unexpected shutdown also on 4 Dec 20:43 (no WHEA entry). When he reports a collapse: `Get-WinEvent` System,
   providers Microsoft-Windows-WHEA-Logger / Kernel-Power 41 / EventLog 6008, before looking at the program.
+  TWO-WAY MIDI - THE DESIGN ASKED FOR (6 Dec 2026, "MIDI implementace ... obousměrná na způsob Hauptwerku a Tabula
+  Magna ... Dej návrh!"; a DESIGN was given, NOTHING coded - wait for his word and his answers). FACTS READ (PDF text
+  by pypdf: `python -I %TEMP%\pdftools\pdftext.py <pdf> <out.txt> <first> <last>`, the lib in %TEMP%\pdftools\lib -
+  the Read tool cannot render PDFs here, no pdftoppm; extracts in %TEMP%\pdftools\out): HAUPTWERK (v5 guide p. 162-163,
+  254-264): (a) switches - recommended NRPN on/off (127 / 0), else note on/off; the console RECEIVES THE SAME MESSAGE
+  IT SENDS (lamps, solenoids); another output only as NRPN or note; (b) continuous - CC (or NRPN / RPN, 14-bit),
+  output the same message; (c) LCD PANEL = F0 7D 01 <id LSB> <id MSB> <colour 0 off, 1 white, 2 red, 3 green,
+  4 yellow, 5 blue, 6 magenta, 7 cyan> <32 ASCII: two lines of 16, space padded> F7 (39 bytes); per organ a list of
+  panels, each line a status item or a FIXED TEXT typed by the user (Hauptwerk sends no stop names by itself);
+  (d) STATUS OUTPUT: F0 7D 1B <id> <value 0-127> F7 (7-bit and booleans), F0 7D 1A <id> <4 x 7 bits, MSB first> F7
+  (28-bit signed; a float x 10; a hi-res controller 0-16383), F0 7D 19 <id> <16 ASCII> F7; ids 0-87 (0 organ name,
+  4 combination set, 7 temperament, 20 stepper frame, 27 base pitch, 29 level trim dB, 30 polyphony limit, 31 sample
+  rate, 32 latency, 33 setter on, 35 recording, 38 all ready, 40 loading %, 41 master %, 47 crescendo 0-31,
+  48-51 audio / polyphony / CPU / RAM clipping 0 / 1 / 2, 58 crescendo active, 64 crescendo raw, 65 master raw,
+  84 loaded, 85 loading, 86 MIDI ready; the organ's own swell pedals are NOT among them); (e) custom raw messages
+  (<= 48 bytes) at activation. TABULA MAGNA (Jakub Mlnarik; LibreOrgan/tabula-magna-user-manual.pdf, untracked):
+  40 tabs + 5 widgets, LCD addresses 1-40 / 41-45, ON THE WIRE address - 1; a tab LISTENS to NRPN ch 1 number =
+  tab - 1 and SENDS NRPN ch 2 (>= 64 = on; shortened NRPN sequences accepted; note on/off the alternative); modes
+  ON/OFF, Momentary, Disabled; "Smart" label mode trims and centres, "\" = a line break; address 128 = settings
+  commands (line 1 command, line 2 value: ButtonFont, ButtonMode <n> <mode> ...); F0 7D 02 F7 = restore, to be sent
+  FIRST; the unit must be on BEFORE the organ loads (nothing is asked again). ROMAN SOWA (midi-hardware.com): MiDisp /
+  MiDisp3 / KWIKAMO show Hauptwerk LCD messages through MRG2 >= 2.4, display ids 00-99 (LCD001 = id 000), KWIKAMO = 4
+  consecutive ids + 8 note-driven marks, MiDisp3 = one switch input + one LED on a MIDI note, LTSC = 32 contacts
+  (note on/off) + 32 LEDs "controlled only by incoming MIDI"; special characters select colours / font sizes (codes
+  not published - ask him); his warning: a MIDI merger makes loops. OUR CODE TODAY: MIDI INPUT ONLY (no MidiOutput
+  anywhere); a binding = device + channel + status nibble + number (note / CC / program change) - an NRPN is NOT
+  recognised (a learn would catch CC 99). THE DESIGN GIVEN (picture F:\temp\navrh10_midi_panel.png by
+  %TEMP%\mock_midipanel.py): no new SysEx of our own - (1) every control answers with its state through the same
+  message (or one set by hand; NRPN in and out), sent only when the state changes, from a 25 ms snapshot diff;
+  (2) names go out by themselves as Hauptwerk LCD frames (caption -> two lines of 16, ASCII transliteration, colour
+  by division / kind, optional colour for "on"); (3) free displays with items per line (every display of ours;
+  crescendo and swell as percent, as a text bar, and as CC / NRPN values); (4) Hauptwerk status variables where
+  they have a meaning; (5) PANELS = the hardware described once per computer (positions: in, out, display address;
+  presets Tabula / notes), organs only ASSIGN controls to positions (auto-fill from the grid); (6) one sender
+  thread per port with priorities, coalescing and a byte-rate limit (DIN 3125 B/s), everything sent again when a
+  port appears / an organ is loaded / on request, a loop guard; (7) the mock panel application (Tools, JUCE, Windows
+  first) built FIRST and checked against Hauptwerk itself.
+  HIS ANSWERS (6 Dec 2026, second round; still a DESIGN, no code): the PANEL DESCRIBED ONCE, never an assignment of
+  every stop (a learn may exist, everything changeable by hand); drawknobs / lamps DO move with the crescendo (he
+  wavered about an option in the crescendo settings - my advice: none, the panel mirrors the grid); colours agreed,
+  the ones of couplers, tremulants and noises user-set too; THE MOCK APPLICATION IS FOR US ONLY (never released);
+  a MIDI MONITOR inside LibreOrgan wanted (not in the way; dec and hex); Hauptwerk's status items ("organ loading"
+  with a bar ...) to be taken over where they make sense; Hauptwerk 4 AND 9 are runnable here (D:\rr\Hauptwerk4,
+  D:\rr\Hauptwerk9). HAUPTWERK 9 (HauptwerAdvancedUserGuide.pdf p. 64-72, 120-128; text in %TEMP%\pdftools\out\
+  hw9_all.txt, screenshots by pdfimages.py in %TEMP%\pdftools\img9): THE WIRE FORMATS ARE THE SAME AS IN v5 (LCD
+  frame, status 19 / 1A / 1B, same-message rule, NRPN advice); new: LCD panels "for all organs" beside "for this
+  organ" (one panel never in both), status ids 88-95 (stepper +1 mode, stepper editor block, utility menu, mixer and
+  routing presets - nothing for us), ranges 21 = 0-999 and 22 = 1-100, "MIDI Master Fine Tuning" sysex INPUT for a
+  temperature sensor (sets the base pitch). The settings screen names a panel "LCD 001 (ID dec 000, hex 00)" = the
+  address - 1 on the wire, confirmed. THE LCD LINE FORMATS HAUPTWERK OFFERS (the screenshots; the text in quotes is
+  its own 16-character example): "Status, organ name ['Loading: 100%']", "Organ cued number and name", "All types:
+  ...", "Combination set name ['Combs20']", "Temperament name ['Well-KirnIII']", "Combination system states ['Gen 20
+  Set Scop']", "Stepper curr and cued frames ['Step 999 Cue 990']", "Stepper editor", "Crescendo curr and cued stages
+  ['Cresc A31 Cue 31']", MIDI player lines, "Floating division N route and expression ['Dv1 4 Choir 100%']", "Base
+  pitch, fine-tuning and transposer ['A=440 +200% T+12']", "Volume pedal/knob and trim ['Vol 100% +24 dB']", preset
+  lines, per organ: "Fixed, user-defined label text ['Open Diapason 8 ']", "Organ expression pedal/slider/knob,
+  percent ['Choir 100%']" and "... value, 0-127 ['Crescendo 127']" (both with a user prefix), "Leave line blank".
+  NO BAR in any Hauptwerk format - the bars are ours.
+  THIRD ROUND + THE MOCK BUILT (6 Dec 2026; his words: pages of the panel AT ONCE, crescendo WITHOUT an option, "začni
+  maketou", a display that shows ONLY THE NUMBER of the active combination ("text je někdy na škodu ... jednoúčelové
+  pro specielní displeje"), every swell a display OF ITS OWN (my picture had two swells in one widget - an example
+  only; every item must be placeable alone). THE MOCK: LibreOrgan/Tools/MidiPanelMock/{CMakeLists.txt, Main.cpp}
+  (JUCE, one file; UNTRACKED - not committed: he said "jen pro nás" and the repository is public, ask before a
+  commit); build: VS's cmake (Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe, 4.3) `-S <folder> -B
+  C:\Temp\midipanel_build -G "Visual Studio 18 2026" -A x64`, `--build ... --config Release` -> C:\Temp\
+  midipanel_build\MidiPanelMock_artefacts\Release\MidiPanelMock.exe. Elements: tabs (2 x 16 label by LCD address,
+  colour, lamp, ON/OFF / Momentary / Disabled as Tabula), momentary buttons with a lamp, text displays, NUMBER
+  displays (source: var <id> / lcd <address> / cc / nrpn / pc), value bars (in and out, a maximum), the table of
+  Hauptwerk status variables, the monitor (hex / dec, B/s, "more than a DIN cable carries", a repeat = loop
+  counter), "Reboot panel", presets (Tabula: listens NRPN ch 1 sends ch 2; one NRPN both ways; notes), right-click =
+  edit an element, "Layout..." = the counts; layout in %APPDATA%\LibreOrganPanelMock\layout.json. A message as text:
+  "note <ch> <n>", "cc <ch> <n>", "nrpn <ch> <n>", "pc <ch> <n>", "var <id>", "lcd <address>", "-". Env:
+  MIDIPANEL_LOOPBACK=1, MIDIPANEL_LAYOUT, MIDIPANEL_LOG, MIDIPANEL_TEST="<s>|press|tab|<n>^<s>|press|button|<caption>^
+  <s>|bar|<caption>|<0..1>^<s>|inject|<hex>^<s>|send|<hex>^<s>|reboot^<s>|snapshot|<png>^<s>|quit". Self-test
+  %TEMP%\test_midipanel.ps1 (loopback, injected Hauptwerk frames): passed, pictured. POWERSHELL: in @( "a" + (f x),
+  "b" ) the COMMA binds tighter than + - wrap every concatenated element in parentheses. LOOPMIDI: one port carries
+  one direction (a port is a loop: Hauptwerk rightly refuses the same port as IN and OUT); the ports here are
+  "loopMIDI Port" (panel -> organ: Hauptwerk Console MIDI IN, the mock's MIDI out) and "loopMIDI Port 1" (organ ->
+  panel: Hauptwerk Console MIDI OUT, the mock's MIDI in); HAUPTWERK SEES A NEW PORT ONLY AFTER ITS RESTART. NOT DONE
+  YET: nothing received from Hauptwerk (he must tick the ports and auto-detect a stop / insert an LCD panel /
+  choose the status output port); then read %TEMP%\midipanel_live.log for Hauptwerk's real bytes (the NRPN
+  sequence, address - 1) BEFORE any code in LibreOrgan.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
