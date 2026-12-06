@@ -7831,7 +7831,10 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   and "layout|launchpadx|launchpadmk2|launchpadclassic|panel"; test_midi0162.ps1 -MockLayout <name> runs the mock on a
   COPY of its layout file (the live layout stays). RUN: Launchpad X-kind against the mock on Rural (programmer
   mode first, 64 pads in their divisions' colours, press -> stop on -> full colour, Set, lamps dark + live mode at
-  the quit). NOT RUN: a real Launchpad of any kind.
+  the quit). NOT RUN: a real Launchpad of any kind. RELEASED on his word ("A pak to dej na gitHub"): commit e282f9f,
+  tag v0.9.163, CI green at the first attempt on all five (the first Linux / macOS compile of MidiPanel.h and
+  MidiPanelDialog.h), five archives, Intel mac "late symbols: 0", the Windows exe on system DLLs only, the CI exe
+  deployed.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
