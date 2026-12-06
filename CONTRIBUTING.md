@@ -38,6 +38,18 @@ a robot checks them and opens the pull request for you - no Git needed. The deta
 never samples, never impulse responses; the `Configurations check` workflow
 refuses them.
 
+## New features
+
+Please do not file feature requests. LibreOrgan Sampler is free, open-source
+software, and this is how a new feature comes into it:
+
+1. **Fork** the repository.
+2. **Add** the feature you want in your fork, and use it.
+3. When it has proved itself, **offer it to the main branch as a pull
+   request**.
+
+The rules for the code are below.
+
 ## Changing the code
 
 - Build with CMake ([README.md](README.md)) or the Projucer project under

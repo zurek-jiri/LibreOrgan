@@ -7843,6 +7843,12 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   (80 GB in 8 GB, 500 000 pipes), feature 07 "Light on RAM and disk" the how (saving options, archives) without the
   figures; "measures the pitch of every pipe" is feature 08's alone. When a text is added to the README or the site,
   grep the document for the same fact first.
+  NO FEATURE REQUESTS (6 Dec 2026, the user: "aby lidé nepsali feature requesty. Tohle je opensource freeware ...
+  forkni repositář, přidej vlastní nové funkce ... když se osvědčí, může nabídnout merge s hlavní branchí"): the issue
+  FORM feature_request.yml is gone; the chooser's entry "Feature request" is a contact link of
+  .github/ISSUE_TEMPLATE/config.yml whose text says it (no feature requests; fork, add, prove, pull request) and
+  opens CONTRIBUTING.md#new-features - nothing can be submitted there. The same words in CONTRIBUTING.md ("New
+  features"), README (Links) and the website ("New features"). Never invite ideas or requests in a text again.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

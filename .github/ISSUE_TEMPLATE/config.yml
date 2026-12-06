@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Feature request
+    url: https://github.com/zurek-jiri/LibreOrgan/blob/main/CONTRIBUTING.md#new-features
+    about: Please do not file feature requests. This is free, open-source software - fork the repository, add the feature you want, and when it has proved itself, offer it to the main branch as a pull request.
   - name: User manual
     url: https://github.com/zurek-jiri/LibreOrgan/blob/main/LibreOrgan/USER_MANUAL.md
     about: How the sample folders must be organised, the audio routes, the Stop List, every option of the Configuration Editor.

@@ -105,10 +105,13 @@ The program at work on the Stralsund organ, with sound - the organ loaded, a mis
 - Configurations, Organs - ready-made organs to download and share: the list
   [`libreorgans/INDEX.md`](libreorgans/INDEX.md), how it works
   [`libreorgans/`](libreorgans/README.md)
-- Problems and ideas: *Configuration Editor > Report a problem...* in the
+- Problems: *Configuration Editor > Report a problem...* in the
   program bundles the logs and opens the
   [bug report](https://github.com/zurek-jiri/LibreOrgan/issues/new/choose);
   see [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- New features: no feature requests, please - fork the repository, add the
+  feature you want, and when it has proved itself, offer it as a pull request
+  ([`CONTRIBUTING.md`](CONTRIBUTING.md#new-features))
 - Third-party software and licences: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
 
 The executable is portable: every data table and every licence text is embedded
