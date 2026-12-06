@@ -1668,15 +1668,16 @@ Nothing clicks while an organ loads.
 ## 6.7 MIDI panels
 
 A stop panel with lamps, drawknobs with magnets, displays under the tabs, a
-status display: the program talks to such hardware the way Hauptwerk does, so
-what is built or sold for Hauptwerk works here. The top bar's *MIDI panels*
-opens the window.
+status display, a Novation Launchpad: the top bar's *MIDI panels* opens the
+window. The display and status messages are Hauptwerk compatible, in the
+encoding Tabula Magna reads - hardware built for either works here.
 
 **A panel is described once, for this computer** - never organ by organ:
 
 - **Its ports**: the MIDI in it sends on and the MIDI out it listens to.
 - **Its positions**: every switch with its lamp. *New positions* makes a run
-  of them (Tabula Magna, one NRPN both ways, or notes both ways); *Learn in a
+  of them (Tabula Magna, one NRPN both ways, notes both ways, or a whole
+  Novation Launchpad); *Learn in a
   row* takes them from the hardware as you press the switches one after
   another. A position has the message it sends, the message its lamp follows
   (the same one unless you type another) and the address of its display.
@@ -1706,7 +1707,16 @@ from a pedal or a fader.
 **Colours.** A name is sent with one of eight colours: one for each
 division, for couplers, tremulants, noises and buttons.
 
-**Switching amplifiers.** With *Hauptwerk status variables* the panel gets
+**Novation Launchpad.** *New positions* makes all of it: the 64 pads for the
+organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right
+column for combinations 0 to 7 - change what you like. A pad has no lamp but
+a colour: that of what it holds, bright when it is on, dim when it is off,
+dark when it holds nothing (*Lamps*, above the positions). Launchpad X, Mini
+Mk3 and Pro are put into their programmer mode by the program; choose their
+*MIDI* port, the second of the two, not *DAW*. The first Launchpads
+(Launchpad, S, Mini) have red, green and amber alone.
+
+**Switching amplifiers.** With *Status messages* the panel gets
 "everything ready" when the organ is loaded and the audio runs, and "not
 ready" as the very first thing when the organ or the program goes. Hardware
 that does not know those messages gets your own (*Colours and messages*).
@@ -3185,7 +3195,9 @@ this computer.
 
 ## 10.14 The MIDI panels on the wire
 
-Only what Hauptwerk-compatible hardware already understands is sent:
+Only what Hauptwerk-compatible hardware already understands is sent - the
+names, the "clear" message and the status messages are Hauptwerk's own, as
+Tabula Magna and similar hardware read them:
 
 - **A switch's state**, by the message set for its lamp: note on / note off,
   control change 127 / 0, or an NRPN as four control changes (99 and 98 the
@@ -3206,6 +3218,13 @@ Only what Hauptwerk-compatible hardware already understands is sent:
   running.
 - **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,
   `F0 7D 1B 26 00 F7` first of all at the end.
+- **A Novation Launchpad's pad** (*Lamps* set to its colours): a note on - or
+  a control change - on channel 1 whose velocity (value) is the colour.
+  Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,
+  13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).
+  The first Launchpads: 16 x green + red + 12 with green and red 0 to 3.
+  Before everything `F0 00 20 29 02 <0C, 0D, 0E> 0E 01 F7` (programmer mode
+  of X, Mini Mk3, Pro), at the end the same with `00` (live mode).
 
 Lamps go first, then values, names, meters; of two messages for one thing
 waiting, the newer replaces the older. With *DIN cable speed* no more than

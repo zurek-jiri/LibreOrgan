@@ -1688,15 +1688,16 @@ static const char* const kManualText_part8 =
     "## 6.7 MIDI panels\n"
     "\n"
     "A stop panel with lamps, drawknobs with magnets, displays under the tabs, a\n"
-    "status display: the program talks to such hardware the way Hauptwerk does, so\n"
-    "what is built or sold for Hauptwerk works here. The top bar's *MIDI panels*\n"
-    "opens the window.\n"
+    "status display, a Novation Launchpad: the top bar's *MIDI panels* opens the\n"
+    "window. The display and status messages are Hauptwerk compatible, in the\n"
+    "encoding Tabula Magna reads - hardware built for either works here.\n"
     "\n"
     "**A panel is described once, for this computer** - never organ by organ:\n"
     "\n"
     "- **Its ports**: the MIDI in it sends on and the MIDI out it listens to.\n"
     "- **Its positions**: every switch with its lamp. *New positions* makes a run\n"
-    "  of them (Tabula Magna, one NRPN both ways, or notes both ways); *Learn in a\n"
+    "  of them (Tabula Magna, one NRPN both ways, notes both ways, or a whole\n"
+    "  Novation Launchpad); *Learn in a\n"
     "  row* takes them from the hardware as you press the switches one after\n"
     "  another. A position has the message it sends, the message its lamp follows\n"
     "  (the same one unless you type another) and the address of its display.\n"
@@ -1726,7 +1727,16 @@ static const char* const kManualText_part8 =
     "**Colours.** A name is sent with one of eight colours: one for each\n"
     "division, for couplers, tremulants, noises and buttons.\n"
     "\n"
-    "**Switching amplifiers.** With *Hauptwerk status variables* the panel gets\n"
+    "**Novation Launchpad.** *New positions* makes all of it: the 64 pads for the\n"
+    "organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right\n"
+    "column for combinations 0 to 7 - change what you like. A pad has no lamp but\n"
+    "a colour: that of what it holds, bright when it is on, dim when it is off,\n"
+    "dark when it holds nothing (*Lamps*, above the positions). Launchpad X, Mini\n"
+    "Mk3 and Pro are put into their programmer mode by the program; choose their\n"
+    "*MIDI* port, the second of the two, not *DAW*. The first Launchpads\n"
+    "(Launchpad, S, Mini) have red, green and amber alone.\n"
+    "\n"
+    "**Switching amplifiers.** With *Status messages* the panel gets\n"
     "\"everything ready\" when the organ is loaded and the audio runs, and \"not\n"
     "ready\" as the very first thing when the organ or the program goes. Hardware\n"
     "that does not know those messages gets your own (*Colours and messages*).\n"
@@ -1808,6 +1818,8 @@ static const char* const kManualText_part8 =
     "\n"
     "# 8. Configuration Editor reference\n"
     "\n"
+    ;
+static const char* const kManualText_part9 =
     "*Configuration Editor* (top bar) holds every setting in one scrolling dialog:\n"
     "Engine, Global sound, Advanced global audio (with its Filled pipes\n"
     "subsection), Console (with Top bar), Folder name patterns, and one section\n"
@@ -1818,8 +1830,6 @@ static const char* const kManualText_part8 =
     "messages, the licences), *Report a problem...*, *Show settings.json*,\n"
     "*Refresh values* (reads every control again, after a MIDI-learned change for\n"
     "example) and, on Linux, *Install menu entry and icon*.\n"
-    ;
-static const char* const kManualText_part9 =
     "\n"
     "## 8.1 Engine\n"
     "\n"
@@ -2010,6 +2020,8 @@ static const char* const kManualText_part9 =
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
     "than the setting is not played at all - the key ends with the sustain fade\n"
     "alone. Heard at once.\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "### Attack minimum time\n"
     "\n"
@@ -2020,8 +2032,6 @@ static const char* const kManualText_part9 =
     "\n"
     "### Attack minimum delay\n"
     "\n"
-    ;
-static const char* const kManualText_part10 =
     "A small pause between the key press and the pipe's start (0 to 500 ms,\n"
     "default 2), varied at random so that a chord's pipes do not all speak in the\n"
     "same instant; fast repetitions stay crisp.\n"
@@ -2212,6 +2222,8 @@ static const char* const kManualText_part10 =
     "organ.\n"
     "\n"
     "### Pipe coupling: farthest pitch offset to pull\n"
+    ;
+static const char* const kManualText_part11 =
     "\n"
     "A sounding pipe pulls a starting one only when the pure interval with it lies\n"
     "within this of where the starting pipe would otherwise settle (default\n"
@@ -2222,8 +2234,6 @@ static const char* const kManualText_part10 =
     "The fade-in of a pipe whose attack is cut by a negative [Attack per key](#attack-per-key)\n"
     "value: the sample starts that far in and rises over this time (6 to 150 ms,\n"
     "default 20). Too short clicks or sounds like an edit, too long softens the\n"
-    ;
-static const char* const kManualText_part11 =
     "speech. Travels with the organ.\n"
     "\n"
     "### Voicing changes glide over\n"
@@ -2414,6 +2424,8 @@ static const char* const kManualText_part11 =
     "### Load the last combinations file with the organ\n"
     "\n"
     "On by default. The combinations file (all banks of pistons) last loaded or\n"
+    ;
+static const char* const kManualText_part12 =
     "saved with this organ is read again once the organ is loaded, on top of the\n"
     "combinations the configuration carries. Off: the configuration's own\n"
     "combinations only.\n"
@@ -2424,8 +2436,6 @@ static const char* const kManualText_part11 =
     "button and dragged stop.\n"
     "\n"
     "### Tooltips: a hint when the mouse rests on a control\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "On by default. A hint comes up only while the mouse rests on a control -\n"
     "never during a click, a turn of the wheel or a drag, and not again until the\n"
@@ -2616,6 +2626,8 @@ static const char* const kManualText_part12 =
     "routes (the division volume among them) are set there, nowhere in this editor.\n"
     "\n"
     "### Random tuning error of pipes\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "(The Divisions dialog says *Allow Random Tuning Error*.) On: the pipes get\n"
     "the small random detune set per stop (*Random pitch error*).\n"
@@ -2626,8 +2638,6 @@ static const char* const kManualText_part12 =
     "pitch sounding together pull each other into tune a little, as on one chest.\n"
     "\n"
     "### Tremulant rate\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "2 to 11 Hz (default 4.4).\n"
     "\n"
@@ -2818,6 +2828,8 @@ static const char* const kManualText_part13 =
     "The chapters above link here. Nothing in this part is needed to play.\n"
     "\n"
     "## 10.1 The smpl chunk and the file names\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "The smpl chunk is a small block inside a WAV file that samplers use; most\n"
     "audio editors can write it. LibreOrgan Sampler reads: *MIDI unity note*\n"
@@ -2828,8 +2840,6 @@ static const char* const kManualText_part13 =
     "start and end in frames; several loops allowed, the type ignored). Unity note\n"
     "and fraction give the exact recorded pitch, from which the tuning, the\n"
     "temperament, the footage and the celeste detection follow. The chunk is\n"
-    ;
-static const char* const kManualText_part14 =
     "checked against the sound and a file without one gets its pitch from the\n"
     "sound ([Measure the pitch of every pipe from its sound](#measure-the-pitch-of-every-pipe-from-its-sound)); a file without\n"
     "loops plays to its end and loops as a whole.\n"
@@ -3020,6 +3030,8 @@ static const char* const kManualText_part14 =
     "already (a reload) is adopted whatever the memory says. The copy build of\n"
     "the filled pipes stops the same way. Before the load the WAV bytes of the\n"
     "trees are estimated against the free memory and a warning is logged; the\n"
+    ;
+static const char* const kManualText_part15 =
     "load is never refused.\n"
     "\n"
     "The \"free\" figure: Windows' available physical memory, Linux's MemAvailable,\n"
@@ -3030,8 +3042,6 @@ static const char* const kManualText_part14 =
     "## 10.7 RAM: the storage options measured\n"
     "\n"
     "One organ, 53.9 GB of 32-bit float WAV, the whole program with the copies of\n"
-    ;
-static const char* const kManualText_part15 =
     "the filled pipes:\n"
     "\n"
     "| Storage | Rate on loading | Releases | Packing in RAM | RAM |\n"
@@ -3219,7 +3229,11 @@ static const char* const kManualText_part15 =
     "\n"
     "## 10.14 The MIDI panels on the wire\n"
     "\n"
-    "Only what Hauptwerk-compatible hardware already understands is sent:\n"
+    "Only what Hauptwerk-compatible hardware already understands is sent - the\n"
+    "names, the \"clear\" message and the status messages are Hauptwerk's own, as\n"
+    "Tabula Magna and similar hardware read them:\n"
+    ;
+static const char* const kManualText_part16 =
     "\n"
     "- **A switch's state**, by the message set for its lamp: note on / note off,\n"
     "  control change 127 / 0, or an NRPN as four control changes (99 and 98 the\n"
@@ -3232,8 +3246,6 @@ static const char* const kManualText_part15 =
     "- **Clear every display**: `F0 7D 02 F7`, before everything is sent anew.\n"
     "- **Status variables**: `F0 7D 1B <id> <value> F7` (0-127), `F0 7D 1A <id>\n"
     "  <four bytes of 7 bits, high first> F7`, `F0 7D 19 <id> <16 characters>\n"
-    ;
-static const char* const kManualText_part16 =
     "  F7`. Sent: 0 organ name, 4 combinations file, 7 temperament, 20 combination\n"
     "  number, 28 pitch in cents, 29 master in tenths of a dB, 30 polyphony limit,\n"
     "  33 Set, 35 recording, 38 everything ready, 40 loading in per cent, 41 and\n"
@@ -3242,6 +3254,13 @@ static const char* const kManualText_part16 =
     "  running.\n"
     "- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,\n"
     "  `F0 7D 1B 26 00 F7` first of all at the end.\n"
+    "- **A Novation Launchpad's pad** (*Lamps* set to its colours): a note on - or\n"
+    "  a control change - on channel 1 whose velocity (value) is the colour.\n"
+    "  Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,\n"
+    "  13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).\n"
+    "  The first Launchpads: 16 x green + red + 12 with green and red 0 to 3.\n"
+    "  Before everything `F0 00 20 29 02 <0C, 0D, 0E> 0E 01 F7` (programmer mode\n"
+    "  of X, Mini Mk3, Pro), at the end the same with `00` (live mode).\n"
     "\n"
     "Lamps go first, then values, names, meters; of two messages for one thing\n"
     "waiting, the newer replaces the older. With *DIN cable speed* no more than\n"

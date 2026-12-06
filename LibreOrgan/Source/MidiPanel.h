@@ -230,6 +230,8 @@ struct Panel
 {
     juce::String name = "Panel", inName, outName;
     bool labels = true, status = false, dinSpeed = false, clearFirst = true;
+    int lamps = 0;      // 0: on / off; 1: colours of a Novation Launchpad (Mk2, X, Mini Mk3, Pro); 2: of the first Launchpads
+    int columns = 0;    // the window shows the positions so many in a row (0 = as many as fit)
     juce::String readyHex, endHex;                 // raw messages when everything is ready / before the organ or program goes
     std::vector<Position> positions;
     std::vector<Display> displays;
@@ -255,6 +257,33 @@ struct Colours
     int couplers = 6, tremulants = 7, noises = 2, buttons = 1;
     int on = 0;   // the colour of a thing that is on (0 = its own colour: the lamp tells)
 };
+
+// 0.9.163 A NOVATION LAUNCHPAD has no lamp that is on or off: a pad shows a COLOUR, chosen by the velocity of the note
+// (the value of the control change) sent to it on channel 1. So a position shows the colour of what it holds - full
+// when it is on, dim when it is off, dark when it holds nothing. lamps 1 = the palette of Launchpad Mk2 / X / Mini Mk3 /
+// Pro (groups of four: light, full, half, dim - 5 red, 13 yellow, 21 green, 37 cyan, 45 blue, 53 magenta, 3 white);
+// lamps 2 = the first Launchpads (Launchpad, S, Mini) with red and green LEDs only: velocity = 16 x green + red + 12.
+// `colour` is one of our eight (off, white, red, green, yellow, blue, magenta, cyan).
+inline int launchpadVelocity(int lamps, int colour, bool on, bool holdsSomething)
+{
+    static const int full[8] = { 0, 3, 5, 21, 13, 45, 53, 37 }, dim[8] = { 0, 1, 7, 23, 15, 47, 55, 39 };
+    static const int fullFirst[8] = { 12, 63, 15, 60, 62, 60, 15, 62 }, dimFirst[8] = { 12, 29, 13, 28, 29, 28, 13, 29 };
+    int c = holdsSomething ? juce::jlimit(0, 7, colour) : 0;
+    if (holdsSomething && c == 0) c = 1;   // "off" chosen as the colour of a kind: white, or the pad could never show it
+    if (lamps == 2) return on ? fullFirst[c] : dimFirst[c];
+    return on ? full[c] : dim[c];
+}
+
+// The newer Launchpads light nothing before they are in "programmer mode" (and should be left in "live mode"):
+// F0 00 20 29 02 <0C X | 0D Mini Mk3 | 0E Pro Mk3> 0E <1 | 0> F7. A model takes its own and ignores the others.
+inline void appendLaunchpadMode(std::vector<juce::MidiMessage>& list, bool programmer)
+{
+    for (const juce::uint8 model : { (juce::uint8) 0x0c, (juce::uint8) 0x0d, (juce::uint8) 0x0e })
+    {
+        const juce::uint8 data[] = { 0x00, 0x20, 0x29, 0x02, model, 0x0e, (juce::uint8) (programmer ? 1 : 0) };
+        list.push_back(juce::MidiMessage::createSysExMessage(data, (int) sizeof(data)));
+    }
+}
 
 inline const juce::StringArray& colourNames()
 {
@@ -648,6 +677,8 @@ public:
                 panel.status = (bool) p.getProperty("status", false);
                 panel.dinSpeed = (bool) p.getProperty("dinSpeed", false);
                 panel.clearFirst = (bool) p.getProperty("clearFirst", true);
+                panel.lamps = juce::jlimit(0, 2, (int) p.getProperty("lamps", 0));
+                panel.columns = juce::jlimit(0, 32, (int) p.getProperty("columns", 0));
                 panel.readyHex = p.getProperty("ready", {}).toString();
                 panel.endHex = p.getProperty("end", {}).toString();
                 if (const auto* positions = p.getProperty("positions", {}).getArray())
@@ -724,6 +755,8 @@ public:
             p->setProperty("status", panel.status);
             p->setProperty("dinSpeed", panel.dinSpeed);
             p->setProperty("clearFirst", panel.clearFirst);
+            if (panel.lamps != 0) p->setProperty("lamps", panel.lamps);
+            if (panel.columns != 0) p->setProperty("columns", panel.columns);
             p->setProperty("ready", panel.readyHex);
             p->setProperty("end", panel.endHex);
             juce::Array<juce::var> positions;
@@ -972,7 +1005,9 @@ public:
             if (!sender.isOpen(panel.port)) continue;
             announceReady(panel, false);
             std::vector<juce::MidiMessage> off;
-            for (auto& position : panel.positions) appendSwitch(off, position.out, false);
+            for (auto& position : panel.positions)
+                appendSwitch(off, position.out, false, panel.lamps != 0 ? MidiPanel::launchpadVelocity(panel.lamps, 0, false, false) : -1);
+            if (panel.lamps == 1) MidiPanel::appendLaunchpadMode(off, false);   // a Launchpad is left as it was found: in live mode
             if (!off.empty()) sender.post(panel.port, 1, {}, std::move(off));
             if (panel.labels)
             {
@@ -1047,6 +1082,38 @@ public:
     static void makePositions(Panel& panel, int preset, int count, int firstNumber, int firstAddress, int channel)
     {
         // preset 0: Tabula Magna (the unit listens on a channel and sends on the next); 1: one NRPN both ways; 2: notes both ways
+        if (preset >= 3)
+        {
+            // 0.9.163 A Novation Launchpad, whole: the eight round buttons of its top row, its 64 pads row by row from
+            // the top left (free: the organ fills them), then the eight round buttons of the right column, top to bottom.
+            // 3: Launchpad X / Mini Mk3 / Pro in programmer mode (pads notes 11-88 counted from the BOTTOM left, round
+            // buttons control changes 91-98 and 19-89); 4: Launchpad Mk2 (the same pads, top control changes 104-111,
+            // right notes 19-89); 5: the first Launchpads - Launchpad, S, Mini (note = 16 x row + column from the top
+            // left, the right buttons column 8, top control changes 104-111). Channel 1 always: another channel makes
+            // a pad flash. A pad sends its note when pressed and again, with velocity 0, when let go.
+            auto add = [&panel](const juce::String& message, const juce::String& role)
+            {
+                Position position;
+                position.in = position.out = Msg::parse(message);
+                position.role = role;
+                position.momentary = true;
+                panel.positions.push_back(position);
+            };
+            const bool first = preset == 5;
+            static const char* const top[8] = { "previous", "next", "bankDown", "bankUp", "set", "generalCancel", "pageDown", "pageUp" };
+            for (int i = 0; i < 8; ++i) add("cc 1 " + juce::String((preset == 3 ? 91 : 104) + i), top[i]);
+            for (int row = 0; row < 8; ++row)
+                for (int column = 0; column < 8; ++column)
+                    add("note 1 " + juce::String(first ? 16 * row + column : (8 - row) * 10 + column + 1), "free:all");
+            for (int row = 0; row < 8; ++row)
+                add(first ? "note 1 " + juce::String(16 * row + 8) : juce::String(preset == 3 ? "cc 1 " : "note 1 ") + juce::String((8 - row) * 10 + 9),
+                    "piston:" + juce::String(row));
+            panel.lamps = first ? 2 : 1;
+            panel.columns = 8;
+            panel.labels = false;   // it has no displays
+            juce::ignoreUnused(count, firstNumber, firstAddress, channel);
+            return;
+        }
         for (int i = 0; i < count; ++i)
         {
             Position position;
@@ -1288,8 +1355,16 @@ private:
         return s;
     }
 
-    static void appendSwitch(std::vector<juce::MidiMessage>& list, const Msg& m, bool on)
+    // colour >= 0: a Launchpad's pad - the velocity of a note on (0 too, never a note off) or the controller's value
+    static void appendSwitch(std::vector<juce::MidiMessage>& list, const Msg& m, bool on, int colour = -1)
     {
+        if (colour >= 0 && (m.kind == Msg::note || m.kind == Msg::cc))
+        {
+            const int channel = juce::jlimit(1, 16, m.channel);
+            if (m.kind == Msg::note) list.push_back(juce::MidiMessage(0x90 | (channel - 1), m.number & 127, colour & 127));
+            else list.push_back(juce::MidiMessage::controllerEvent(channel, m.number & 127, colour & 127));
+            return;
+        }
         switch (m.kind)
         {
             case Msg::note: list.push_back(on ? juce::MidiMessage::noteOn(m.channel, m.number, (juce::uint8) 127) : juce::MidiMessage::noteOff(m.channel, m.number)); break;
@@ -1322,6 +1397,7 @@ private:
     {
         std::vector<juce::MidiMessage> first;
         if (panel.labels && panel.clearFirst) first.push_back(MidiPanel::clearFrame());   // as Hauptwerk at every MIDI start
+        if (panel.lamps == 1) MidiPanel::appendLaunchpadMode(first, true);                // a Launchpad lights nothing before this
         if (!first.empty()) sender.post(panel.port, 0, {}, std::move(first), true);
     }
 
@@ -1332,15 +1408,19 @@ private:
         {
             const auto& position = panel.positions[(size_t) i];
             const auto shown = shownAt(panel, i);
+            const bool wasLit = panel.lit[(size_t) i];
             panel.captions[(size_t) i] = shown.caption;
             panel.lit[(size_t) i] = shown.on;
-            if (panel.lampSent[(size_t) i] != (shown.on ? 1 : 0) && now >= panel.mutedUntil[(size_t) i])
+            // what the lamp shows: on / off, or - a Launchpad - the colour of what the position holds
+            const int colour = panel.lamps != 0 ? MidiPanel::launchpadVelocity(panel.lamps, shown.colour, shown.on, shown.caption.isNotEmpty()) : -1;
+            const int lamp = panel.lamps != 0 ? 1000 + colour : (shown.on ? 1 : 0);
+            if (panel.lampSent[(size_t) i] != lamp && now >= panel.mutedUntil[(size_t) i])
             {
-                if (panel.lampSent[(size_t) i] >= 0 && shown.caption.isNotEmpty())
+                if (panel.lampSent[(size_t) i] >= 0 && shown.caption.isNotEmpty() && (panel.lamps == 0 || wasLit != shown.on))
                     lastChanged = shown.caption + (shown.on ? " on" : " off");
-                panel.lampSent[(size_t) i] = shown.on ? 1 : 0;
+                panel.lampSent[(size_t) i] = lamp;
                 std::vector<juce::MidiMessage> list;
-                appendSwitch(list, position.out, shown.on);
+                appendSwitch(list, position.out, shown.on, colour);
                 sender.post(panel.port, 0, "L" + juce::String(i), std::move(list));
             }
             if (panel.labels && position.address > 0)
@@ -1754,6 +1834,12 @@ private:
         else if (act == "page") turnPage(panel, f[2].getIntValue());
         else if (act == "automatic") automaticOrder(panel);
         else if (act == "sendall") sendEverythingAgain();
+        else if (act == "make")   // "<s>|make|<preset 0-5>": the panel's positions made anew as the window's "New positions" does
+        {
+            panel.positions.clear(); panel.organs.clear();
+            makePositions(panel, f[2].getIntValue(), 40, 0, 1, 1);
+            changed();
+        }
         juce::String state = "ORGAN_TEST_MIDI_PANEL " + f.joinIntoString("|", 1) + ": page " + juce::String(panel.page + 1) + " of " + juce::String(panel.pages)
             + (hasOwnOrder(panel) ? ", own order" : ", automatic order") + ";";
         layout(panel);

@@ -12,6 +12,19 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.163] - 2026-12-06
+
+### Added
+- MIDI panels: Novation Launchpad. "New positions" makes the whole of a Launchpad X / Mini Mk3 / Pro, a Launchpad Mk2
+  or one of the first Launchpads (Launchpad, S, Mini): the 64 pads for the organ, the top row for <<, >>, the bank,
+  Set, cancel and the pages, the right column for combinations 0 to 7. "Lamps" (above the positions) makes a pad
+  show the colour of what it holds - bright when it is on, dim when it is off, dark when it holds nothing; the
+  newer Launchpads are put into their programmer mode by the program and back into live mode at the end.
+
+### Changed
+- The MIDI panels window no longer names Hauptwerk ("Status messages", plain texts); the manual says that the
+  display and status messages are Hauptwerk compatible, in the encoding Tabula Magna reads.
+
 ## [0.9.162] - 2026-12-06
 
 ### Added

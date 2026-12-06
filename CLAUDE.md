@@ -7803,6 +7803,35 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   The mock runs on (in "loopMIDI Port 1", out "loopMIDI Port", log %TEMP%\midipanel_live.log).
   HIS GO for the implementation in LibreOrgan: pages at once, crescendo without an option, colours
   user-set (divisions, couplers, tremulants, noises), the monitor inside LibreOrgan.
+  0.9.163 (6 Dec 2026, his two messages on 0.9.162): (1) THE RULE: THE MIDI PANELS WINDOW NEVER NAMES HAUPTWERK
+  ("To je asi užitečné, ale nechceme to") - "Status messages", "display messages", "1 = the first display"; the
+  MANUAL says it once: the display and status messages are Hauptwerk compatible, in the encoding Tabula Magna reads
+  (6.7 and 10.14). Comments in the code may name it. (2) NOVATION LAUNCHPAD ("to lidé taky často používají"), facts
+  from Novation's programmer's references (PDF text by %TEMP%\pdftools\pdftext.py -> out\lpx.txt, lpclassic.txt):
+  X / Mini Mk3 / Pro: two USB ports, the second ("MIDI", not "DAW") is the one; programmer mode F0 00 20 29 02
+  <0C X | 0D Mini Mk3 | 0E Pro> 0E 01 F7 (00 = live mode), pads notes 11-88 counted from the BOTTOM left, round
+  buttons control changes 91-98 (top) and 19-89 (right), every pad takes a note OR a control change, channel 1 =
+  steady colour (2 flashing, 3 pulsing), velocity = palette index (groups of four: light, full, half, dim - 5 red,
+  13 yellow, 21 green, 37 cyan, 45 blue, 53 magenta, 3 white, 1 dark grey), a pad SENDS note on with its velocity
+  and note on velocity 0 at the release (never a note off). Mk2: the same pads without a mode, top CC 104-111, right
+  NOTES 19-89 (from memory, not read in a document). The first Launchpads (Launchpad, S, Mini): note = 16 x row +
+  column from the TOP left, column 8 = the right buttons, top CC 104-111, velocity = 16 x green + red + 12 (off 12,
+  red 15 / 13, green 60 / 28, amber 63 / 29, yellow 62). CODE: `Panel::lamps` (0 on / off, 1 Launchpad colours,
+  2 the first Launchpads; JSON "lamps") + `Panel::columns` (the window's grid, JSON "columns");
+  `MidiPanel::launchpadVelocity(lamps, colour, on, holdsSomething)` (our eight colours -> full when on, dim when
+  off, dark when empty), `appendLaunchpadMode` (the three programmer / live messages: in beginSendAll and in
+  shutdown), `appendSwitch(list, m, on, colour)` (a colour >= 0 = note on / CC with that value), sendPositions keeps
+  `lampSent` = 1000 + velocity for such a panel; `makePositions` presets 3 / 4 / 5 = a whole Launchpad X-kind / Mk2 /
+  first: 8 top buttons (<<, >>, Bank -, Bank +, Set, Cancel, Page -, Page +), 64 pads free:all, 8 right buttons
+  piston:0-7, all momentary, lamps + columns 8 + labels off set on the panel. Dialog: `lampsBox` ("Lamps") on the
+  Positions tab's second row, three more items in "New positions" (the count fields greyed for them), the Grid's
+  cells narrow to the panel's columns and a fixed position shows its role's short name. Hook act
+  ORGAN_TEST_MIDI_PANEL "<s>|make|<preset 0-5>". MOCK: Element::pad, layouts in the preset box (Launchpad X-kind /
+  Mk2 / first / back to the stop panel), model 1 lights nothing before the programmer message, acts "press|pad|<n>"
+  and "layout|launchpadx|launchpadmk2|launchpadclassic|panel"; test_midi0162.ps1 -MockLayout <name> runs the mock on a
+  COPY of its layout file (the live layout stays). RUN: Launchpad X-kind against the mock on Rural (programmer
+  mode first, 64 pads in their divisions' colours, press -> stop on -> full colour, Set, lamps dark + live mode at
+  the quit). NOT RUN: a real Launchpad of any kind.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

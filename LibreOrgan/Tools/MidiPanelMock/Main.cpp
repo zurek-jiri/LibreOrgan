@@ -16,6 +16,7 @@
 //   MIDIPANEL_LOG=<file>     every message and every change of state, one line each
 //   MIDIPANEL_TEST="<seconds>|<act>|...^..."   acts: press|tab|<n>   press|button|<caption>   bar|<caption>|<0..1>
 //                            inject|<hex bytes> (as if received)   send|<hex bytes>   reboot   snapshot|<png>   quit
+//                            press|pad|<note or controller number>   layout|launchpadx|launchpadmk2|launchpadclassic|panel
 
 #include <JuceHeader.h>
 #include <deque>
@@ -118,8 +119,9 @@ struct Msg
 
 struct Element
 {
-    enum Type { tab, button, textDisplay, numberDisplay, bar };
+    enum Type { tab, button, textDisplay, numberDisplay, bar, pad };   // pad: a Novation Launchpad's pad or round button
     int type = tab;
+    int velocity = 0;            // pads: the colour last sent to it (the note's velocity / the controller's value)
     juce::String caption;        // buttons, number displays, bars
     int address = 0;             // tabs and text displays: the LCD address as Hauptwerk shows it (1 = id 0 on the wire)
     Msg in, out;                 // in: what lights or moves it (a number display's source); out: what it sends
@@ -134,10 +136,30 @@ struct Element
 
     juce::String typeName() const
     {
-        static const char* const names[] = { "tab", "button", "text", "number", "bar" };
+        static const char* const names[] = { "tab", "button", "text", "number", "bar", "pad" };
         return names[type];
     }
 };
+
+// A Novation Launchpad's colour for a velocity. model 3 = the first Launchpads (Launchpad, S, Mini): red and green LEDs,
+// velocity = 16 x green + red + flags. Else the palette of Mk2 / X / Mini Mk3 / Pro, drawn roughly: 0 off, 1-3 greys
+// and white, then fourteen hues of four entries each (light, full, half, dim).
+inline juce::Colour launchpadColour(int model, int velocity)
+{
+    if (model == 3)
+    {
+        const int red = velocity & 3, green = (velocity >> 4) & 3;
+        return juce::Colour((juce::uint8) (30 + red * 75), (juce::uint8) (30 + green * 75), (juce::uint8) 30);
+    }
+    if (velocity <= 0) return juce::Colour(0xff1e2124);
+    if (velocity == 1) return juce::Colour(0xff4a4a4a);
+    if (velocity == 2) return juce::Colour(0xff8c8c8c);
+    if (velocity == 3) return juce::Colour(0xfff2f2f2);
+    if (velocity >= 60) return juce::Colour(0xff6a6258);
+    static const float hues[14] = { 0.0f, 30.0f, 58.0f, 85.0f, 120.0f, 140.0f, 155.0f, 170.0f, 185.0f, 205.0f, 235.0f, 265.0f, 300.0f, 330.0f };
+    const int group = (velocity - 4) / 4, kind = (velocity - 4) % 4;
+    return juce::Colour::fromHSV(hues[group] / 360.0f, kind == 0 ? 0.45f : 1.0f, kind == 2 ? 0.62f : kind == 3 ? 0.32f : 1.0f, 1.0f);
+}
 
 struct MonitorLine
 {
@@ -180,7 +202,12 @@ public:
         presetBox.addItem("Preset: Tabula Magna (NRPN, listens ch 1, sends ch 2)", 1);
         presetBox.addItem("Preset: one message both ways, NRPN ch 1", 2);
         presetBox.addItem("Preset: notes from 36, ch 1 both ways", 3);
-        presetBox.setTextWhenNothingSelected("Preset of the tabs...");
+        presetBox.addSeparator();
+        presetBox.addItem("Layout: Launchpad X / Mini Mk3 / Pro (programmer mode)", 4);
+        presetBox.addItem("Layout: Launchpad Mk2", 5);
+        presetBox.addItem("Layout: the first Launchpads (Launchpad, S, Mini)", 6);
+        presetBox.addItem("Layout: the stop panel (tabs, buttons, displays)", 7);
+        presetBox.setTextWhenNothingSelected("Preset / layout...");
 
         for (auto* editor : { &monitorView, &variablesView })
         {
@@ -262,6 +289,18 @@ public:
                     g.setColour(lit ? kOrange : juce::Colour(0xff3c3c3c));
                     g.fillEllipse(r.getRight() - 16.0f, r.getY() + 5.0f, 10.0f, 10.0f);
                 }
+            }
+            else if (e.type == Element::pad)
+            {
+                const bool round = e.caption.isNotEmpty();   // the round buttons of the top row and the right column
+                const auto shown = launchpadListens() ? launchpadColour(launchpad, e.velocity) : juce::Colour(0xff1e2124);
+                g.setColour(shown);
+                if (round) g.fillEllipse(r.reduced(r.getWidth() * 0.14f)); else g.fillRoundedRectangle(r, 5.0f);
+                g.setColour(e.held ? juce::Colours::white : juce::Colour(0xff5f6469));
+                if (round) g.drawEllipse(r.reduced(r.getWidth() * 0.14f), e.held ? 2.5f : 1.0f); else g.drawRoundedRectangle(r.reduced(0.5f), 5.0f, e.held ? 2.5f : 1.0f);
+                g.setFont(small);
+                g.setColour(shown.getBrightness() > 0.7f ? juce::Colours::black : juce::Colour(0xffb4b4b4));
+                g.drawText((e.in.kind == Msg::cc ? "cc " : "") + juce::String(e.in.number), e.bounds, juce::Justification::centred, false);
             }
             else if (e.type == Element::button)
             {
@@ -346,6 +385,7 @@ public:
         if (event.mods.isPopupMenu()) { editElement(index); return; }
         auto& e = elements[(size_t) index];
         if (e.type == Element::tab) pressTab(index);
+        else if (e.type == Element::pad) pressPad(index, true);
         else if (e.type == Element::button) pressButton(index, true);
         else if (e.type == Element::bar) { dragged = index; dragBar(event.x); }
     }
@@ -359,15 +399,48 @@ public:
     {
         dragged = -1;
         for (int i = 0; i < (int) elements.size(); ++i)
+        {
             if (elements[(size_t) i].type == Element::button && elements[(size_t) i].held) pressButton(i, false);
+            if (elements[(size_t) i].type == Element::pad && elements[(size_t) i].held) pressPad(i, false);
+        }
     }
 
 private:
     //==========================================================================
     // layout
+    // A Novation Launchpad: eight round buttons on top, eight rows of eight pads with a round button at their right.
+    // model 1: X / Mini Mk3 / Pro in programmer mode (pads notes 11-88 from the bottom left, the round buttons control
+    // changes 91-98 and 19-89; nothing lights before the programmer mode message); 2: Mk2 (the same pads, top control
+    // changes 104-111, right notes 19-89); 3: the first Launchpads (note = 16 x row + column from the top left, column 8
+    // the right buttons, top control changes 104-111).
+    void makeLaunchpadLayout(int model)
+    {
+        launchpad = model;
+        launchpadProgrammer = false;
+        elements.clear();
+        auto add = [this](const juce::String& message, const juce::String& caption)
+        {
+            Element e; e.type = Element::pad; e.caption = caption; e.in = e.out = Msg::parse(message);
+            elements.push_back(e);
+        };
+        for (int i = 0; i < 8; ++i) add("cc 1 " + juce::String((model == 1 ? 91 : 104) + i), "top");
+        for (int row = 0; row < 8; ++row)
+        {
+            for (int column = 0; column < 8; ++column)
+                add("note 1 " + juce::String(model == 3 ? 16 * row + column : (8 - row) * 10 + column + 1), {});
+            if (model == 3) add("note 1 " + juce::String(16 * row + 8), "right");
+            else add(juce::String(model == 1 ? "cc 1 " : "note 1 ") + juce::String((8 - row) * 10 + 9), "right");
+        }
+        saveLayout();
+        layoutElements();
+    }
+
+    bool launchpadListens() const { return launchpad != 1 || launchpadProgrammer; }
+
     void makeDefaultLayout()
     {
         rows = 5; cols = 8;
+        launchpad = 0;
         elements.clear();
         for (int i = 0; i < rows * cols; ++i) { Element e; e.type = Element::tab; elements.push_back(e); }
         int n = 0;
@@ -395,6 +468,8 @@ private:
 
     void applyPreset(int preset)
     {
+        if (preset >= 4 && preset <= 6) { makeLaunchpadLayout(preset - 3); return; }
+        if (preset == 7) { makeDefaultLayout(); layoutElements(); return; }
         int tabIndex = 0, displayIndex = 0;
         for (auto& e : elements)
         {
@@ -426,6 +501,20 @@ private:
         auto area = panelArea;
         if (area.isEmpty()) return;
         const int gap = 6;
+        if (countOf(Element::pad) > 0)   // a Launchpad: a square of nine by nine, the top row first
+        {
+            const int cell = juce::jmax(20, (juce::jmin(area.getWidth(), area.getHeight()) - 8 * gap) / 9);
+            int n = 0;
+            for (auto& e : elements)
+            {
+                if (e.type != Element::pad) { e.bounds = {}; continue; }
+                const int row = n < 8 ? 0 : 1 + (n - 8) / 9, column = n < 8 ? n : (n - 8) % 9;
+                e.bounds = { area.getX() + column * (cell + gap), area.getY() + row * (cell + gap), cell, cell };
+                ++n;
+            }
+            repaint();
+            return;
+        }
         const int tabs = countOf(Element::tab);
         const int usedRows = cols > 0 ? (tabs + cols - 1) / cols : 0;
         const int tabW = cols > 0 ? (area.getWidth() - gap * (cols - 1)) / cols : 0;
@@ -475,6 +564,7 @@ private:
         auto* root = new juce::DynamicObject();
         root->setProperty("rows", rows);
         root->setProperty("cols", cols);
+        root->setProperty("launchpad", launchpad);
         root->setProperty("midiIn", wantedIn);
         root->setProperty("midiOut", wantedOut);
         juce::Array<juce::var> list;
@@ -485,7 +575,7 @@ private:
             if (e.caption.isNotEmpty()) o->setProperty("caption", e.caption);
             if (e.type == Element::tab || e.type == Element::textDisplay) o->setProperty("address", e.address);
             if (e.type != Element::textDisplay) o->setProperty("in", e.in.text());
-            if (e.type == Element::tab || e.type == Element::button || e.type == Element::bar) o->setProperty("out", e.out.text());
+            if (e.type == Element::tab || e.type == Element::button || e.type == Element::bar || e.type == Element::pad) o->setProperty("out", e.out.text());
             if (e.type == Element::tab) o->setProperty("mode", e.mode == 1 ? "momentary" : e.mode == 2 ? "disabled" : "onoff");
             if (e.type == Element::bar) o->setProperty("max", e.maximum);
             list.add(juce::var(o));
@@ -504,6 +594,7 @@ private:
         loading = true;
         rows = juce::jlimit(1, 16, (int) root.getProperty("rows", 5));
         cols = juce::jlimit(1, 16, (int) root.getProperty("cols", 8));
+        launchpad = juce::jlimit(0, 3, (int) root.getProperty("launchpad", 0));
         wantedIn = root.getProperty("midiIn", {}).toString();
         wantedOut = root.getProperty("midiOut", {}).toString();
         elements.clear();
@@ -512,7 +603,7 @@ private:
             Element e;
             const auto type = item.getProperty("type", "tab").toString();
             e.type = type == "button" ? Element::button : type == "text" ? Element::textDisplay : type == "number" ? Element::numberDisplay
-                : type == "bar" ? Element::bar : Element::tab;
+                : type == "bar" ? Element::bar : type == "pad" ? Element::pad : Element::tab;
             e.caption = item.getProperty("caption", {}).toString();
             e.address = (int) item.getProperty("address", 0);
             e.in = Msg::parse(item.getProperty("in", "-").toString());
@@ -702,6 +793,19 @@ private:
         repaint(e.bounds);
     }
 
+    // A Launchpad's pad: note on with a velocity when pressed, note on with velocity 0 when let go (never a note off);
+    // a round button of the newer ones: control change 127 / 0.
+    void pressPad(int index, bool down)
+    {
+        auto& e = elements[(size_t) index];
+        e.held = down;
+        const auto who = "pad " + e.out.text() + (down ? " pressed" : " released");
+        const int channel = juce::jlimit(1, 16, e.out.channel);
+        if (e.out.kind == Msg::note) transmit(juce::MidiMessage(0x90 | (channel - 1), e.out.number & 127, down ? 127 : 0), who);
+        else if (e.out.kind == Msg::cc) transmit(juce::MidiMessage::controllerEvent(channel, e.out.number, down ? 127 : 0), who);
+        repaint(e.bounds);
+    }
+
     void pressButton(int index, bool down)
     {
         auto& e = elements[(size_t) index];
@@ -738,7 +842,7 @@ private:
     {
         if (m.isSysEx()) return processSysEx(m.getSysExData(), m.getSysExDataSize());
         const int ch = m.getChannel();
-        if (m.isNoteOn()) return dispatch(Msg::note, ch, m.getNoteNumber(), 127, "note " + juce::String(m.getNoteNumber()) + " on, ch " + juce::String(ch));
+        if (m.isNoteOn()) return dispatch(Msg::note, ch, m.getNoteNumber(), m.getVelocity(), "note " + juce::String(m.getNoteNumber()) + " on, velocity " + juce::String((int) m.getVelocity()) + ", ch " + juce::String(ch));
         if (m.isNoteOff()) return dispatch(Msg::note, ch, m.getNoteNumber(), 0, "note " + juce::String(m.getNoteNumber()) + " off, ch " + juce::String(ch));
         if (m.isProgramChange()) return dispatch(Msg::pc, ch, m.getProgramChangeNumber(), 127, "program " + juce::String(m.getProgramChangeNumber()) + ", ch " + juce::String(ch));
         if (m.isController() && ch >= 1 && ch <= 16)
@@ -773,6 +877,19 @@ private:
         for (int i = 0; i < (int) elements.size(); ++i)
         {
             auto& e = elements[(size_t) i];
+            if (e.type == Element::pad)
+            {
+                // channel 1 = a steady colour; the newer Launchpads take a note or a control change for any pad
+                const bool mine = channel == 1 && number == e.in.number
+                    && (launchpad == 3 ? kind == e.in.kind : (kind == Msg::note || kind == Msg::cc));
+                if (!mine) continue;
+                if (!launchpadListens()) { targets << " (the Launchpad is not in programmer mode: nothing lights)"; continue; }
+                e.velocity = value;
+                targets << " pad " << e.in.number << " colour " << value;
+                logLine("STATE pad " + e.in.text() + " colour=" + juce::String(value));
+                repaint(e.bounds);
+                continue;
+            }
             if (!e.in.is(kind, channel, number)) continue;
             if (e.type == Element::tab)
             {
@@ -792,6 +909,18 @@ private:
 
     juce::String processSysEx(const juce::uint8* d, int n)
     {
+        if (n == 7 && d[0] == 0x00 && d[1] == 0x20 && d[2] == 0x29 && d[3] == 0x02 && d[5] == 0x0e)   // Novation: programmer / live mode
+        {
+            const juce::String model = d[4] == 0x0c ? "Launchpad X" : d[4] == 0x0d ? "Launchpad Mini Mk3" : d[4] == 0x0e ? "Launchpad Pro Mk3" : "another Novation device";
+            if (launchpad == 1 && d[4] == 0x0c)
+            {
+                launchpadProgrammer = d[6] == 1;
+                if (!launchpadProgrammer) for (auto& e : elements) e.velocity = 0;
+                logLine(juce::String("STATE launchpad programmer=") + (launchpadProgrammer ? "1" : "0"));
+                repaint();
+            }
+            return model + ": " + (d[6] == 1 ? "programmer mode" : "live mode") + (launchpad == 1 && d[4] != 0x0c ? "   (not for this one)" : "");
+        }
         if (n < 2 || d[0] != 0x7d) return "SysEx of another maker (" + juce::String(n) + " bytes)";
         if (d[1] == 0x02 && n == 2)
         {
@@ -866,7 +995,8 @@ private:
 
     void reboot()
     {
-        for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; e.held = false; e.value = 0.0; }
+        for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; e.held = false; e.value = 0.0; e.velocity = 0; }
+        launchpadProgrammer = false;
         variables.clear();
         variablesDirty = true;
         note("The panel was switched off and on: it knows nothing now. What appears was sent again.");
@@ -991,6 +1121,12 @@ private:
             for (int i = 0; i < (int) elements.size(); ++i)
                 if (elements[(size_t) i].type == Element::button && elements[(size_t) i].caption == f[2]) { pressButton(i, true); pressButton(i, false); }
         }
+        else if (act == "press" && f[1] == "pad")   // "press|pad|<note or cc number>"
+        {
+            for (int i = 0; i < (int) elements.size(); ++i)
+                if (elements[(size_t) i].type == Element::pad && elements[(size_t) i].out.number == f[2].getIntValue()) { pressPad(i, true); pressPad(i, false); break; }
+        }
+        else if (act == "layout") applyPreset(f[1] == "launchpadx" ? 4 : f[1] == "launchpadmk2" ? 5 : f[1] == "launchpadclassic" ? 6 : 7);
         else if (act == "bar")
         {
             for (int i = 0; i < (int) elements.size(); ++i)
@@ -1047,6 +1183,8 @@ private:
     //==========================================================================
     std::vector<Element> elements;
     int rows = 5, cols = 8;
+    int launchpad = 0;                  // 0 the stop panel; 1 Launchpad X / Mini Mk3 / Pro, 2 Mk2, 3 the first Launchpads
+    bool launchpadProgrammer = false;   // model 1 lights nothing before the programmer mode message
     juce::Rectangle<int> panelArea;
     int dragged = -1;
     bool loading = false, loopback = false, hex = true;

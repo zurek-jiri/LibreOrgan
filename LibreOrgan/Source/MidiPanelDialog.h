@@ -198,9 +198,13 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
 
         static constexpr int cellW = 148, cellH = 62, gap = 6;
 
-        int columns() const { return juce::jmax(1, (getWidth() + gap) / (cellW + gap)); }
-        juce::Rectangle<int> cell(int index) const { const int c = columns(); return { (index % c) * (cellW + gap), (index / c) * (cellH + gap), cellW, cellH }; }
-        int heightFor(int count, int width) const { const int c = juce::jmax(1, (width + gap) / (cellW + gap)); return juce::jmax(cellH, ((count + c - 1) / c) * (cellH + gap)); }
+        // a panel may say how many positions stand in a row (a Launchpad: eight, as on the device) - the cells narrow to fit
+        int forcedColumns() const { auto* p = content.panel(); return p != nullptr ? p->columns : 0; }
+        int columnsFor(int width) const { const int forced = forcedColumns(); return forced > 0 ? forced : juce::jmax(1, (width + gap) / (cellW + gap)); }
+        int cellWidthFor(int width) const { const int forced = forcedColumns(); return forced > 0 ? juce::jmax(60, (width - (forced - 1) * gap) / forced) : cellW; }
+        int columns() const { return columnsFor(getWidth()); }
+        juce::Rectangle<int> cell(int index) const { const int c = columns(), w = cellWidthFor(getWidth()); return { (index % c) * (w + gap), (index / c) * (cellH + gap), w, cellH }; }
+        int heightFor(int count, int width) const { const int c = columnsFor(width); return juce::jmax(cellH, ((count + c - 1) / c) * (cellH + gap)); }
 
         int indexAt(juce::Point<int> p) const
         {
@@ -231,8 +235,12 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
                 MidiPanel::labelLines(caption, line1, line2);
                 g.setColour(caption.isEmpty() ? juce::Colour(0xff707070) : juce::Colours::white);
                 g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
-                g.drawText(caption.isEmpty() ? (position.isFree() ? "(empty)" : roleLabel(position.role)) : line1, r.reduced(6, 0).withHeight(18).withY(r.getY() + 13), juce::Justification::centred, false);
-                g.drawText(line2, r.reduced(6, 0).withHeight(18).withY(r.getY() + 30), juce::Justification::centred, false);
+                // a fixed position shows what it is ("Bank -"), a free one what it holds now; a long text is narrowed, never cut
+                const bool fixedRole = !position.isFree();
+                const auto roleName = roleLabel(position.role).upToFirstOccurrenceOf(" (", false, false).replace(" of this panel", "").replace(" on / off", "");
+                g.drawFittedText(fixedRole ? roleName : (caption.isEmpty() ? juce::String("(empty)") : line1),
+                                 r.reduced(4, 0).withHeight(18).withY(r.getY() + (fixedRole ? 21 : 13)), juce::Justification::centred, 1, 0.7f);
+                if (!fixedRole) g.drawFittedText(line2, r.reduced(4, 0).withHeight(18).withY(r.getY() + 30), juce::Justification::centred, 1, 0.7f);
                 g.setFont(juce::Font(juce::FontOptions(11.0f)));
                 g.setColour(juce::Colour(0xffa0a0a0));
                 g.drawText(juce::String(i + 1) + (position.address > 0 ? "  display " + juce::String(position.address) : juce::String()), r.reduced(5, 1), juce::Justification::topLeft, false);
@@ -372,13 +380,13 @@ public:
         addPanel.setTooltip("A new panel: a piece of MIDI hardware of this computer, with its ports and positions.");
         removePanel.setTooltip("Removes this panel with everything set for it.");
         labelsToggle.setButtonText("Names and texts to its displays");
-        labelsToggle.setTooltip("Sends the names of the stops and the texts of the displays as Hauptwerk does (32-character LCD messages). Untick for hardware that must not get system exclusive messages.");
-        statusToggle.setButtonText("Hauptwerk status variables");
-        statusToggle.setTooltip("Sends Hauptwerk's status messages where they mean the same here: organ name, loading, \"everything ready\" (variable 38 - hardware switches amplifiers by it), combination number, Set, crescendo, clipping.");
+        labelsToggle.setTooltip("Sends the names of the stops and the texts of the displays (display messages of two lines of 16 characters). Untick for hardware that must not get system exclusive messages.");
+        statusToggle.setButtonText("Status messages");
+        statusToggle.setTooltip("Sends the organ's state as status messages: organ name, loading, \"everything ready\" (status 38 - hardware switches amplifiers by it), combination number, Set, crescendo, clipping.");
         dinToggle.setButtonText("DIN cable speed");
         dinToggle.setTooltip("For hardware on a five-pin MIDI cable: no more is sent than the cable carries; lamps go first, names after them.");
         clearToggle.setButtonText("Clear its displays first");
-        clearToggle.setTooltip("Before everything is sent anew (an organ loaded, the port came back), the \"clear every display\" message goes first, as Hauptwerk sends it.");
+        clearToggle.setTooltip("Before everything is sent anew (an organ loaded, the port came back), the \"clear every display\" message goes first.");
         sendAll.setButtonText("Send everything again");
         sendAll.setTooltip("Every lamp, name, value and display text once more - for hardware that was switched on late.");
         monitorButton.setButtonText("MIDI monitor");
@@ -443,15 +451,36 @@ public:
         hintLabel.setJustificationType(juce::Justification::topLeft);
         pageLabel.setJustificationType(juce::Justification::centred);
         presetBox.addItem("Tabula Magna (NRPN; the unit sends on the next channel)", 1);
-        presetBox.addItem("One NRPN both ways (Hauptwerk's advice)", 2);
+        presetBox.addItem("One NRPN both ways", 2);
         presetBox.addItem("Notes both ways (key scanners with lamps)", 3);
+        presetBox.addItem("Novation Launchpad X, Mini Mk3, Pro (all of it)", 4);
+        presetBox.addItem("Novation Launchpad Mk2 (all of it)", 5);
+        presetBox.addItem("Novation Launchpad, Launchpad S, Mini (all of it)", 6);
         presetBox.setSelectedId(1, juce::dontSendNotification);
+        presetBox.setTooltip("A Novation Launchpad is made whole: its 64 pads for the organ, the top row for <<, >>, the bank, Set, cancel and the pages, "
+                             "the right column for combinations 0 to 7 - and its lamps become colours.");
+        presetBox.onChange = [this]
+        {
+            const bool counted = presetBox.getSelectedId() < 4;   // a Launchpad has its own numbers
+            for (auto* e : { &countEditor, &firstNumberEditor, &firstAddressEditor, &channelEditor }) e->setEnabled(counted);
+        };
+        addAndMakeVisible(lampsBox);
+        label(lampsLabel, "Lamps");
+        lampsBox.addItem("On / off", 1);
+        lampsBox.addItem("Colours of a Novation Launchpad (Mk2, X, Mini Mk3, Pro)", 2);
+        lampsBox.addItem("Colours of the first Launchpads (Launchpad, S, Mini)", 3);
+        lampsBox.setTooltip("A lamp is switched on and off - or, on a Novation Launchpad, a pad shows the colour of what it holds: bright when it is on, dim when it is off, "
+                            "dark when it holds nothing. The colours are those of \"Colours and messages\"; the first Launchpads have red, green and amber alone.");
+        lampsBox.onChange = [this]
+        {
+            if (auto* p = panel()) { p->lamps = juce::jlimit(0, 2, lampsBox.getSelectedId() - 1); host().changed(); host().sendEverythingAgain(); }
+        };
         for (auto* e : { &countEditor, &firstNumberEditor, &firstAddressEditor, &channelEditor }) e->setJustification(juce::Justification::centredLeft);
         countEditor.setText("40", false);
         firstNumberEditor.setText("0", false);
         firstAddressEditor.setText("1", false);
         channelEditor.setText("1", false);
-        firstAddressEditor.setTooltip("The display address of the first new position as Hauptwerk counts them (1 = LCD 001); 0 = the positions have no displays.");
+        firstAddressEditor.setTooltip("The display address of the first new position (1 = the first display); 0 = the positions have no displays.");
         makeButton.setButtonText("Add them");
         makeButton.setTooltip("Adds that many positions with numbers and display addresses rising by one.");
         removeAllButton.setButtonText("Remove all");
@@ -564,11 +593,11 @@ public:
                 host().changed();
             };
         }
-        label(coloursTitle, "The colour sent with a name (the eight colours of Hauptwerk's display messages). They hold for every panel.");
+        label(coloursTitle, "The colour sent with a name (the eight colours of the display messages). They hold for every panel.");
         label(readyLabel, "When everything is ready (the organ loaded, the audio running), send");
         label(endLabel, "Before the organ or the program goes, send - as the very first thing");
-        label(messagesHint, "Raw messages in hex, separated by commas - for hardware that switches amplifiers and does not know Hauptwerk's status "
-                            "variable 38 (F0 7D 1B 26 01 F7 ready, F0 7D 1B 26 00 F7 not ready; sent with \"Hauptwerk status variables\"). Example: 90 7F 7F");
+        label(messagesHint, "Raw messages in hex, separated by commas - for hardware that switches amplifiers and does not know the status "
+                            "message \"everything ready\" (F0 7D 1B 26 01 F7 ready, F0 7D 1B 26 00 F7 not ready; sent with \"Status messages\"). Example: 90 7F 7F");
         messagesHint.setFont(juce::Font(juce::FontOptions(12.5f)));
         messagesHint.setJustificationType(juce::Justification::topLeft);
         addAndMakeVisible(readyEditor);
@@ -672,7 +701,7 @@ public:
         for (auto* c : std::initializer_list<juce::Component*>{ &makeLabel, &presetBox, &countLabel, &countEditor, &firstNumberLabel, &firstNumberEditor, &firstAddressLabel,
                 &firstAddressEditor, &channelLabel, &channelEditor, &makeButton, &removeAllButton, &learnRowButton, &automaticButton, &pageDown, &pageLabel, &pageUp,
                 &gridView, &positionTitle, &roleLabel_, &roleBox, &inLabel2, &inEditor, &outLabel2, &outEditor, &addressLabel, &addressEditor, &momentaryToggle,
-                &learnButton, &removePosition, &hintLabel })
+                &learnButton, &removePosition, &hintLabel, &lampsLabel, &lampsBox })
             c->setVisible(positionsTab);
         for (auto* c : std::initializer_list<juce::Component*>{ &rowsView, &addDisplay, &addValue, &displaysTitle, &valuesTitle }) c->setVisible(displaysTab);
         for (auto* c : colourBoxes) c->setVisible(coloursTab);
@@ -699,6 +728,8 @@ public:
             pageDown.setBounds(row.removeFromLeft(34));
             pageLabel.setBounds(row.removeFromLeft(110));
             pageUp.setBounds(row.removeFromLeft(34));
+            lampsBox.setBounds(row.removeFromRight(400));
+            lampsLabel.setBounds(row.removeFromRight(56));
             area.removeFromTop(8);
             auto side = area.removeFromRight(300);
             area.removeFromRight(12);
@@ -823,7 +854,7 @@ private:
             rowsHolder.addAndMakeVisible(row);
             for (auto* c : std::initializer_list<juce::Component*>{ &row->address, &row->colour, &row->item1, &row->text1, &row->division1, &row->item2, &row->text2, &row->division2, &row->remove })
                 row->addAndMakeVisible(*c);
-            row->address.setTooltip("The display's address as Hauptwerk counts them (1 = LCD 001).");
+            row->address.setTooltip("The display's address (1 = the first display).");
             row->text1.setTooltip("The text before the value, or the fixed text.");
             row->text2.setTooltip("The text before the value, or the fixed text.");
             row->division1.setTooltip("The division of a swell.");
@@ -922,6 +953,7 @@ private:
         statusToggle.setToggleState(has && p->status, juce::dontSendNotification);
         dinToggle.setToggleState(has && p->dinSpeed, juce::dontSendNotification);
         clearToggle.setToggleState(has && p->clearFirst, juce::dontSendNotification);
+        lampsBox.setSelectedId(has ? p->lamps + 1 : 1, juce::dontSendNotification);
         int learningAt = 0;
         const bool learning = h.isLearning(learningAt) && learningHere;
         if (!h.isLearning(learningAt)) learningHere = false;
@@ -1030,7 +1062,8 @@ private:
     juce::ToggleButton labelsToggle, statusToggle, dinToggle, clearToggle;
 
     juce::Label makeLabel, countLabel, firstNumberLabel, firstAddressLabel, channelLabel, pageLabel, positionTitle, roleLabel_, inLabel2, outLabel2, addressLabel, hintLabel;
-    juce::ComboBox presetBox, roleBox;
+    juce::ComboBox presetBox, roleBox, lampsBox;
+    juce::Label lampsLabel;
     juce::TextEditor countEditor, firstNumberEditor, firstAddressEditor, channelEditor, inEditor, outEditor, addressEditor;
     juce::TextButton makeButton, removeAllButton, learnRowButton, automaticButton, pageDown, pageUp, learnButton, removePosition;
     juce::ToggleButton momentaryToggle;
