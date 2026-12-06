@@ -7835,6 +7835,14 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   tag v0.9.163, CI green at the first attempt on all five (the first Linux / macOS compile of MidiPanel.h and
   MidiPanelDialog.h), five archives, Intel mac "late symbols: 0", the Windows exe on system DLLs only, the CI exe
   deployed.
+  README + WEBSITE, NO PLEONASM (6 Dec 2026, the user: "na gitHubu je teď pleonasmus ... zestručnit, neopakovat
+  informace"): a fact is said ONCE per document. The Hauptwerk frame (not loaded; read for two things only; the
+  perspectives and relative volumes our own deduction; everything else from the folders) stands once in the README
+  (its own paragraph "Hauptwerk organ definitions are not loaded") and once on the website (feature 01) - never
+  in the opening paragraph AND again below, never in the fact strip. The website's fact strip carries the figures
+  (80 GB in 8 GB, 500 000 pipes), feature 07 "Light on RAM and disk" the how (saving options, archives) without the
+  figures; "measures the pitch of every pipe" is feature 08's alone. When a text is added to the README or the site,
+  grep the document for the same fact first.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

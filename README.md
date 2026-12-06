@@ -10,33 +10,31 @@ list, perform.
 [![The console with the Stralsund, St. Jakobi organ: four divisions with their stop buttons, stop folders, extensions and transmissions, the voicing bars under the stops, couplers and tremulants in the headers, the swell shutters at different positions, a combination engaged, the crescendo and the polyphony display above](site/assets/main.jpg)](site/assets/main.jpg)
 
 LibreOrgan Sampler plays sampled pipe organs from plain folders of WAV files - one
-folder per stop, its pipes as WAV files - and turns any number of such folders into
+folder per stop - and turns any number of them into
 an organ with up to seven manuals and a pedal: massive polyphony, per-key
 voicing, divisions and microphone perspectives with independent audio routes on
 any number of sound cards, IR reverb per route, wind and tremulant models,
 recorded tremulants, temperaments, transmissions with transposition (extensions), velocity layers,
 general crescendo and combinations. No organ definition file is needed: you load
 the folders, the program proposes the organ, you shape it and save it as a
-configuration. LibreOrgan Sampler does not load Hauptwerk organ definitions - it has
-no use for them; where one lies beside the samples it is read for the paths of
-the sample folders and the arrangement of the stops in the divisions only. The
-microphone perspectives and the relative volumes of stops, divisions and pipes
-are LibreOrgan Sampler's own deduction (a definition holds neither), and the organ is
-built from the folders.
+configuration.
 Free software under the GNU GPL v3. Windows, macOS and Linux.
 
 **Your own organ, from any sources.** This is what sets LibreOrgan Sampler apart:
 mix stops from different sample folders and different producers into one
 console, duplicate a stop as a transmission or an extension (a 16' from an
 8', a mutation from a principal), merge two configurations into one organ,
-move stops between divisions. A Hauptwerk organ definition is not loaded, but
-it serves as a map: its folder paths and stop arrangement become an
-LibreOrgan Sampler configuration, the perspectives and the relative volumes are
-deduced by LibreOrgan Sampler itself, and the organ is built from the folders like
-any other.
+move stops between divisions.
+
+**Hauptwerk organ definitions are not loaded** - the program has no use for
+them. Where one lies beside the samples, it is read for two things only: where
+the sample folders are and how the stops are arranged in the divisions. The
+microphone perspectives and the relative volumes of stops, divisions and pipes
+are LibreOrgan Sampler's own deduction (a definition holds neither); everything
+else comes from the folders.
 
 **Light on RAM, CPU and disk.** On a modest computer the saving options of
-the load box squeeze an 80 GB sample set into 8 GB of RAM (the table below),
+the load box bring an organ down to a tenth of its RAM (the table below),
 and the samples are read straight from their packed RAR archives - nothing to
 unpack, no second copy on the disk. On a strong computer the same program
 reaches up to 500 000 pipes of polyphony; it measures what your machine can do
@@ -46,8 +44,7 @@ and sets its limit itself.
 Stralsund, St. Jakobi, Wegscheider organ (Sonus Paradisi), three
 perspectives, 53.9 GB of 32-bit float WAV files at 48 kHz - the whole program
 as loaded, the filled pipes' copies included (LibreOrgan Sampler 0.8.184, 24 October
-2026). The same organ, the same sound to any normal ear, one tenth of the
-memory with every saving in force:
+2026). The same organ, the same sound to any normal ear:
 
 | Storage | Rate on loading | Releases | Packing in RAM | RAM |
 |---|---|---|---|---|
@@ -86,7 +83,7 @@ step. Every load box offers these choices; the choice travels with the organ.
    up next. Details: [`libreorgans/rural-organ`](libreorgans/rural-organ/README.md).
 3. **More organs:** LibreOrgan Sampler ships no other samples. Sample folders in
    wave format from [**Sonus Paradisi**](https://www.sonusparadisi.cz/en/organs.html)
-   work with LibreOrgan Sampler as they are, straight from their RAR archives too - and their
+   work with LibreOrgan Sampler as they are - and their
    [Free stuff](https://www.sonusparadisi.cz/en/free-stuff.html) page has
    free instruments and impulse responses. Ready-made configurations for
    them: [`libreorgans/INDEX.md`](libreorgans/INDEX.md) (how to use and
