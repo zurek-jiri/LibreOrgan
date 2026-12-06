@@ -48,7 +48,9 @@ software, and this is how a new feature comes into it:
 3. When it has proved itself, **offer it to the main branch as a pull
    request**.
 
-The rules for the code are below.
+The rules for the code are below. If you still want to send a feature request,
+the [form](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=feature_request.yml)
+is there - at your own risk: it may stay unanswered and nothing may come of it.
 
 ## Changing the code
 

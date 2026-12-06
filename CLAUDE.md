@@ -7844,11 +7844,13 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   figures; "measures the pitch of every pipe" is feature 08's alone. When a text is added to the README or the site,
   grep the document for the same fact first.
   NO FEATURE REQUESTS (6 Dec 2026, the user: "aby lidé nepsali feature requesty. Tohle je opensource freeware ...
-  forkni repositář, přidej vlastní nové funkce ... když se osvědčí, může nabídnout merge s hlavní branchí"): the issue
-  FORM feature_request.yml is gone; the chooser's entry "Feature request" is a contact link of
-  .github/ISSUE_TEMPLATE/config.yml whose text says it (no feature requests; fork, add, prove, pull request) and
-  opens CONTRIBUTING.md#new-features - nothing can be submitted there. The same words in CONTRIBUTING.md ("New
-  features"), README (Links) and the website ("New features"). Never invite ideas or requests in a text again.
+  forkni repositář, přidej vlastní nové funkce ... když se osvědčí, může nabídnout merge s hlavní branchí"; I first
+  REMOVED the form for a contact link - he, the same hour: "chceme, aby se přesto dalo i odeslat feature request, s
+  upozorněním ... do it at your risk"): the issue form feature_request.yml STAYS and opens with a markdown block -
+  "Please do not file feature requests", fork / add / prove / pull request, then "If you still want to send a
+  feature request, do it at your own risk"; its description in the chooser says the same. The same words in
+  CONTRIBUTING.md ("New features"), README (Links) and the website ("New features"). Never invite ideas or
+  requests in a text again; never take a way of contact away unasked.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
