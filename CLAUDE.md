@@ -7792,6 +7792,15 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FOUND BY THE FIRST RUNS: LibreOrgan opens EVERY MIDI input, so over a loop port it heard its own output - a port
   is taken for one that hands things back once a SYSTEM EXCLUSIVE message of ours returned from it; then each
   returned message is matched against one sent (250 ms) and ignored.
+  STATE: local commit a2194c2 "0.9.162: MIDI panels ...", C:\LibreOrgan\LibreOrgan_0.9.162.exe = the local build,
+  shortcut retargeted, NOT pushed, NOT tagged (his word). RUN against the mock (Rural): names + colours, lamps,
+  tab -> stop, Tutti / X, Set + store + recall (lamp of button 0, displays "00" / "1-" / "11", bank), pages (8
+  positions = 4 pages), own order (swap, automatic), crescendo and a swell from the mock's bars, status variables,
+  ready (38 = 1 then the user's message) and the end (38 = 0 FIRST), the echo of a loop port ignored, the three tabs
+  of the dialog and the monitor pictured. NOT RUN: real hardware, a real mouse in the dialog (drag of positions,
+  Learn, Learn in a row), the classic MIDI learn with an NRPN, the DIN speed limit, the loop guard, a port that
+  comes later, an organ with couplers / several divisions on a panel, Linux / macOS (not compiled - CI).
+  The mock runs on (in "loopMIDI Port 1", out "loopMIDI Port", log %TEMP%\midipanel_live.log).
   HIS GO for the implementation in LibreOrgan: pages at once, crescendo without an option, colours
   user-set (divisions, couplers, tremulants, noises), the monitor inside LibreOrgan.
 
