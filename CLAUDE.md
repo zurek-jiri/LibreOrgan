@@ -5245,6 +5245,24 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   measure how fast a rank's release files decay and set a short "Release xfade" for short (dry) ones by itself (today
   only the Hauptwerk import sets it). (3) SEEN: several files of one key ("036-C.wav" + "036-C_bis.wav", "047-B_b")
   are round-robin takes - Aeoline's differ by up to 3.3 dB in the attack; nothing asked.
+  (4) FILLED PIPES: FIND OUT WHY THE ANTI-ALIASING DOES NOT WORK (the user, 8 Dec 2026 14:35: "pod tónem slyším hodně
+  generovaných mimoběžných harmonických, to je nějaký hloupý regres ... každá filled-pipe má extrémní množství
+  pod-harmonických"). EVIDENCE: his recording C:\Users\doma\Documents\LibreOrgan\LibreRecordings\Organ 2026-12-08
+  14-32-22.wav (13.9 s, recorded 14:32:24-14:32:38 with 0.9.163). FACTS OF THAT SESSION FROM HIS LOG (facts, NOT a
+  cause - nothing analysed yet, the recording was not opened): KevelarIV on division 1 (copies 2-4 a stop, Voxcoel 32),
+  at 14:31:01 F:\Suchy_rejstrik\Samples_srovnane3\Kobrle_novavwes dropped on division 2 (1.41 GB); copy builds:
+  such-Octava 2-261022 0017 108 copies, oktavbas 8 72, subbass 16 72, princip 8 28, Quinta 223 16, oktava 4 14,
+  salicional 8 14, fletna 8 14, gamba 8 12; "Transposition of "such-Octava 2-261022 0017": the files sound at 2' on
+  their own numbers, the name says 1/7' - transposed by 46" = item (1)'s time-stamp bug ("0017" read as 1/7'), so that
+  stop played almost wholly from copies shifted by nearly four octaves; routes on ASIO Fireface USB, 48 000 Hz, buffer
+  512; "Full kernel from: 3000 Hz"; his settings that day: sampleStorageFloat true, resampleOnLoad true,
+  storageSampleRate 48000, compressAutomatic true, transposeMethod 2; his dry source files are 96 kHz WAVs. WHERE TO
+  START (when he says): the recording's spectrum of single filled pipes against their source pipe (the 0.8.162 tools:
+  ORGAN_SELFTEST_RENDER / ORGAN_TEST_RECORD, %TEMP%\alias_check.py, peaks.py, ospc_dump.py for the cache records);
+  which stops and keys he played is NOT known from the log; the earlier lessons: 0.8.161 (makeAntiAliasCopy taps
+  beyond ratio 4), 0.8.162 (images of the linear kernel with 32 kHz storage / a large retune), 0.8.163 retune buses,
+  0.8.164 full kernel for high pipes - "regression" is HIS word, not established; compare with an older exe before
+  calling it one.
 - 0.9.136 (26 Nov 2026, LINUX session; the user's six to-dos + #266 in ONE build, edited in ~/LibreOrgan-linux through
   patch scripts ~/tools/p136/*.py (exact-match replacements, lib.py), the changed files copied back to the NTFS checkout):
   (1) LOCATIONS PRIORITY (his need of the day: "program tvrdohlavě furt bere z disku, který si najde sám"): Locations.txt
