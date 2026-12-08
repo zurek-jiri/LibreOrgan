@@ -5230,6 +5230,21 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
+- TO-DO (8 Dec 2026, the user: "dej to do to-do" - collected, NOT coded; all into ONE build when he says):
+  (1) FOOTAGE FROM A NAME must never read time stamps: his dry folders "02-such-4_violino8-260204_0019" - the trailing
+  "0019" (the time 00:19) went through findTrailingFootage -> compactFootage as 0 + 1/9 = 1/9' (8'/72 passes the
+  harmonic test) and the auto-transposition moved the stop by +48 (98 copies). HIS RULE: "nesmí to brát časová razítka,
+  d6_d4 nebo d6_d6 a tak podobně. Stopové výšky jsou vždycky relativně krátké (ale co 226, 135 a tak, že?)" - blocks
+  of 6 digits + 4 or 6 digits (and the like) are never a footage; the short compact forms (223, 135, 113) stay.
+  Proposed: a digit block with a leading zero is no footage; a number glued to the stop's word earlier in the name
+  ("violino8") wins over anything after it. (2) DRY SETS: Release fade-out / fade-in 110 ms (made for wet sets) on a
+  dry set whose release files decay in ~50 ms (KevelarIV rel99999\059-B.wav: 221 ms, -16 -20 -25 -29 -32 dB per
+  10 ms): the old tone hangs 110 ms into the next attack and the release sample, faded in over 110 ms, is practically
+  not played (measured in his recording of 8 Dec; whether it is what he hears was NOT confirmed - he went back to his
+  cutter: "Ataky jsou prostě ustřižené", i.e. the attacks are cut in his own sample files). Proposed: at the load
+  measure how fast a rank's release files decay and set a short "Release xfade" for short (dry) ones by itself (today
+  only the Hauptwerk import sets it). (3) SEEN: several files of one key ("036-C.wav" + "036-C_bis.wav", "047-B_b")
+  are round-robin takes - Aeoline's differ by up to 3.3 dB in the attack; nothing asked.
 - 0.9.136 (26 Nov 2026, LINUX session; the user's six to-dos + #266 in ONE build, edited in ~/LibreOrgan-linux through
   patch scripts ~/tools/p136/*.py (exact-match replacements, lib.py), the changed files copied back to the NTFS checkout):
   (1) LOCATIONS PRIORITY (his need of the day: "program tvrdohlavě furt bere z disku, který si najde sám"): Locations.txt
@@ -7897,3 +7912,5 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   while the user runs it" is gone. Linux test: `~/tools/linux_test.sh <exe> <seconds>`
   with `CFG=`, `ORGAN_OPEN_STOP_LIST=`, `ORGAN_JACK_BUFFER=`, `ORGAN_SAVE_PORTABLE=` hooks; the activity log is
   `~/.config/LibreOrgan/CrashLogs/activity.log` (Windows: `%APPDATA%\LibreOrgan\CrashLogs\activity.log`).
+
+- TEST HOOK LESSON (8 Dec 2026): ORGAN_LOAD_TREE SAVES the organ into `currentConfigurationFile` 10 s after the load - with the user's settings that is HIS last configuration (settings key "configurationFile"), whatever `configurationsFolder` the test sets: a run of mine overwrote `Documents\LibreOrgan\LibreOrgans\Fleiter, Billerbeck, 8 chan..json` with a dry test organ (put back from its own .bak, equal to the settings state of the same minute but for the path form). A test that loads a tree uses ORGAN_TEST_DROP_FILES (saves nothing) and `-Settings "configurationFile="`; after any hook run look for "organ saved to" / "saved" lines naming a path outside %TEMP%. Also: the user renames / edits his sample folders WHILE I test (KevelarIV lost its time stamps between two runs) - list the folder before every run; and he plays in my test instances (his keyboard reaches them).
