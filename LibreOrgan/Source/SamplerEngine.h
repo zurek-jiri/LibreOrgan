@@ -99,7 +99,15 @@ struct Sample
     // kernel for its first 1.3 s; a dull one (nothing above 6 kHz at -40 dB)
     // has nothing to mirror and keeps the cheap linear kernel.
     bool sincHead = false;
-    int64_t noiseReleaseStart = 0;       // 0.9.146: a noise's release that is the tail of a looped file starts here (frames of this sample)
+    // 0.9.164: an attack sample WITHOUT loops that holds its level (a pipe's tone that simply ends, not a
+    // struck sound that decays) - measured when the file is decoded. The copy of a filled pipe made from it
+    // is laid out like a looped sample's (the timing of the attack alone), never stretched as a whole.
+    bool heldTone = false;
+    // 0.9.164: a release whose sound is gone within a fraction of a second (a dry set): the milliseconds in
+    // which it falls 20 dB from its start (0 = longer than 160 ms or not measured). The sustain-release
+    // crossfade of such a release is no longer than half of that ("Short releases: crossfade ...").
+    float releaseDecayMs = 0.0f;
+    int64_t noiseReleaseStart = 0;      // 0.9.146: a noise's release that is the tail of a looped file starts here (frames of this sample)
     juce::String fileName;               // the file the sample was read from (its name only; copies carry their source's)
 
     Sample(int channels, int64_t frames, double sr, bool asFloat);
@@ -1134,6 +1142,10 @@ public:
     void setTremulantSwapCurve(int choice) { tremulantSwapCurve.store(choice == 2 ? 0.5f : choice == 1 ? 0.75f : 1.0f, std::memory_order_relaxed); }
     void setTremmedReleaseModelPercent(float percent) { tremmedReleaseModelPercent.store(juce::jlimit(0.0f, 100.0f, percent), std::memory_order_relaxed); }
     void setReleasePhaseAlign(bool on) { releasePhaseAlign.store(on, std::memory_order_relaxed); }
+    // 0.9.164: a release that dies away within a fraction of a second (a dry set) is crossfaded with its
+    // sustain no longer than half of its own decay - the global fades (110 ms) are made for wet sets and
+    // would play such a release only once it is nearly silent. Only for stops whose "Release xfade" is x1.
+    void setShortReleaseCrossfade(bool on) { shortReleaseCrossfade.store(on, std::memory_order_relaxed); }
     float getMistuneCorrectCents() const noexcept { return mistuneCorrectCents.load(std::memory_order_relaxed); }
     // 0.9.142: what a release is tuned to its attack by, where the two smpl chunks are off the sound -
     // 0 the rank loudest in the release, 1 the rank loudest in the attack, 2 the smpl chunks alone. New releases take it.
@@ -2007,6 +2019,7 @@ private:
     std::atomic<float> tremulantSwapCurve{ 1.0f };    // the exponent of that crossfade's gains (setTremulantSwapCurve)
     std::atomic<float> tremmedReleaseModelPercent{ 40.0f };
     std::atomic<bool> releasePhaseAlign{ false };
+    std::atomic<bool> shortReleaseCrossfade{ true };   // 0.9.164
     std::atomic<float> windMaxEffect{ 1.0f };    // wind model strength 0..1
     std::atomic<int> fillGroupSize{ 12 };
     std::atomic<int> transposeQuality{ 2 };

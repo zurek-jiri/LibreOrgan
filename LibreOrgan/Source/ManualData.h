@@ -2251,6 +2251,13 @@ static const char* const kManualText_part11 =
     "fundamental later, where it is in phase with the sounding pipe it fades into -\n"
     "the two cannot cancel each other during the crossfade. Travels with the organ.\n"
     "\n"
+    "### Short releases: crossfade no longer than their decay\n"
+    "\n"
+    "On by default. A release that dies away within a fraction of a second (a dry\n"
+    "set) is crossfaded with its pipe in half of its own decay at most; the\n"
+    "*Release fade-out* and *Release fade-in* are made for wet sets. Only for stops\n"
+    "whose *Release xfade* stands at x1. Travels with the organ.\n"
+    "\n"
     "### Filled pipes: resampling quality\n"
     "\n"
     "How a neighbour's sample is played at another pitch while no copy exists:\n"
@@ -2417,6 +2424,8 @@ static const char* const kManualText_part11 =
     "A combination with nothing on is empty. Off by default: an empty one changes\n"
     "nothing. On: it is a general cancel, like *X* (the blower runs on).\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Show the Tutti button\n"
     "\n"
     "On by default. Hidden, its MIDI assignment still works.\n"
@@ -2424,8 +2433,6 @@ static const char* const kManualText_part11 =
     "### Load the last combinations file with the organ\n"
     "\n"
     "On by default. The combinations file (all banks of pistons) last loaded or\n"
-    ;
-static const char* const kManualText_part12 =
     "saved with this organ is read again once the organ is loaded, on top of the\n"
     "combinations the configuration carries. Off: the configuration's own\n"
     "combinations only.\n"
@@ -2619,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "How slowly the shutters follow the pedal (50 to 2000 ms, default 300).\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "### Audio and effects\n"
     "\n"
     "*Audio routing...* opens the [Audio routing](#audio-routing): the sound\n"
@@ -2626,8 +2635,6 @@ static const char* const kManualText_part12 =
     "routes (the division volume among them) are set there, nowhere in this editor.\n"
     "\n"
     "### Random tuning error of pipes\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "(The Divisions dialog says *Allow Random Tuning Error*.) On: the pipes get\n"
     "the small random detune set per stop (*Random pitch error*).\n"
@@ -2821,6 +2828,8 @@ static const char* const kManualText_part13 =
     "unarr for the archives. Builds: Windows 10/11 64-bit; macOS 11+ (Apple\n"
     "silicon) and 10.11+ (Intel); Linux x86-64 with glibc 2.38 or newer.\n"
     "\n"
+    ;
+static const char* const kManualText_part14 =
     "---\n"
     "\n"
     "# 10. Technical details\n"
@@ -2828,8 +2837,6 @@ static const char* const kManualText_part13 =
     "The chapters above link here. Nothing in this part is needed to play.\n"
     "\n"
     "## 10.1 The smpl chunk and the file names\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "The smpl chunk is a small block inside a WAV file that samplers use; most\n"
     "audio editors can write it. LibreOrgan Sampler reads: *MIDI unity note*\n"
@@ -3023,6 +3030,8 @@ static const char* const kManualText_part14 =
     "samples never count on the page file: the loading ends while they are all in\n"
     "the RAM, and on Windows every loaded sample is locked there - the system\n"
     "cannot move it out of the RAM afterwards. The room the copies of the filled pipes will take is left free while\n"
+    ;
+static const char* const kManualText_part15 =
     "the samples load, and the copies themselves stop at the reserve. macOS keeps\n"
     "the sixteenth and the fifth at every size. The stops loaded so far make the\n"
     "instrument; a stop cut in the middle of its files is dropped whole and named\n"
@@ -3030,8 +3039,6 @@ static const char* const kManualText_part14 =
     "already (a reload) is adopted whatever the memory says. The copy build of\n"
     "the filled pipes stops the same way. Before the load the WAV bytes of the\n"
     "trees are estimated against the free memory and a warning is logged; the\n"
-    ;
-static const char* const kManualText_part15 =
     "load is never refused.\n"
     "\n"
     "The \"free\" figure: Windows' available physical memory, Linux's MemAvailable,\n"
@@ -3225,6 +3232,8 @@ static const char* const kManualText_part15 =
     "the library root is relative, only a tree outside it absolute. The voicing is\n"
     "saved automatically and with the configuration; *Save Voicing* / *Load\n"
     "Voicing* exchange it as a file. `MidiPanels.json` holds the MIDI panels of\n"
+    ;
+static const char* const kManualText_part16 =
     "this computer.\n"
     "\n"
     "## 10.14 The MIDI panels on the wire\n"
@@ -3232,8 +3241,6 @@ static const char* const kManualText_part15 =
     "Only what Hauptwerk-compatible hardware already understands is sent - the\n"
     "names, the \"clear\" message and the status messages are Hauptwerk's own, as\n"
     "Tabula Magna and similar hardware read them:\n"
-    ;
-static const char* const kManualText_part16 =
     "\n"
     "- **A switch's state**, by the message set for its lamp: note on / note off,\n"
     "  control change 127 / 0, or an NRPN as four control changes (99 and 98 the\n"

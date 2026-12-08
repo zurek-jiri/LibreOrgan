@@ -2225,6 +2225,13 @@ Off by default. On: a release sample starts up to one period of its
 fundamental later, where it is in phase with the sounding pipe it fades into -
 the two cannot cancel each other during the crossfade. Travels with the organ.
 
+### Short releases: crossfade no longer than their decay
+
+On by default. A release that dies away within a fraction of a second (a dry
+set) is crossfaded with its pipe in half of its own decay at most; the
+*Release fade-out* and *Release fade-in* are made for wet sets. Only for stops
+whose *Release xfade* stands at x1. Travels with the organ.
+
 ### Filled pipes: resampling quality
 
 How a neighbour's sample is played at another pitch while no copy exists:

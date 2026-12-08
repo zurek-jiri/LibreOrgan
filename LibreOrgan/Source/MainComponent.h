@@ -1692,6 +1692,7 @@ private:
     float tremulantSwapMs = 180.0f, tremmedReleaseModelPercent = 40.0f;
     int tremulantSwapCurve = 0;          // 0.9.150: the shape of that crossfade - 0 linear, 1 between the two, 2 equal power; travels with the organ
     bool releasePhaseAlign = false;
+    bool shortReleaseCrossfade = true;          // 0.9.164: a dry set's short releases are crossfaded no longer than their own decay (travels with the organ)
     // What the published README says about the organ (0.8.179): asked once at the portable
     // save, kept in the configuration ("publication") - no "(fill in: ...)" places any more.
     juce::String publicationOrgan, publicationProducer, publicationProduct, publicationLink, publicationAuthor;

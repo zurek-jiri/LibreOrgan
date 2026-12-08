@@ -5230,7 +5230,39 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
-- TO-DO (8 Dec 2026, the user: "dej to do to-do" - collected, NOT coded; all into ONE build when he says):
+- 0.9.164 (8 Dec 2026, the user: "hrál jsem flétnu! Tam není žádný posun transpozice. Ihned to najdi" + "jestli budeš
+  stavět novou verzi, udělej i ostatní to-do zároveň, a dej na gitHub") = THE TO-DO OF 8 Dec BELOW, DONE:
+  (4) THE CAUSE, MEASURED: his recording (keys 86-96 of the flute, 90-96 filled from 83-89 at +7): every filled key has
+  lines at f +- the window rate (key 93: 545.7 and 2945.7 Hz = 1745.7 +- 1200.0, -48 dB) and a comb of finer ones; the
+  copy the engine built (ORGAN_SELFTEST_RENDER "fletna|93|0|<out>|0|127|pure" on the tree, <out>.copy.wav) has exactly
+  those lines, the source 086-D has not. HIS NEW CUTTER WRITES FILES WITHOUT LOOPS (smpl chunk with the pitch, 0 loops;
+  %TEMP%\folder_loops.py <folder> [lo hi] lists format / smpl / loops - Rural's files have 2-4 loops, KevelarIV and
+  Kobrle_novavwes none) and makeResampledPitchCopy (method 2, "timing kept") took `firstLoop < 0` for a struck sound
+  and laid the WHOLE copy out again by wsolaResize (window = 3 periods = 81 frames, hop 40 = 1200 Hz; the windows land
+  on whole frames, the period is no whole number of them). In the code since the first commit - NOT a regression of
+  code: his files changed. NOW `Sample::heldTone` (noteHeldTone at the decode: no loops, >= 0.5 s, the third quarter
+  no more than 3 dB under the second) -> firstLoop := min(frames / 4, 0.35 s): the looped sample's path (upwards
+  nothing = the resampled pipe at its natural length; downwards the speech alone); struck sounds as before. The cache:
+  a set with held tones gets ";heldWithoutLoops=1" on its parameters (inside buildSet: `cacheParametersOfBuild` ->
+  local `cacheParameters`), every other cache file stays valid. After: copy of key 93 = 210510 frames (was 257675),
+  no +-1200 Hz lines. SIDE EFFECT TOLD HIM: a copy made upwards is shorter than its source (the tone of a filled key
+  ends sooner: 4.4 s against 7 s) - only loops in the files cure that. The same WSOLA still works on EVERY release
+  copy and on the attack of every copy made DOWNWARDS (as since 0.8.49) - not touched. The self-test's render WAV
+  (<out>.wav) is the LEFT channel alone: silent when the stop's perspective plays elsewhere - the .copy.wav is the proof.
+  (1) `withoutTimeStamp(name)` before findTrailingFootage (trailing blocks of >= 4 digits joined by single separators,
+  one of >= 6 among them, are cut) + compactFootage refuses a leading zero: "Octava 2-261022 0017" reads 2', no
+  transposition; "fletna 8-260624 2302" reads 8' (it had NO footage before). (2) `Sample::releaseDecayMs`
+  (noteReleaseDecay at the decode of a release and on release copies: 5 ms windows over 0.4 s, the ms after which the
+  level is 20 dB under its start and stays 15 dB under; kept when <= 160 ms) -> at the release voice's start the
+  fade-in and the sounding attack's `releaseFadeMsRequested` are capped at max(8 ms, half of it), only while
+  `stop->releaseCrossfade == 1` and the setting "Short releases: crossfade no longer than their decay"
+  (`shortReleaseCrossfade`, configuration key, default on; Editor toggle after "Release starts in the phase of its
+  attack", GLOBAL RESET, manual ###) is on. MEASURED (flute key 60 through ORGAN_TEST_DROP_FILES + ORGAN_TEST_RECORD,
+  %TEMP%\rel_env.py <wav>): the tone falls 6 dB in 20 ms (40 ms with the rule off), 12 dB in 40 ms (70 ms); whether it
+  is what he heard is NOT known. (3) round-robin takes: nothing done. NOT run: a struck set (harpsichord) for
+  "unchanged", a downward fill of a loop-less held tone, a wet set for "no cap", Linux / macOS. SEEN, NOT TOUCHED:
+  the self-test's tuning line calls the flute "celeste 7.13 beats/s".
+  THE OLD TO-DO TEXT (8 Dec 2026, the user: "dej to do to-do"):
   (1) FOOTAGE FROM A NAME must never read time stamps: his dry folders "02-such-4_violino8-260204_0019" - the trailing
   "0019" (the time 00:19) went through findTrailingFootage -> compactFootage as 0 + 1/9 = 1/9' (8'/72 passes the
   harmonic test) and the auto-transposition moved the stop by +48 (98 copies). HIS RULE: "nesmí to brát časová razítka,

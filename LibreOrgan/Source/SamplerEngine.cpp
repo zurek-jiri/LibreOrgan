@@ -7925,7 +7925,22 @@ struct SamplerEngine::Impl
             v.couplingUsed = false;
             v.coupledPitchCents = 0.0f;
             v.couplingTotalSamples = 1;
-            v.fadeInTotal = (uint32_t)juce::jmax(0.0, releaseFadeIn * fadeScale(rank, pipe) * stop->releaseCrossfade * 0.001 * rate);   // x the voicing's multiplier (0.9.62)
+            double fadeInMs = (double)releaseFadeIn * fadeScale(rank, pipe) * stop->releaseCrossfade;   // x the voicing's multiplier (0.9.62)
+            // 0.9.164: a release that is gone within a fraction of a second (a dry set, Sample::releaseDecayMs):
+            // the global fades are made for wet sets - over 110 ms the old tone hangs into the next one and the
+            // release is faded in only once it is nearly silent. The crossfade is no longer than half of the
+            // release's own decay (8 ms at least); only while the stop's "Release xfade" stands at x1.
+            if (releaseSample->releaseDecayMs > 0.0f && stop->releaseCrossfade == 1.0f && owner.shortReleaseCrossfade.load(std::memory_order_relaxed))
+            {
+                const float cap = juce::jmax(8.0f, releaseSample->releaseDecayMs * 0.5f);
+                fadeInMs = juce::jmin(fadeInMs, (double)cap);
+                if (attackVoice != 0xffffffffu)
+                {
+                    auto& fadeOut = voices[(size_t)attackVoice].releaseFadeMsRequested;   // the sustain it replaces (asked for a moment ago)
+                    if (fadeOut.load(std::memory_order_relaxed) > cap) fadeOut.store(cap, std::memory_order_relaxed);
+                }
+            }
+            v.fadeInTotal = (uint32_t)juce::jmax(0.0, fadeInMs * 0.001 * rate);
             v.fadeInRemaining = v.fadeInTotal;
             v.attackBoost = juce::Decibels::decibelsToGain(routeOwner(stop)->gainDb);
             v.attackHold = (uint32_t)juce::jmax(0.0, routeOwner(stop)->attackMs * 0.001 * rate);
@@ -10826,6 +10841,73 @@ namespace
         return copy;
     }
 
+    // 0.9.164: an attack sample without loops that HOLDS its level - a pipe's tone that simply ends (the user's
+    // dry sets cut without loops), not a struck sound that decays (a harpsichord, a chime): the third quarter
+    // of the sample is no more than 3 dB under the second. Told when the file is decoded (Sample::heldTone);
+    // the copy of a filled pipe then gets the timing of a looped sample.
+    void noteHeldTone(Sample& s)
+    {
+        s.heldTone = false;
+        const int64_t frames = s.numFrames;
+        if (!s.loops.empty() || s.sampleRate <= 0.0 || frames < (int64_t)(0.5 * s.sampleRate)) return;
+        std::vector<int16_t> scratch;
+        std::vector<float> scratch32;
+        double second = 0.0, third = 0.0;
+        for (int ch = 0; ch < s.numChannels; ++ch)
+        {
+            const float* f = s.storesFloat ? s.read32(ch, scratch32) : nullptr;
+            const int16_t* d = s.storesFloat ? nullptr : s.read16(ch, scratch);
+            for (int64_t i = frames / 4; i < frames * 3 / 4; ++i)
+            {
+                const double x = f != nullptr ? (double)f[i] : (double)d[i] / 32768.0;
+                (i < frames / 2 ? second : third) += x * x;
+            }
+        }
+        s.heldTone = second > 1.0e-9 && third >= second * 0.5;
+    }
+
+    // 0.9.164: how fast a release dies away (Sample::releaseDecayMs): the level in windows of 5 ms over its
+    // first 0.4 s; the milliseconds after which it is 20 dB under its start (the loudest of the first four
+    // windows) and stays 15 dB under it. Kept only for a short one (160 ms at most - a dry set; a wet set's
+    // release takes far longer and gets 0 = the global crossfade as ever).
+    void noteReleaseDecay(Sample& s)
+    {
+        s.releaseDecayMs = 0.0f;
+        const int64_t frames = s.numFrames;
+        if (s.sampleRate <= 0.0 || frames < 64) return;
+        const int window = juce::jmax(16, (int)(0.005 * s.sampleRate));
+        const int count = (int)(juce::jmin(frames, (int64_t)(0.4 * s.sampleRate)) / window);
+        if (count < 4) return;
+        std::vector<double> power((size_t)count, 0.0);
+        std::vector<int16_t> scratch;
+        std::vector<float> scratch32;
+        for (int ch = 0; ch < s.numChannels; ++ch)
+        {
+            const float* f = s.storesFloat ? s.read32(ch, scratch32) : nullptr;
+            const int16_t* d = s.storesFloat ? nullptr : s.read16(ch, scratch);
+            for (int w = 0; w < count; ++w)
+                for (int i = 0; i < window; ++i)
+                {
+                    const int64_t index = (int64_t)w * window + i;
+                    const double x = f != nullptr ? (double)f[index] : (double)d[index] / 32768.0;
+                    power[(size_t)w] += x * x;
+                }
+        }
+        const double start = juce::jmax(juce::jmax(power[0], power[1]), juce::jmax(power[2], power[3]));
+        if (start <= 1.0e-9) return;
+        const double windowMs = 1000.0 * window / s.sampleRate;
+        for (int w = 1; w < count; ++w)
+        {
+            if (power[(size_t)w] >= start * 0.01) continue;
+            bool stays = true;
+            for (int later = w + 1; later < count && stays; ++later) stays = power[(size_t)later] < start * 0.0316;
+            if (!stays) continue;
+            const double ms = w * windowMs;
+            if (ms <= 160.0) s.releaseDecayMs = (float)ms;
+            return;
+        }
+    }
+
     // Runs fn(index, thread) for index 0..count-1 on up to 16 threads (the loader
     // decodes files with it, the copies of filled pipes are shifted with it).
     template <typename Fn>
@@ -11510,6 +11592,14 @@ namespace
             // loops are never touched (periodic - their length is a matter of pitch).
             int64_t firstLoop = -1;
             for (const auto& loop : source.loops) if (firstLoop < 0 || loop.start < firstLoop) firstLoop = loop.start;
+            // 0.9.164: a HELD tone without loops (Sample::heldTone - the user's dry sets cut without loops) is no
+            // struck sound: laying the whole of it out again by overlap-add, in windows of three periods, put
+            // lines beside every partial of the copy (the windows land on whole frames, the pipe's period is no
+            // whole number of them: sidebands at the window rate, 1200 Hz from a 1746 Hz tone at -48 dB, and the
+            // pipe's breath repeated). It is laid out as a looped sample: the speech alone (its first 0.35 s),
+            // downwards only; upwards nothing - the copy is the resampled pipe.
+            if (!release && firstLoop < 0 && source.heldTone)
+                firstLoop = juce::jmin<int64_t>(frames / 4, (int64_t)std::llround(0.35 * source.sampleRate));
             if (release || firstLoop < 0)
             {
                 const double keep = std::pow(1.0 / ratio, 1.0 - (release ? releaseShare : attackShare));
@@ -12792,7 +12882,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
         }
         const bool keepLoudness = transposeKeepLoudness.load(std::memory_order_relaxed);
         const bool cacheOn = copyCacheEnabled.load(std::memory_order_acquire) && copyCacheDir != juce::File();
-        const juce::String cacheParameters = cacheOn ? copyParametersKey() : juce::String();
+        const juce::String cacheParametersOfBuild = cacheOn ? copyParametersKey() : juce::String();
         // The gain that would put a release copy at the level the source's release
         // has against the source's sustain (every method leaves the start of a
         // release at its own level, up to 6 dB off, measured). Only measured here
@@ -12864,6 +12954,17 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
             std::map<int, CopyCacheRecord> cacheIndex;
             bool computedAny = false;
             int computedCount = 0;   // pipes computed (not read from the cache) in this build
+            // 0.9.164: a set with held tones without loops is built another way than before (see
+            // makeResampledPitchCopy) - its cache file has parameters of its own, so the copies made the old
+            // way are not read again; every other set's file stays valid.
+            juce::String cacheParameters = cacheParametersOfBuild;
+            if (cacheOn && !releases && method == 2)
+            {
+                bool held = false;
+                const juce::ScopedLock sl(controlLock);
+                for (const auto& list : samplesByNote) for (const auto& s : list) held = held || (s != nullptr && s->heldTone);
+                if (held) cacheParameters << ";heldWithoutLoops=1";
+            }
             if (cacheOn)
             {
                 cacheFile = copyCacheFileFor(copyCacheDir, *rank, setTag);
@@ -12934,6 +13035,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                         {
                             copyCacheHits.fetch_add(1, std::memory_order_relaxed);
                             if (crossfade > 0.0) for (auto& copy : copies) applyCopyLoopCrossfade(*copy, crossfade);
+                            if (releases) for (auto& copy : copies) noteReleaseDecay(*copy);   // 0.9.164
                             for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, pipe, stop->tremmedManual >= 0, stop->storageSignature.endsWith(", packed"));
                             fresh[pipe] = std::move(copies);
                             stop->copiesDone.fetch_add(1, std::memory_order_relaxed);
@@ -12996,6 +13098,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                 if (copies.empty()) return;
                 if (releases && method >= 1) releaseLevelGain(rank, task.pipe, task.source, samplesByNote, copies);
                 if (crossfade > 0.0) for (auto& copy : copies) applyCopyLoopCrossfade(*copy, crossfade);
+                if (releases) for (auto& copy : copies) noteReleaseDecay(*copy);   // 0.9.164
                 for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, task.pipe, stop->tremmedManual >= 0, stop->storageSignature.endsWith(", packed"));
                 results[(size_t)index] = std::move(copies);
                 computed.fetch_add(1, std::memory_order_relaxed);
@@ -13858,6 +13961,7 @@ namespace
     bool compactFootage(const juce::String& digits, double& feet)
     {
         if (digits.length() < 2 || digits.length() > 4) return false;
+        if (digits[0] == '0') return false;   // 0.9.164: "0019" is a time of day (00:19), never 1/9'
         const int den = digits[digits.length() - 1] - '0';
         const int num = digits[digits.length() - 2] - '0';
         if ((den != 3 && den != 5 && den != 7 && den != 9) || num < 1 || num >= den) return false;
@@ -13873,9 +13977,33 @@ namespace
     // A footage written as a bare number at the end of a name ("Fletna 8",
     // "Kvinta 2 2/3", "Larigot 113"): the character range and the length in feet;
     // 'compact' tells that the digits were the spaceless mutation form.
-    bool findTrailingFootage(const juce::String& name, int& start, int& end, double& feet, bool* compact = nullptr)
+    // 0.9.164 (the user's rule: "nesmí to brát časová razítka, d6_d4 nebo d6_d6 a tak podobně"): a time stamp at
+    // the end of a name - blocks of four or more digits joined by single separators, a date of six or more
+    // digits among them ("Octava 2-261022 0017", "violino 8-260204_0019") - is cut off before a footage is
+    // looked for: "0017" was read as the spaceless 1/7' and the stop transposed by 46 semitones. A lone short
+    // block ("Larigot 113", "Quinte 1023") is no time stamp.
+    juce::String withoutTimeStamp(const juce::String& name)
     {
         const juce::String trimmed = name.trimEnd();
+        int cut = trimmed.length();
+        bool date = false;
+        for (int j = trimmed.length() - 1; j >= 0;)
+        {
+            int digits = 0;
+            while (j >= 0 && juce::CharacterFunctions::isDigit(trimmed[j])) { --j; ++digits; }
+            if (digits < 4 || j < 0) break;
+            const juce::juce_wchar separator = trimmed[j];
+            if (separator != ' ' && separator != '-' && separator != '_' && separator != '.') break;
+            date = date || digits >= 6;
+            cut = j;
+            --j;
+        }
+        return date ? trimmed.substring(0, cut) : trimmed;
+    }
+
+    bool findTrailingFootage(const juce::String& name, int& start, int& end, double& feet, bool* compact = nullptr)
+    {
+        const juce::String trimmed = withoutTimeStamp(name).trimEnd();
         int j = trimmed.length() - 1;
         if (j < 0 || !juce::CharacterFunctions::isDigit(trimmed[j])) return false;
         const int tokenEnd = j + 1;
@@ -15284,10 +15412,12 @@ void SamplerEngine::loadSamplesIntoStop(Stop* stop, const juce::File& folder, bo
                 : entries[(size_t)index].file.getSize(), std::memory_order_relaxed);
             entries[(size_t)index].data.reset();   // the archive bytes go as soon as the sample is decoded
             if (isRelease && decoded[(size_t)index] != nullptr) decoded[(size_t)index]->smplPitchInFile = decoded[(size_t)index]->smplPitch;   // 0.9.134: for the layer offsets
+            if (isRelease && decoded[(size_t)index] != nullptr) noteReleaseDecay(*decoded[(size_t)index]);   // 0.9.164: a dry set's short release
             if (!isRelease && decoded[(size_t)index] != nullptr)
             {
                 Sample& s = *decoded[(size_t)index];
                 s.smplPitchInFile = s.smplPitch;
+                noteHeldTone(s);   // 0.9.164: a held tone without loops (the copies of filled pipes)
                 const bool hasSmpl = std::isfinite(s.smplPitch);
                 if (measurePitch)
                 {

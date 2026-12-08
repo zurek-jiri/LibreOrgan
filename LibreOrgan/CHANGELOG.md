@@ -12,6 +12,26 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.164] - 2026-12-08
+
+### Fixed
+- Filled pipes of samples without loops: every such pipe carried a row of foreign partials beside and under its tone
+  (a flute's top keys: lines 1200 Hz from a 1746 Hz tone, 48 dB under it, and a rattle of finer ones). A sample
+  without loops was taken for a struck sound and the whole of its copy was laid out again in time, in windows of
+  three periods; a pipe's held tone does not survive that. A held tone without loops is now treated like a looped
+  one: the copy is the resampled pipe, only the speech of a copy made downwards is timed. Struck sounds (a
+  harpsichord, chimes) are built as before. The copies of such stops are built anew once.
+- A time stamp at the end of a folder's name is no footage: "Octava2-261022_0017" was read as 1/7' ("0017") and the
+  stop transposed by 46 semitones; "fletna8-260624_2302" had no footage at all. Blocks of four or more digits with
+  a date among them are left out, and a number that begins with a zero is never a spaceless mutation footage.
+
+### Added
+- "Short releases: crossfade no longer than their decay" (Configuration Editor, Advanced global audio; on by
+  default, travels with the organ): a release that dies away within a fraction of a second - a dry set - is
+  crossfaded with its pipe in half of its own decay at most. The release fades of 110 ms are made for wet sets: with
+  them the old tone hung on into the next one and the dry release was played only once it was nearly silent. Stops
+  whose "Release xfade" is not x1 keep what they were given.
+
 ## [0.9.163] - 2026-12-06
 
 ### Added

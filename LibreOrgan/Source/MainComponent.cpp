@@ -30916,6 +30916,8 @@ void MainComponent::loadSettings()
     engine.setTremmedReleaseModelPercent(tremmedReleaseModelPercent);
     releasePhaseAlign = (bool)parsed.getProperty("releasePhaseAlign", false);
     engine.setReleasePhaseAlign(releasePhaseAlign);
+    shortReleaseCrossfade = (bool)parsed.getProperty("shortReleaseCrossfade", true);   // 0.9.164
+    engine.setShortReleaseCrossfade(shortReleaseCrossfade);
     if (auto* publication = parsed.getProperty("publication", juce::var()).getDynamicObject())   // 0.8.179: the README's details travel with the organ
     {
         publicationOrgan = publication->getProperty("organ").toString();
@@ -31960,6 +31962,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("tremulantSwapCurve", tremulantSwapCurve);
     obj->setProperty("tremmedReleaseModelPercent", tremmedReleaseModelPercent);
     obj->setProperty("releasePhaseAlign", releasePhaseAlign);
+    obj->setProperty("shortReleaseCrossfade", shortReleaseCrossfade);   // 0.9.164
     {
         auto* publication = new juce::DynamicObject();   // 0.8.179: what the published README says, asked at the portable save
         publication->setProperty("organ", publicationOrgan);
@@ -35990,6 +35993,8 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     engine.setVelocityPlainStrict(false);
     measurePipePitch = true;
     engine.setMeasurePipePitch(true);
+    shortReleaseCrossfade = true;   // 0.9.164
+    engine.setShortReleaseCrossfade(true);
     releaseTuneBy = 0;
     engine.setReleaseTuneMode(0);
     velocityShelfDb = 9.0f; velocityShelfMs = 180.0f;
@@ -39740,6 +39745,16 @@ void MainComponent::showConfigurationEditor()
                 "On: a release sample starts up to one period of its fundamental later, where it is in phase with the sounding pipe it fades into - "
                 "the two cannot cancel each other during the crossfade. Off (default): the release starts at its beginning. Travels with the organ; the next key releases follow it.",
                 "Release starts in the phase of its attack");
+            addToggle("Short releases: crossfade no longer than their decay", o.shortReleaseCrossfade, [&o](bool state)
+                {
+                    o.shortReleaseCrossfade = state;
+                    o.engine.setShortReleaseCrossfade(state);
+                    o.saveSettings();
+                },
+                "On (default): a release that dies away within a fraction of a second (a dry set) is crossfaded with its pipe in half of its own decay at most - "
+                "the Release fade-out and fade-in are made for wet sets and would let the tone hang on and play such a release only once it is nearly silent. "
+                "Only for stops whose Release xfade stands at x1. Travels with the organ; the next key releases follow it.",
+                "Short releases: crossfade no longer than their decay");
 
             // --- Filled pipes (0.8.228: a subsection of its own, the combos, the sliders, the switches, the cache)
             addSection("Filled pipes", true, true, 2);
