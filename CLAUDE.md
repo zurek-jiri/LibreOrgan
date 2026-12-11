@@ -5258,7 +5258,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   address" (the display announces itself), Learn buttons instead of typed "cc 16 1"; (b) "such" / "suchy" as words
   of the perspective Dry in the scan's learning (today a head "02-such-" has no perspective word: the stops stay
   default with the head in their names; he can add "02-such-" to the Dry line by hand); (c) the longest prefix wins
-  over the order of the lines. I used a home-made exact-once replace function for six source edits (the 28 Nov rule
+  over the order of the lines. HIS ANSWERS THE SAME DAY (nothing coded, v0.9.165 released: CI green on all five,
+  Intel mac "late symbols: 0"): the card design liked; COLOUR PER FUNCTION, never per display ("crescendo mohu chtít
+  jinou barvu než swell"); the tab name "Numbers" refused ("debilní popisek") - second picture
+  F:\temp\navrh12_displeje.png (%TEMP%\mock_displays2.py): tabs Positions / Text displays / "Pedals, faders, bars" /
+  Colours, a colour dot per thing from a function table on the Colours tab, a display of one backlight takes the
+  colour of the thing that changed last, the display's TYPE as a choice; a unit that takes text AND a number is
+  entered on both tabs (text to its address, the number by its MIDI message - independent). SOWA'S DISPLAYS
+  (midi-hardware.com, read 11 Dec 2026): MiDisp (2 x 16, backlight colour follows the message's colour, MiDisp >= 2.0),
+  MiDisp3 (41 x 15 mm colour TFT label, 8 colours, 3 font sizes chosen by SPECIAL CHARACTERS in the text - codes not
+  published, ask Mr. Sowa; a switch input + an LED on a MIDI note; 100 in a chain), MiDisp3C (47 x 20 mm, one font),
+  KWIKAMO (8 x 16, addressed as 4 displays with 4 consecutive ids, 8 note-driven marks at its sides, 4 contacts);
+  all behind MRG2 >= 2.4 / MIDI128 / MBBS, ids 00-99 (LCD001 = id 000), set by KEYPAD #914; they take the display
+  message we send already - "native support" = types in the dialog and the mock (KWIKAMO as one 8-line unit with its
+  marks, the MiDisp3 colour / size codes once known). ON "prefixes were written by themselves": read from the
+  code - they are: two heads with the same stops in one tree, a head on ALL folders that holds a perspective word
+  (direct diffuse distant dir dif rea rear far near close dry wet front ab ortf dist surr amb), a further perspective
+  of the loaded organ (tuning gate), a definition's import, the tables' columns; a lone head WITHOUT such a word is
+  never taken (0.8.223: "HW_" / "Ped_"); "such" is no word of the list, and until 0.9.165 the bare "02-" also made
+  `patternMatches` skip those folders as "known" - so his tree learns nothing. I had told him to add it by hand
+  instead of saying the list lacks his word: say what the automatic rule lacks first. I used a home-made exact-once replace function for six source edits (the 28 Nov rule
   says the Edit tool): checked by git diff, nothing else touched - use Edit.
 - 0.9.164 (8 Dec 2026, the user: "hrál jsem flétnu! Tam není žádný posun transpozice. Ihned to najdi" + "jestli budeš
   stavět novou verzi, udělej i ostatní to-do zároveň, a dej na gitHub") = THE TO-DO OF 8 Dec BELOW, DONE:
