@@ -25277,6 +25277,7 @@ std::map<juce::String, juce::String> MainComponent::perspectiveHeadsOfEntries(co
         for (int i = 1; i <= common && i < first.length(); ++i)
             if (isSep(first[i - 1]) && !isSep(first[i])) cut = i;   // the head ends right after a separator run
         if (cut == 0) continue;
+        if (SamplerEngine::barePerspectivePrefix(first.substring(0, cut))) continue;   // "02-" over "02-diffuse-" and "02-difMk2H-": a number, no perspective
         bool stemsLeft = true;
         for (const auto& n : names) if (n.length() <= cut) stemsLeft = false;
         if (stemsLeft) heads[perspective] = first.substring(0, cut);
@@ -25405,7 +25406,7 @@ MainComponent::PerspectiveMatch MainComponent::matchFoldersAsPerspective(const s
             if (cutN > 0 && !isSep(n[cutN - 1])) continue;        // a head that ends inside a word is no prefix ("Principal16" / "Principal8" share "al8"? no: "ipal8" cut mid-word)
             if (cutB > 0 && !isSep(b.name[cutB - 1])) continue;
             const juce::String headN = n.substring(0, cutN), headB = b.name.substring(0, cutB);
-            if (headN.isEmpty() || headN.equalsIgnoreCase(headB)) continue;   // no prefix, or the same prefix = the same perspective
+            if (headN.isEmpty() || headN.equalsIgnoreCase(headB) || SamplerEngine::barePerspectivePrefix(headN)) continue;   // no prefix, the same prefix = the same perspective, or a number alone
             if (headB.isNotEmpty())
             {
                 // The ending must be the base folder's whole stem: its head is a known prefix - or
@@ -25719,6 +25720,7 @@ juce::String MainComponent::perspectiveLabelForHead(const juce::String& head, co
 std::vector<juce::String> MainComponent::patternsWithHead(const std::vector<juce::String>& patterns, const juce::String& label, const juce::String& head)
 {
     std::vector<juce::String> result = patterns;
+    if (SamplerEngine::barePerspectivePrefix(head)) return result;   // a number alone is never a perspective's prefix
     for (auto& line : result)
     {
         auto tokens = juce::StringArray::fromTokens(line, ";", "");
@@ -31825,8 +31827,8 @@ void MainComponent::rememberPatterns(bool exact)
     }
     // 0.9.65: by prefix, Patterns.json's own lines FIRST - what the user wrote keeps its prefixes, the
     // organ's new prefixes join their labels, a prefix of another label there stays where it is.
-    obj->setProperty("perspectivePatterns", patternsVar(exact ? engine.getPerspectivePatterns()
-        : mergedPerspectiveLines(patternsOf(stored, "perspectivePatterns"), engine.getPerspectivePatterns())));
+    obj->setProperty("perspectivePatterns", patternsVar(SamplerEngine::perspectiveLinesWithoutBarePrefixes(exact ? engine.getPerspectivePatterns()
+        : mergedPerspectiveLines(patternsOf(stored, "perspectivePatterns"), engine.getPerspectivePatterns()))));
     // 0.9.35: the default ignored patterns this file has seen - a default added in a later
     // version joins the list ONCE (mergeApplicationPatterns); one the user removed stays removed.
     obj->setProperty("ignoredDefaultsSeen", patternsVar(SamplerEngine::defaultIgnoredPatterns()));

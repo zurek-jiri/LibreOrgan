@@ -5230,6 +5230,36 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
+- 0.9.165 (11 Dec 2026, Windows; the user: Sowa's displays that alternate by what is changing - "Ano, to udělej a dej na
+  GitHub"; Kevelaer's dry stops under Diffuse - "do perspektiv se nesmí dostat jen holé číslo. Nikdy. Musí tam být
+  nějaký string"): (1) A LINE OF A DISPLAY TAKES SEVERAL THINGS: MidiPanel.h `LineItem {item, text, division}`,
+  `Line : LineItem { std::vector<LineItem> more; }` (JSON "more" on line1 / line2, 8 at most), `MidiPanelHost::shownLine
+  (panel, address, lineNumber, line)` = the thing whose TEXT changed last (`Panel::lineSeen` keyed address / line /
+  index, `lineStamp`); until anything changes the first; a thing that shows nothing now gives way to the one before;
+  the meters (`isMeter`) never take a line. Dialog: `placeLineThing`, `DisplayRow::More` rows hung under the line's
+  first thing (18 px in, a drawn bracket), "+" at the line's end (`more1` / `more2`, testName "more <display> <line>",
+  a new one continues: Swell I -> Swell II, else crescendo / combination), `wantedHeight()`; the two captions of the
+  tab rewritten ("Numbers instead of text, for hardware without a text display ..." - he had not understood "Values
+  sent as a number"). RUN against the mock (%TEMP%\midi0165\panels_src.json: display 41 line 1 Swell I + II, line 2
+  crescendo + combination + DSP): 'Swell I. 40 %' -> 'Swell II. 70 %' -> 'Swell I. 20 %', 'Crescendo 50 %' -> 'Comb 02'
+  -> 'Crescendo 20 %'; the "+" by ORGAN_TEST_MOUSE "more 1 1|click" pictured. NOT run: real hardware, a real mouse,
+  Linux / macOS. (2) THE RULE: A PERSPECTIVE PREFIX NEEDS A LETTER. The cause, from his Patterns.json and log: the
+  line "Diffuse" held the bare prefix "02-" (most likely perspectiveHeadsOfEntries: the common head of "02-diffuse-"
+  and "02-difMk2H-" folders of one column - when it was learned is NOT in the logs) and `stripPerspectivePrefix`
+  (first line in order, first pattern that fits) gave every folder "02-such-4_..." to Diffuse.
+  `SamplerEngine::barePerspectivePrefix` (no a-z / A-Z / non-ASCII character), `perspectiveLinesWithoutBarePrefixes`
+  (the label, token 0, always stays), `setPerspectivePatterns` (in the .cpp now: drops them whoever brings them,
+  logged "Perspective patterns: 02- (Diffuse) taken out"), the scan's candidates, perspectiveHeadsOfEntries,
+  patternsWithHead, matchFoldersAsPerspective and rememberPatterns (Patterns.json) all refuse one. RUN: his Kevelaer
+  tree dropped with "02-" still in Patterns.json -> "taken out", every stop "[default]", named "02-such-4 AeolineLab"
+  (the whole folder name: no prefix is cut now). PROPOSED, NOT coded (his word): (a) the DIALOG REDESIGN, picture
+  F:\temp\navrh11_displeje.png by %TEMP%\mock_displays.py - three tabs (Positions / Displays / Numbers), a display =
+  a card with "Line 1" / "Line 2" and their things hung under them, a live preview of the two lines, "Show its
+  address" (the display announces itself), Learn buttons instead of typed "cc 16 1"; (b) "such" / "suchy" as words
+  of the perspective Dry in the scan's learning (today a head "02-such-" has no perspective word: the stops stay
+  default with the head in their names; he can add "02-such-" to the Dry line by hand); (c) the longest prefix wins
+  over the order of the lines. I used a home-made exact-once replace function for six source edits (the 28 Nov rule
+  says the Edit tool): checked by git diff, nothing else touched - use Edit.
 - 0.9.164 (8 Dec 2026, the user: "hrál jsem flétnu! Tam není žádný posun transpozice. Ihned to najdi" + "jestli budeš
   stavět novou verzi, udělej i ostatní to-do zároveň, a dej na gitHub") = THE TO-DO OF 8 Dec BELOW, DONE:
   (4) THE CAUSE, MEASURED: his recording (keys 86-96 of the flute, 90-96 filled from 83-89 at +7): every filled key has

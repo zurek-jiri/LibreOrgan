@@ -1720,9 +1720,12 @@ static const char* const kManualText_part8 =
     "or as a bar, the polyphony, a fixed text. *Combination: the number alone*\n"
     "and *Bank: the number alone* are for displays that show nothing else; the\n"
     "combination reads as on the console - \"314\", and \"31-\" while no button of\n"
-    "bank 31 is chosen yet. A *value* goes out as a number (a bar of lamps, a\n"
-    "motor fader, a number display for the combination or the bank) and comes in\n"
-    "from a pedal or a fader.\n"
+    "bank 31 is chosen yet. The **+** at the end of a line adds another thing\n"
+    "to it: the line then shows the one of its things that changed last - Swell I\n"
+    "and Swell II on one display, the crescendo and the combination on another.\n"
+    "A *value* is a number instead of a text, for hardware without a text display\n"
+    "(a bar of lamps, a motor fader, a number display for the combination or the\n"
+    "bank): it goes out as a MIDI number and comes in from a pedal or a fader.\n"
     "\n"
     "**Colours.** A name is sent with one of eight colours: one for each\n"
     "division, for couplers, tremulants, noises and buttons.\n"
@@ -1815,11 +1818,11 @@ static const char* const kManualText_part8 =
     "section.\n"
     "\n"
     "---\n"
+    ;
+static const char* const kManualText_part9 =
     "\n"
     "# 8. Configuration Editor reference\n"
     "\n"
-    ;
-static const char* const kManualText_part9 =
     "*Configuration Editor* (top bar) holds every setting in one scrolling dialog:\n"
     "Engine, Global sound, Advanced global audio (with its Filled pipes\n"
     "subsection), Console (with Top bar), Folder name patterns, and one section\n"
@@ -2017,11 +2020,11 @@ static const char* const kManualText_part9 =
     "### Release played from\n"
     "\n"
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
+    ;
+static const char* const kManualText_part10 =
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
     "than the setting is not played at all - the key ends with the sustain fade\n"
     "alone. Heard at once.\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "### Attack minimum time\n"
     "\n"
@@ -2219,11 +2222,11 @@ static const char* const kManualText_part10 =
     "\n"
     "The share of starting pipes the coupling passes over - they keep the detune they\n"
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
+    ;
+static const char* const kManualText_part11 =
     "organ.\n"
     "\n"
     "### Pipe coupling: farthest pitch offset to pull\n"
-    ;
-static const char* const kManualText_part11 =
     "\n"
     "A sounding pipe pulls a starting one only when the pure interval with it lies\n"
     "within this of where the starting pipe would otherwise settle (default\n"
@@ -2421,11 +2424,11 @@ static const char* const kManualText_part11 =
     "\n"
     "### An empty piston switches everything off\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "A combination with nothing on is empty. Off by default: an empty one changes\n"
     "nothing. On: it is a general cancel, like *X* (the blower runs on).\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Show the Tutti button\n"
     "\n"
     "On by default. Hidden, its MIDI assignment still works.\n"
@@ -2548,7 +2551,8 @@ static const char* const kManualText_part12 =
     "noted in Messages and the organ's own line applies); a perspective renamed in\n"
     "the Stop List (double-click the column header) renames the line. A Hauptwerk\n"
     "definition's ranks without a perspective in their names take these prefixes\n"
-    "at the import too.\n"
+    "at the import too. A prefix needs a letter: a number alone (\"02-\") is never\n"
+    "kept - it would take every folder that begins with it.\n"
     "\n"
     "## 8.6 Division sections (Pedal, Manual I ... Manual VII)\n"
     "\n"
@@ -2622,12 +2626,12 @@ static const char* const kManualText_part12 =
     "How much quieter the division is with the box closed (0 to 60 dB, default\n"
     "13).\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "### Swell: shutter inertia (settling time)\n"
     "\n"
     "How slowly the shutters follow the pedal (50 to 2000 ms, default 300).\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Audio and effects\n"
     "\n"
     "*Audio routing...* opens the [Audio routing](#audio-routing): the sound\n"
@@ -2824,12 +2828,12 @@ static const char* const kManualText_part13 =
     "and every release is built there. *About & licences...* shows the program's\n"
     "licence and those of the software it contains: JUCE (AGPLv3), the Steinberg\n"
     "ASIO SDK (GPLv3 option; ASIO is a trademark of Steinberg Media Technologies\n"
+    ;
+static const char* const kManualText_part14 =
     "GmbH), Signalsmith Stretch and Signalsmith Linear (MIT), libarchive and\n"
     "unarr for the archives. Builds: Windows 10/11 64-bit; macOS 11+ (Apple\n"
     "silicon) and 10.11+ (Intel); Linux x86-64 with glibc 2.38 or newer.\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "---\n"
     "\n"
     "# 10. Technical details\n"
@@ -3026,12 +3030,12 @@ static const char* const kManualText_part14 =
     "by more than 256 MB since the load began (on macOS the compressor growing that\n"
     "much while less than twice the reserve is free; on Windows 1 GB of the program\n"
     "taken out of its working set), the macOS kernel reporting memory pressure, or\n"
+    ;
+static const char* const kManualText_part15 =
     "on Windows the commit limit (RAM and page file together) nearly reached. The\n"
     "samples never count on the page file: the loading ends while they are all in\n"
     "the RAM, and on Windows every loaded sample is locked there - the system\n"
     "cannot move it out of the RAM afterwards. The room the copies of the filled pipes will take is left free while\n"
-    ;
-static const char* const kManualText_part15 =
     "the samples load, and the copies themselves stop at the reserve. macOS keeps\n"
     "the sixteenth and the fifth at every size. The stops loaded so far make the\n"
     "instrument; a stop cut in the middle of its files is dropped whole and named\n"
@@ -3228,12 +3232,12 @@ static const char* const kManualText_part15 =
     "`.json.bak`, `Publish/` with the exports, `../LibreRecordings` by default.\n"
     "A configuration file holds only what the instrument uses now - the divisions\n"
     "in use, the routes that exist and their settings; a route no stop plays\n"
+    ;
+static const char* const kManualText_part16 =
     "through has no tab and no device. Paths are stored with \"/\"; every path under\n"
     "the library root is relative, only a tree outside it absolute. The voicing is\n"
     "saved automatically and with the configuration; *Save Voicing* / *Load\n"
     "Voicing* exchange it as a file. `MidiPanels.json` holds the MIDI panels of\n"
-    ;
-static const char* const kManualText_part16 =
     "this computer.\n"
     "\n"
     "## 10.14 The MIDI panels on the wire\n"

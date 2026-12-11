@@ -1944,7 +1944,11 @@ public:
     static bool isTremulantPattern(const juce::String& pattern);   // 0.9.150: "trem", "*_tr", "*trrp" ... - never kept in the list
     const std::vector<juce::String>& getIgnoredPatterns() const { return ignoredPatterns; }
     bool isIgnoredFolderName(const juce::String& folderName) const;
-    void setPerspectivePatterns(const std::vector<juce::String>& patterns) { perspectivePatterns = patterns; }
+    void setPerspectivePatterns(const std::vector<juce::String>& patterns);
+    // The user's rule (11 Dec 2026): a prefix without a single letter ("02-", "3_") is a number, never a
+    // perspective - it takes every folder that begins with it. Whatever brings one loses it here.
+    static bool barePerspectivePrefix(const juce::String& prefix);
+    static std::vector<juce::String> perspectiveLinesWithoutBarePrefixes(const std::vector<juce::String>& lines, juce::StringArray* dropped = nullptr);
     // An alias for a stop from the bare name of its sample folder (no parent
     // folders, no perspective prefix, the footage with its foot mark): what the
     // Stop List's "Aliases from folders" fills in where no alias is set.

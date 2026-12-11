@@ -222,7 +222,10 @@ struct Position
     bool isFree() const { return role.startsWith("free:"); }
 };
 
-struct Line { juce::String item = "blank", text; int division = 1; };
+struct LineItem { juce::String item = "blank", text; int division = 1; };
+// A line of a display. With further things in "more" the line shows the one of them all that changed last
+// (Swell I and Swell II on one line, crescendo and combination on another).
+struct Line : LineItem { std::vector<LineItem> more; };
 struct Display { int address = 0, colour = 1; Line line1, line2; };
 struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; };   // crescendo | swell | master | combination | loading
 
@@ -246,6 +249,9 @@ struct Panel
     std::vector<juce::String> captions;             // and its caption (for the dialog)
     std::vector<bool> lit;
     std::map<int, juce::String> displaySent, variableSent;
+    struct LineSeen { juce::String text; juce::int64 stamp = 0; bool known = false; };
+    std::map<juce::int64, LineSeen> lineSeen;       // a line with several things: each thing's text as seen last and when it changed
+    juce::int64 lineStamp = 0;
     std::vector<int> valueSent;
     std::vector<int> flips;                          // loop guard: state changes that came from the hardware, this second
     std::vector<double> mutedUntil;
@@ -697,6 +703,16 @@ public:
                     line.item = v.getProperty("item", "blank").toString();
                     line.text = v.getProperty("text", {}).toString();
                     line.division = (int) v.getProperty("division", 1);
+                    line.more.clear();
+                    if (const auto* more = v.getProperty("more", {}).getArray())
+                        for (auto& m : *more)
+                        {
+                            MidiPanel::LineItem part;
+                            part.item = m.getProperty("item", "blank").toString();
+                            part.text = m.getProperty("text", {}).toString();
+                            part.division = (int) m.getProperty("division", 1);
+                            if (line.more.size() < 8) line.more.push_back(part);
+                        }
                 };
                 if (const auto* displays = p.getProperty("displays", {}).getArray())
                     for (auto& d : *displays)
@@ -777,6 +793,19 @@ public:
                 o->setProperty("item", line.item);
                 if (line.text.isNotEmpty()) o->setProperty("text", line.text);
                 o->setProperty("division", line.division);
+                if (!line.more.empty())
+                {
+                    juce::Array<juce::var> more;
+                    for (auto& part : line.more)
+                    {
+                        auto* m = new juce::DynamicObject();
+                        m->setProperty("item", part.item);
+                        if (part.text.isNotEmpty()) m->setProperty("text", part.text);
+                        m->setProperty("division", part.division);
+                        more.add(juce::var(m));
+                    }
+                    o->setProperty("more", more);
+                }
                 return juce::var(o);
             };
             juce::Array<juce::var> displays;
@@ -1516,7 +1545,41 @@ private:
         return item == "polyphony" || item == "dsp" || item == "ram" || item == "level" || item == "recording" || item == "messages" || item == "loadingBar" || item == "loadingPercent" || item == "organStatus";
     }
 
-    juce::String lineText(const Panel& panel, const MidiPanel::Line& line) const
+    static bool lineHasMeter(const MidiPanel::Line& line)
+    {
+        if (isMeter(line.item)) return true;
+        for (auto& part : line.more) if (isMeter(part.item)) return true;
+        return false;
+    }
+
+    // What a line shows. A line with several things shows the one whose text changed last; one that shows nothing
+    // now gives way to the one that changed before it; until anything changes, the first. The meters (polyphony,
+    // DSP, level ...) move all the time and never take the line by themselves.
+    juce::String shownLine(Panel& panel, int address, int lineNumber, const MidiPanel::Line& line) const
+    {
+        if (line.more.empty()) return lineText(panel, line);
+        const int count = 1 + (int) line.more.size();
+        juce::String chosen, first;
+        juce::int64 chosenStamp = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            const MidiPanel::LineItem& part = i == 0 ? static_cast<const MidiPanel::LineItem&>(line) : line.more[(size_t) (i - 1)];
+            const auto text = lineText(panel, part);
+            auto& seen = panel.lineSeen[((juce::int64) address << 8) | (juce::int64) (lineNumber << 6) | (juce::int64) juce::jmin(i, 63)];
+            if (!seen.known) { seen.known = true; seen.text = text; }
+            else if (seen.text != text)
+            {
+                seen.text = text;
+                if (!isMeter(part.item)) seen.stamp = ++panel.lineStamp;
+            }
+            if (text.trim().isEmpty()) continue;
+            if (first.isEmpty()) first = text;
+            if (seen.stamp > chosenStamp) { chosenStamp = seen.stamp; chosen = text; }
+        }
+        return chosenStamp > 0 ? chosen : first;
+    }
+
+    juce::String lineText(const Panel& panel, const MidiPanel::LineItem& line) const
     {
         const auto& item = line.item;
         const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, line.division);
@@ -1583,10 +1646,10 @@ private:
         for (auto& display : panel.displays)
         {
             if (display.address <= 0) continue;
-            const bool slow = isMeter(display.line1.item) || isMeter(display.line2.item);
+            const bool slow = lineHasMeter(display.line1) || lineHasMeter(display.line2);
             const auto sent = panel.displaySent.find(display.address);
             if (slow && !meters && sent != panel.displaySent.end()) continue;   // meters: four times a second
-            const auto line1 = lineText(panel, display.line1), line2 = lineText(panel, display.line2);
+            const auto line1 = shownLine(panel, display.address, 0, display.line1), line2 = shownLine(panel, display.address, 1, display.line2);
             const auto text = juce::String(display.colour) + "|" + line1 + "|" + line2;
             if (sent != panel.displaySent.end() && sent->second == text) continue;
             panel.displaySent[display.address] = text;

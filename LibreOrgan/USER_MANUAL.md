@@ -1700,9 +1700,12 @@ cent, the combination, the temperament, the crescendo or a swell as per cent
 or as a bar, the polyphony, a fixed text. *Combination: the number alone*
 and *Bank: the number alone* are for displays that show nothing else; the
 combination reads as on the console - "314", and "31-" while no button of
-bank 31 is chosen yet. A *value* goes out as a number (a bar of lamps, a
-motor fader, a number display for the combination or the bank) and comes in
-from a pedal or a fader.
+bank 31 is chosen yet. The **+** at the end of a line adds another thing
+to it: the line then shows the one of its things that changed last - Swell I
+and Swell II on one display, the crescendo and the combination on another.
+A *value* is a number instead of a text, for hardware without a text display
+(a bar of lamps, a motor fader, a number display for the combination or the
+bank): it goes out as a MIDI number and comes in from a pedal or a fader.
 
 **Colours.** A name is sent with one of eight colours: one for each
 division, for couplers, tremulants, noises and buttons.
@@ -2520,7 +2523,8 @@ replaced; a prefix that means another perspective in this computer's list is
 noted in Messages and the organ's own line applies); a perspective renamed in
 the Stop List (double-click the column header) renames the line. A Hauptwerk
 definition's ranks without a perspective in their names take these prefixes
-at the import too.
+at the import too. A prefix needs a letter: a number alone ("02-") is never
+kept - it would take every folder that begins with it.
 
 ## 8.6 Division sections (Pedal, Manual I ... Manual VII)
 

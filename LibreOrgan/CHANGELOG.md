@@ -12,6 +12,20 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.165] - 2026-12-11
+
+### Added
+- MIDI panels, Displays and values: a line of a display takes several things (the "+" at its end) and shows the one
+  of them that changed last - Swell I and Swell II on one display, the crescendo and the combination on another.
+  Until anything changes the line shows its first thing; the meters (polyphony, DSP, level ...) never take a line by
+  themselves. The explanations of the two lists are rewritten ("Numbers instead of text ...").
+
+### Fixed
+- A perspective prefix without a letter ("02-") is never learned and never kept: one such prefix in the line
+  "Diffuse" took every folder whose name begins with "02-" (a dry set "02-such-4_..." came up under Diffuse). It
+  came from the common beginning of "02-diffuse-" and "02-difMk2H-". Such a prefix is taken out of the lists
+  wherever it stands (a configuration, this computer's Patterns.json, the Perspective patterns dialog), logged.
+
 ## [0.9.164] - 2026-12-08
 
 ### Fixed

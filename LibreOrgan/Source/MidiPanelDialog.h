@@ -284,27 +284,59 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
 
     //==========================================================================
     // one row of the displays' list / the values' list
+    // one thing of a line: what, the text before it, the division, and the button at its end ("+" / "x")
+    static void placeLineThing(juce::Rectangle<int> a, juce::ComboBox& item, juce::TextEditor& text, juce::ComboBox& division, juce::Button& last)
+    {
+        last.setBounds(a.removeFromRight(26)); a.removeFromRight(4);
+        division.setBounds(a.removeFromRight(64)); a.removeFromRight(4);
+        text.setBounds(a.removeFromRight(juce::jmin(120, a.getWidth() / 3))); a.removeFromRight(4);
+        item.setBounds(a);
+    }
+
     struct DisplayRow final : juce::Component
     {
+        // a further thing of a line (under the line's first): the line shows the one of its things that changed last
+        struct More final : juce::Component
+        {
+            juce::ComboBox item, division;
+            juce::TextEditor text;
+            juce::TextButton remove{ "x" };
+            More() { for (auto* c : std::initializer_list<juce::Component*>{ &item, &text, &division, &remove }) addAndMakeVisible(*c); }
+            void resized() override { placeLineThing(getLocalBounds(), item, text, division, remove); }
+        };
+        static constexpr int rowHeight = 28, moreStep = 32;
         juce::TextEditor address, text1, text2;
         juce::ComboBox colour, item1, item2, division1, division2;
+        juce::TextButton more1{ "+" }, more2{ "+" };
         juce::TextButton remove{ "x" };
+        juce::OwnedArray<More> mores1, mores2;
+        int wantedHeight() const { return rowHeight + moreStep * juce::jmax(mores1.size(), mores2.size()); }
         void resized() override
         {
-            auto r = getLocalBounds();
+            auto r = getLocalBounds().removeFromTop(rowHeight);
             address.setBounds(r.removeFromLeft(54)); r.removeFromLeft(6);
             colour.setBounds(r.removeFromLeft(96)); r.removeFromLeft(12);
             remove.setBounds(r.removeFromRight(28)); r.removeFromRight(8);
             const int half = (r.getWidth() - 12) / 2;
             auto left = r.removeFromLeft(half); r.removeFromLeft(12);
-            auto place = [](juce::Rectangle<int> a, juce::ComboBox& item, juce::TextEditor& text, juce::ComboBox& division)
+            placeLineThing(left, item1, text1, division1, more1);
+            placeLineThing(r, item2, text2, division2, more2);
+            for (int i = 0; i < mores1.size(); ++i) mores1[i]->setBounds(left.getX() + 18, rowHeight + 4 + i * moreStep, left.getWidth() - 18, rowHeight);
+            for (int i = 0; i < mores2.size(); ++i) mores2[i]->setBounds(r.getX() + 18, rowHeight + 4 + i * moreStep, r.getWidth() - 18, rowHeight);
+        }
+        void paint(juce::Graphics& g) override
+        {
+            // the further things hang on their line's first one
+            g.setColour(juce::Colours::grey.withAlpha(0.65f));
+            auto bracket = [&g](const juce::OwnedArray<More>& list, int x)
             {
-                division.setBounds(a.removeFromRight(64)); a.removeFromRight(4);
-                text.setBounds(a.removeFromRight(juce::jmin(120, a.getWidth() / 3))); a.removeFromRight(4);
-                item.setBounds(a);
+                if (list.isEmpty()) return;
+                const float left = (float) x + 5.0f;
+                g.drawLine(left, (float) rowHeight, left, (float) (list.getLast()->getBounds().getCentreY()), 1.5f);
+                for (auto* m : list) g.drawLine(left, (float) m->getBounds().getCentreY(), left + 9.0f, (float) m->getBounds().getCentreY(), 1.5f);
             };
-            place(left, item1, text1, division1);
-            place(r, item2, text2, division2);
+            bracket(mores1, item1.getX());
+            bracket(mores2, item2.getX());
         }
     };
 
@@ -333,6 +365,7 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
             auto left = r.removeFromLeft(half); r.removeFromLeft(12);
             auto line = [&word](juce::Rectangle<int> a, const char* title)
             {
+                a.removeFromRight(30);   // the "+" of the line
                 word(a.removeFromRight(64), "Division"); a.removeFromRight(4);
                 word(a.removeFromRight(juce::jmin(120, a.getWidth() / 3)), "Text"); a.removeFromRight(4);
                 word(a, title);
@@ -548,8 +581,12 @@ public:
 
         // --- displays and values
         for (auto* c : std::initializer_list<juce::Component*>{ &rowsView, &addDisplay, &addValue }) addAndMakeVisible(*c);
-        label(displaysTitle, "Displays: an address and two lines of sixteen characters. A line shows one thing; \"Text\" stands before it (or is the fixed text).");
-        label(valuesTitle, "Values sent as a number (a bar of lamps, a motor fader, a number display) and taken from the panel: a message as on the Positions tab.");
+        label(displaysTitle, "Displays: an address and two lines of sixteen characters. A line shows one thing - or, with more added by its \"+\", the one of them that changed last "
+                             "(Swell I and Swell II on one line). \"Text\" stands before the value, or is the fixed text.");
+        label(valuesTitle, "Numbers instead of text, for hardware without a text display - a row of lamps, a motor fader, a number display: the value goes out as a MIDI number "
+                           "(\"It is sent as\": cc 16 1), and a pedal or a fader of the panel may set it (\"The panel sets it by\").");
+        displaysTitle.setJustificationType(juce::Justification::topLeft);
+        valuesTitle.setJustificationType(juce::Justification::topLeft);
         rowsView.setViewedComponent(&rowsHolder, false);
         rowsView.setScrollBarsShown(true, false);
         addDisplay.setButtonText("Add display");
@@ -767,14 +804,14 @@ public:
             int y = 0;
             displaysTitle.setBounds(0, 0, 0, 0);
             rowsHolder.addAndMakeVisible(displaysTitle);
-            displaysTitle.setBounds(0, y, inner, 22); y += 26;
+            displaysTitle.setBounds(0, y, inner, 40); y += 44;
             rowsHolder.addAndMakeVisible(displayTitles);
             displayTitles.setVisible(!displayRows.isEmpty());
             if (!displayRows.isEmpty()) { displayTitles.setBounds(0, y, inner, 20); y += 22; }
-            for (auto* r : displayRows) { r->setBounds(0, y, inner, 28); y += 34; }
+            for (auto* r : displayRows) { r->setBounds(0, y, inner, r->wantedHeight()); y += r->wantedHeight() + 6; }
             y += 18;
             rowsHolder.addAndMakeVisible(valuesTitle);
-            valuesTitle.setBounds(0, y, inner, 22); y += 26;
+            valuesTitle.setBounds(0, y, inner, 40); y += 44;
             valueTitles.forValues = true;
             rowsHolder.addAndMakeVisible(valueTitles);
             valueTitles.setVisible(!valueRows.isEmpty());
@@ -872,6 +909,65 @@ private:
             row->item2.onChange = [this, display, row] { if (auto* d = display()) { d->line2.item = lineItems()[(size_t) juce::jmax(0, row->item2.getSelectedItemIndex())].id; host().changed(); } };
             row->division1.onChange = [this, display, row] { if (auto* d = display()) { d->line1.division = row->division1.getSelectedId() - 1; host().changed(); } };
             row->division2.onChange = [this, display, row] { if (auto* d = display()) { d->line2.division = row->division2.getSelectedId() - 1; host().changed(); } };
+            // A line with several things shows the one that changed last: "+" adds one under the line's first.
+            for (int second = 0; second < 2; ++second)
+            {
+                auto lineOf = [this, i, second]() -> MidiPanel::Line*
+                {
+                    auto* q = panel();
+                    if (q == nullptr || i >= (int) q->displays.size()) return nullptr;
+                    return second != 0 ? &q->displays[(size_t) i].line2 : &q->displays[(size_t) i].line1;
+                };
+                auto& plus = second != 0 ? row->more2 : row->more1;
+                row->addAndMakeVisible(plus);
+                plus.getProperties().set("testName", "more " + juce::String(i + 1) + " " + juce::String(second + 1));   // ORGAN_TEST_MOUSE
+                plus.setTooltip("Another thing for this line. A line with several shows the one that changed last - Swell I and Swell II on one line, the crescendo and the combination on another.");
+                plus.onClick = [this, lineOf]
+                {
+                    juce::Component::SafePointer<MidiPanelContent> safe(this);
+                    juce::MessageManager::callAsync([safe, lineOf]
+                    {
+                        if (safe == nullptr) return;
+                        auto* line = lineOf();
+                        if (line == nullptr || line->more.size() >= 8) return;
+                        MidiPanel::LineItem part;
+                        const auto& last = line->more.empty() ? static_cast<const MidiPanel::LineItem&>(*line) : line->more.back();
+                        if (last.item.startsWith("swell")) { part.item = last.item; part.division = juce::jmin(7, last.division + 1); }   // Swell I -> Swell II
+                        else part.item = last.item == "crescendoPercent" ? "combinationNumber" : "crescendoPercent";
+                        line->more.push_back(part);
+                        safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized();
+                    });
+                };
+                auto* line = lineOf();
+                auto& list = second != 0 ? row->mores2 : row->mores1;
+                for (int k = 0; line != nullptr && k < (int) line->more.size(); ++k)
+                {
+                    auto* m = list.add(new DisplayRow::More());
+                    row->addAndMakeVisible(m);
+                    for (auto& item : lineItems()) m->item.addItem(item.label, m->item.getNumItems() + 1);
+                    divisions(m->division);
+                    m->item.setTooltip("Also shown on this line: the line shows the one of its things that changed last.");
+                    m->text.setTooltip("The text before the value, or the fixed text.");
+                    m->division.setTooltip("The division of a swell.");
+                    m->remove.setTooltip("Takes this one out of the line.");
+                    auto part = [lineOf, k]() -> MidiPanel::LineItem* { auto* l = lineOf(); return l != nullptr && k < (int) l->more.size() ? &l->more[(size_t) k] : nullptr; };
+                    commit(m->text, [part](const juce::String& text) { if (auto* x = part()) x->text = text; });
+                    m->item.onChange = [this, part, m] { if (auto* x = part()) { x->item = lineItems()[(size_t) juce::jmax(0, m->item.getSelectedItemIndex())].id; host().changed(); } };
+                    m->division.onChange = [this, part, m] { if (auto* x = part()) { x->division = m->division.getSelectedId() - 1; host().changed(); } };
+                    m->remove.onClick = [this, lineOf, k]
+                    {
+                        juce::Component::SafePointer<MidiPanelContent> safe(this);
+                        juce::MessageManager::callAsync([safe, lineOf, k]
+                        {
+                            if (safe == nullptr) return;
+                            auto* l = lineOf();
+                            if (l == nullptr || k >= (int) l->more.size()) return;
+                            l->more.erase(l->more.begin() + k);
+                            safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized();
+                        });
+                    };
+                }
+            }
             row->remove.onClick = [this, i]
             {
                 juce::Component::SafePointer<MidiPanelContent> safe(this);
@@ -1000,6 +1096,19 @@ private:
                 row->division2.setSelectedId(juce::jlimit(0, 7, d.line2.division) + 1, juce::dontSendNotification);
                 row->division1.setEnabled(d.line1.item.startsWith("swell"));
                 row->division2.setEnabled(d.line2.item.startsWith("swell"));
+                for (int second = 0; second < 2; ++second)
+                {
+                    const auto& line = second != 0 ? d.line2 : d.line1;
+                    auto& list = second != 0 ? row->mores2 : row->mores1;
+                    for (int k = 0; k < list.size() && k < (int) line.more.size(); ++k)
+                    {
+                        const auto& part = line.more[(size_t) k];
+                        setEditor(list[k]->text, part.text);
+                        list[k]->item.setSelectedItemIndex(indexOfChoice(lineItems(), part.item), juce::dontSendNotification);
+                        list[k]->division.setSelectedId(juce::jlimit(0, 7, part.division) + 1, juce::dontSendNotification);
+                        list[k]->division.setEnabled(part.item.startsWith("swell"));
+                    }
+                }
             }
             for (int i = 0; i < valueRows.size() && i < (int) p->values.size(); ++i)
             {

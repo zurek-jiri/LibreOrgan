@@ -14382,6 +14382,45 @@ void SamplerEngine::setIgnoredPatterns(const std::vector<juce::String>& patterns
         CrashHandler::note("Ignored patterns: " + dropped.joinIntoString(", ") + " taken out - the stops recorded with a tremulant are rows of the Stop List's second level now, no pattern hides them");
 }
 
+bool SamplerEngine::barePerspectivePrefix(const juce::String& prefix)
+{
+    const auto text = prefix.trim();
+    if (text.isEmpty()) return false;
+    for (int i = 0; i < text.length(); ++i)
+    {
+        const auto c = text[i];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c > 127) return false;   // a letter: it names something
+    }
+    return true;
+}
+
+std::vector<juce::String> SamplerEngine::perspectiveLinesWithoutBarePrefixes(const std::vector<juce::String>& lines, juce::StringArray* dropped)
+{
+    std::vector<juce::String> result;
+    for (const auto& line : lines)
+    {
+        auto tokens = juce::StringArray::fromTokens(line, ";", "");
+        bool changed = false;
+        for (int i = tokens.size(); --i >= 1;)   // the first is the perspective's name: it stays
+            if (barePerspectivePrefix(tokens[i]))
+            {
+                if (dropped != nullptr) dropped->addIfNotAlreadyThere(tokens[i].trim() + " (" + tokens[0].trim() + ")");
+                tokens.remove(i);
+                changed = true;
+            }
+        result.push_back(changed ? tokens.joinIntoString(";") : line);
+    }
+    return result;
+}
+
+void SamplerEngine::setPerspectivePatterns(const std::vector<juce::String>& patterns)
+{
+    juce::StringArray dropped;
+    perspectivePatterns = perspectiveLinesWithoutBarePrefixes(patterns, &dropped);
+    if (!dropped.isEmpty())
+        CrashHandler::note("Perspective patterns: " + dropped.joinIntoString(", ") + " taken out - a prefix without a letter is a number, no perspective (it takes every folder that begins with it)");
+}
+
 bool SamplerEngine::isIgnoredFolderName(const juce::String& folderName) const
 {
     for (const auto& pattern : ignoredPatterns)
@@ -15953,7 +15992,7 @@ std::vector<SamplerEngine::FolderAssignment> SamplerEngine::scanTreeAssignments(
                 if (!isSeparator(name[i - 1]) || isSeparator(name[i])) continue;   // cut right after a separator run
                 const auto prefix = name.substring(0, i);
                 const auto stop = comparableFolderName(component ? name.substring(i).dropLastCharacters(1) : name.substring(i));
-                if (stop.isEmpty() || comparableFolderName(prefix).isEmpty()) continue;
+                if (stop.isEmpty() || comparableFolderName(prefix).isEmpty() || barePerspectivePrefix(prefix)) continue;   // a number alone ("02-") is never a perspective
                 auto& candidate = byPrefix[prefix.toLowerCase()];
                 candidate.stops.insert(stop);
                 candidate.spelling = prefix;
