@@ -16024,7 +16024,8 @@ std::vector<SamplerEngine::FolderAssignment> SamplerEngine::scanTreeAssignments(
         // ("HW_", "Ped_": a division mark) is never taken - it would fuse the divisions' stops.
         auto perspectiveWord = [](const juce::String& prefix)
         {
-            static const char* words[]{ "direct", "diffuse", "distant", "dir", "dif", "rea", "rear", "far", "near", "close", "dry", "wet", "front", "ab", "ortf", "dist", "surr", "amb" };
+            // 0.9.166: "such" / "suchy" (Czech: dry) - the user's own dry sets are named "02-such-4_..."
+            static const char* words[]{ "direct", "diffuse", "distant", "dir", "dif", "rea", "rear", "far", "near", "close", "dry", "wet", "front", "ab", "ortf", "dist", "surr", "amb", "such" };
             juce::StringArray tokens;
             juce::String token;
             for (int i = 0; i < prefix.length(); ++i)
@@ -16070,7 +16071,9 @@ std::vector<SamplerEngine::FolderAssignment> SamplerEngine::scanTreeAssignments(
         bool changed = false;
         for (const auto& prefix : found)
         {
-            const auto lower = prefix.toLowerCase();
+            auto lower = prefix.toLowerCase();
+            const bool meansDry = lower.contains("such");   // 0.9.166: "such", "suchy" = the perspective Dry
+            if (meansDry) lower << " dry";
             int matchedLine = -1, matches = 0;
             for (int i = 0; i < (int)perspectives.size(); ++i)
             {
@@ -16105,6 +16108,12 @@ std::vector<SamplerEngine::FolderAssignment> SamplerEngine::scanTreeAssignments(
                 juce::String label = prefix.trimCharactersAtStart("0123456789-_ ").trimCharactersAtEnd("-_ ");
                 if (label.isEmpty()) label = prefix.trimCharactersAtEnd("-_ ");
                 label = label.substring(0, 1).toUpperCase() + label.substring(1);
+                if (meansDry)
+                {
+                    bool dryThere = false;   // a line "Dry" that covers other folders of this tree already: this head keeps a name of its own
+                    for (const auto& line : perspectives) if (juce::StringArray::fromTokens(line, ";", "")[0].trim().equalsIgnoreCase("Dry")) dryThere = true;
+                    if (!dryThere) label = "Dry";
+                }
                 perspectives.push_back(label + ";" + prefix);
                 changed = true;
             }

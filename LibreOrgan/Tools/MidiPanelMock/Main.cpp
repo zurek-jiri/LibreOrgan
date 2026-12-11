@@ -119,8 +119,16 @@ struct Msg
 
 struct Element
 {
-    enum Type { tab, button, textDisplay, numberDisplay, bar, pad };   // pad: a Novation Launchpad's pad or round button
+    // pad: a Novation Launchpad's pad or round button. Roman Sowa's displays (midi-hardware.com), all fed by the same
+    // display message through his master controller: midisp = MiDisp (2 x 16, the backlight takes the message's
+    // colour), midisp3 = MiDisp3 / MiDisp3C (a small colour label), kwikamo = KWIKAMO (8 x 16: four addresses in a
+    // row, two lines each, black and white; eight marks at its sides lit by the notes in.number .. in.number + 7).
+    enum Type { tab, button, textDisplay, numberDisplay, bar, pad, midisp, midisp3, kwikamo };
     int type = tab;
+    juce::String texts[4];       // a KWIKAMO's four displays of two lines
+    bool marks[8] = {};          // and its eight marks
+    bool isLabel() const { return type == tab || type == textDisplay || type == midisp || type == midisp3; }
+    bool hasAddress() const { return isLabel() || type == kwikamo; }
     int velocity = 0;            // pads: the colour last sent to it (the note's velocity / the controller's value)
     juce::String caption;        // buttons, number displays, bars
     int address = 0;             // tabs and text displays: the LCD address as Hauptwerk shows it (1 = id 0 on the wire)
@@ -136,7 +144,7 @@ struct Element
 
     juce::String typeName() const
     {
-        static const char* const names[] = { "tab", "button", "text", "number", "bar", "pad" };
+        static const char* const names[] = { "tab", "button", "text", "number", "bar", "pad", "midisp", "midisp3", "kwikamo" };
         return names[type];
     }
 };
@@ -207,6 +215,7 @@ public:
         presetBox.addItem("Layout: Launchpad Mk2", 5);
         presetBox.addItem("Layout: the first Launchpads (Launchpad, S, Mini)", 6);
         presetBox.addItem("Layout: the stop panel (tabs, buttons, displays)", 7);
+        presetBox.addItem("Layout: Roman Sowa's displays (MiDisp, MiDisp3, KWIKAMO)", 8);
         presetBox.setTextWhenNothingSelected("Preset / layout...");
 
         for (auto* editor : { &monitorView, &variablesView })
@@ -261,7 +270,41 @@ public:
             ++index;
             const auto r = e.bounds.toFloat();
             if (r.isEmpty()) continue;
-            if (e.type == Element::tab || e.type == Element::textDisplay)
+            if (e.type == Element::midisp3)
+            {
+                // a small colour label: black, the text in the colour sent
+                g.setColour(juce::Colours::black); g.fillRoundedRectangle(r, 4.0f);
+                g.setColour(juce::Colour(0xff5f6469)); g.drawRoundedRectangle(r.reduced(0.5f), 4.0f, 1.0f);
+                const auto text = e.text.paddedRight(' ', 32);
+                g.setColour(e.colour == 0 ? juce::Colour(0xff3c3c3c) : colourOfCode(e.colour));
+                g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::bold)));
+                g.drawText(text.substring(0, 16).trim(), e.bounds.withHeight(16).withY(e.bounds.getCentreY() - 12), juce::Justification::centred, false);
+                g.drawText(text.substring(16, 32).trim(), e.bounds.withHeight(16).withY(e.bounds.getCentreY() + 4), juce::Justification::centred, false);
+                g.setFont(small); g.setColour(juce::Colour(0xff969696));
+                g.drawText("MiDisp3  ID " + juce::String(e.address - 1).paddedLeft('0', 2), e.bounds.reduced(5, 1), juce::Justification::topLeft, false);
+            }
+            else if (e.type == Element::kwikamo)
+            {
+                // eight lines of sixteen, black and white; four marks at each side
+                g.setColour(juce::Colours::black); g.fillRoundedRectangle(r, 6.0f);
+                g.setColour(juce::Colour(0xff5f6469)); g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.0f);
+                g.setFont(small); g.setColour(juce::Colour(0xff969696));
+                g.drawText("KWIKAMO  ID " + juce::String(e.address - 1).paddedLeft('0', 2) + "-" + juce::String(e.address + 2).paddedLeft('0', 2) + "   marks " + e.in.text() + " ...",
+                           e.bounds.reduced(6, 1), juce::Justification::topLeft, false);
+                g.setFont(mono); g.setColour(juce::Colour(0xffebebeb));
+                for (int k = 0; k < 4; ++k)
+                {
+                    const auto text = e.texts[k].paddedRight(' ', 32);
+                    g.drawText(text.substring(0, 16), e.bounds.getX() + 30, e.bounds.getY() + 18 + k * 36, e.bounds.getWidth() - 60, 18, juce::Justification::centredLeft, false);
+                    g.drawText(text.substring(16, 32), e.bounds.getX() + 30, e.bounds.getY() + 36 + k * 36, e.bounds.getWidth() - 60, 18, juce::Justification::centredLeft, false);
+                }
+                for (int m = 0; m < 8; ++m)
+                {
+                    g.setColour(e.marks[m] ? juce::Colour(0xffebebeb) : juce::Colour(0xff3c3c3c));
+                    g.fillRect(m < 4 ? e.bounds.getX() + 8 : e.bounds.getRight() - 22, e.bounds.getY() + 22 + (m % 4) * 36, 14, 28);
+                }
+            }
+            else if (e.isLabel())
             {
                 const auto base = colourOfCode(e.colour);
                 const bool lit = e.type == Element::tab && e.lit;
@@ -282,7 +325,7 @@ public:
                 g.drawText(line2, e.bounds.withHeight(20).withY(e.bounds.getCentreY()), juce::Justification::centred, false);
                 g.setFont(small);
                 g.setColour(darkText ? juce::Colour(0xff303030) : juce::Colour(0xff969696));
-                g.drawText(juce::String(e.address), e.bounds.reduced(5, 2), juce::Justification::topLeft, false);
+                g.drawText(e.type == Element::midisp ? "MiDisp  ID " + juce::String(e.address - 1).paddedLeft('0', 2) : juce::String(e.address), e.bounds.reduced(5, 2), juce::Justification::topLeft, false);
                 if (e.type == Element::tab)
                 {
                     g.drawText(e.mode == 2 ? "disabled" : e.in.text() + (e.mode == 1 ? "  mom." : ""), e.bounds.reduced(5, 2), juce::Justification::bottomRight, false);
@@ -437,6 +480,37 @@ private:
 
     bool launchpadListens() const { return launchpad != 1 || launchpadProgrammer; }
 
+    // Roman Sowa's displays behind his master controller: two MiDisp (IDs 40, 41 = addresses 41, 42), four MiDisp3
+    // (addresses 43-46), one KWIKAMO (addresses 47-50, its marks on the notes 40-47 of channel 16), and the buttons and
+    // bars of the stop panel to move things with.
+    void makeSowaLayout()
+    {
+        rows = 1; cols = 8;
+        launchpad = 0;
+        elements.clear();
+        int n = 0;
+        for (auto* caption : { "Set", "<<", ">>", "Bank -", "Bank +", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+                               "Tutti", "X", "Cresc.", "Page -", "Page +" })
+        {
+            Element e; e.type = Element::button; e.caption = caption;
+            e.in = e.out = Msg::parse("note 16 " + juce::String(n++));
+            elements.push_back(e);
+        }
+        int address = 41;
+        for (int i = 0; i < 2; ++i) { Element e; e.type = Element::midisp; e.address = address++; elements.push_back(e); }
+        for (int i = 0; i < 4; ++i) { Element e; e.type = Element::midisp3; e.address = address++; elements.push_back(e); }
+        { Element e; e.type = Element::kwikamo; e.address = address; e.in = Msg::parse("note 16 40"); elements.push_back(e); }
+        int controller = 1;
+        for (auto* caption : { "Crescendo", "Swell P.", "Swell I.", "Swell II.", "Swell III.", "Master" })
+        {
+            Element e; e.type = Element::bar; e.caption = caption;
+            e.in = e.out = Msg::parse("cc 16 " + juce::String(controller++));
+            elements.push_back(e);
+        }
+        saveLayout();
+        layoutElements();
+    }
+
     void makeDefaultLayout()
     {
         rows = 5; cols = 8;
@@ -470,6 +544,7 @@ private:
     {
         if (preset >= 4 && preset <= 6) { makeLaunchpadLayout(preset - 3); return; }
         if (preset == 7) { makeDefaultLayout(); layoutElements(); return; }
+        if (preset == 8) { makeSowaLayout(); return; }
         int tabIndex = 0, displayIndex = 0;
         for (auto& e : elements)
         {
@@ -544,6 +619,9 @@ private:
         };
         flow(Element::button, 30, [](const Element& e) { return e.caption.length() < 3 ? 52 : 12 + e.caption.length() * 9; });
         flow(Element::textDisplay, 72, [](const Element&) { return 216; });
+        flow(Element::midisp, 72, [](const Element&) { return 216; });
+        flow(Element::midisp3, 54, [](const Element&) { return 170; });
+        flow(Element::kwikamo, 170, [](const Element&) { return 250; });
         flow(Element::numberDisplay, 72, [](const Element&) { return 216; });
         flow(Element::bar, 30, [](const Element&) { return 300; });
         repaint();
@@ -573,7 +651,7 @@ private:
             auto* o = new juce::DynamicObject();
             o->setProperty("type", e.typeName());
             if (e.caption.isNotEmpty()) o->setProperty("caption", e.caption);
-            if (e.type == Element::tab || e.type == Element::textDisplay) o->setProperty("address", e.address);
+            if (e.hasAddress()) o->setProperty("address", e.address);
             if (e.type != Element::textDisplay) o->setProperty("in", e.in.text());
             if (e.type == Element::tab || e.type == Element::button || e.type == Element::bar || e.type == Element::pad) o->setProperty("out", e.out.text());
             if (e.type == Element::tab) o->setProperty("mode", e.mode == 1 ? "momentary" : e.mode == 2 ? "disabled" : "onoff");
@@ -603,7 +681,8 @@ private:
             Element e;
             const auto type = item.getProperty("type", "tab").toString();
             e.type = type == "button" ? Element::button : type == "text" ? Element::textDisplay : type == "number" ? Element::numberDisplay
-                : type == "bar" ? Element::bar : type == "pad" ? Element::pad : Element::tab;
+                : type == "bar" ? Element::bar : type == "pad" ? Element::pad : type == "midisp" ? Element::midisp : type == "midisp3" ? Element::midisp3
+                : type == "kwikamo" ? Element::kwikamo : Element::tab;
             e.caption = item.getProperty("caption", {}).toString();
             e.address = (int) item.getProperty("address", 0);
             e.in = Msg::parse(item.getProperty("in", "-").toString());
@@ -626,22 +705,24 @@ private:
             "A message: note <channel> <number> | cc <channel> <number> | nrpn <channel> <number> | pc <channel> <number> | var <id> | lcd <address> | -",
             juce::MessageBoxIconType::NoIcon, this);
         const int type = e.type;
-        if (type != Element::tab && type != Element::textDisplay) box->addTextEditor("caption", e.caption, "Caption");
-        if (type == Element::tab || type == Element::textDisplay) box->addTextEditor("address", juce::String(e.address), "Display address (as Hauptwerk shows it, 1 = LCD 001)");
-        if (type != Element::textDisplay) box->addTextEditor("in", e.in.text(), type == Element::numberDisplay ? "Shows the value of" : "Follows (lamp / value)");
+        const bool addressed = e.hasAddress(), sowa = type == Element::midisp || type == Element::midisp3 || type == Element::kwikamo;
+        if (!addressed) box->addTextEditor("caption", e.caption, "Caption");
+        if (addressed) box->addTextEditor("address", juce::String(e.address), sowa ? "Display address (= its ID + 1; a KWIKAMO takes four in a row)" : "Display address (as Hauptwerk shows it, 1 = LCD 001)");
+        if (type == Element::kwikamo) box->addTextEditor("in", e.in.text(), "The note of its first mark (eight notes in a row)");
+        else if (type != Element::textDisplay && !sowa) box->addTextEditor("in", e.in.text(), type == Element::numberDisplay ? "Shows the value of" : "Follows (LED / value)");
         if (type == Element::tab || type == Element::button || type == Element::bar) box->addTextEditor("out", e.out.text(), "Sends");
         if (type == Element::tab) box->addComboBox("mode", { "ON/OFF", "Momentary", "Disabled" }, "Mode");
         if (type == Element::tab) box->getComboBoxComponent("mode")->setSelectedItemIndex(e.mode);
         if (type == Element::bar) box->addTextEditor("max", juce::String(e.maximum), "The value that is 100 % (127, 100, 16383 ...)");
         box->addButton("OK", 1, juce::KeyPress(juce::KeyPress::returnKey));
         box->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
-        box->enterModalState(true, juce::ModalCallbackFunction::create([this, box, index, type](int result)
+        box->enterModalState(true, juce::ModalCallbackFunction::create([this, box, index, type, addressed, sowa](int result)
         {
             if (result != 1 || index >= (int) elements.size()) return;
             auto& el = elements[(size_t) index];
-            if (type != Element::tab && type != Element::textDisplay) el.caption = box->getTextEditorContents("caption");
-            if (type == Element::tab || type == Element::textDisplay) el.address = box->getTextEditorContents("address").getIntValue();
-            if (type != Element::textDisplay) el.in = Msg::parse(box->getTextEditorContents("in"));
+            if (!addressed) el.caption = box->getTextEditorContents("caption");
+            if (addressed) el.address = box->getTextEditorContents("address").getIntValue();
+            if (type == Element::kwikamo || (type != Element::textDisplay && !sowa)) el.in = Msg::parse(box->getTextEditorContents("in"));
             if (type == Element::tab || type == Element::button || type == Element::bar) el.out = Msg::parse(box->getTextEditorContents("out"));
             if (type == Element::tab) el.mode = box->getComboBoxComponent("mode")->getSelectedItemIndex();
             if (type == Element::bar) el.maximum = juce::jmax(1, box->getTextEditorContents("max").getIntValue());
@@ -890,6 +971,17 @@ private:
                 repaint(e.bounds);
                 continue;
             }
+            if (e.type == Element::kwikamo)
+            {
+                // its eight marks: the notes in.number .. in.number + 7 on its channel
+                if (kind != Msg::note || e.in.kind != Msg::note || channel != e.in.channel || number < e.in.number || number > e.in.number + 7) continue;
+                const int mark = number - e.in.number;
+                e.marks[mark] = value >= 64;
+                targets << " KWIKAMO mark " << (mark + 1) << (e.marks[mark] ? " lit" : " dark");
+                logLine("STATE kwikamo " + juce::String(e.address) + " mark " + juce::String(mark + 1) + (e.marks[mark] ? " lit" : " dark"));
+                repaint(e.bounds);
+                continue;
+            }
             if (!e.in.is(kind, channel, number)) continue;
             if (e.type == Element::tab)
             {
@@ -924,7 +1016,7 @@ private:
         if (n < 2 || d[0] != 0x7d) return "SysEx of another maker (" + juce::String(n) + " bytes)";
         if (d[1] == 0x02 && n == 2)
         {
-            for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; if (e.type == Element::tab) e.mode = 0; }
+            for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; if (e.type == Element::tab) e.mode = 0; for (auto& t : e.texts) t.clear(); }
             repaint();
             logLine("STATE restore: every label, colour and lamp cleared, every tab ON/OFF");
             return "Tabula restore: every label, colour and lamp cleared";
@@ -952,7 +1044,16 @@ private:
             for (int i = 0; i < (int) elements.size(); ++i)
             {
                 auto& e = elements[(size_t) i];
-                const bool label = (e.type == Element::tab || e.type == Element::textDisplay) && e.address == address;
+                if (e.type == Element::kwikamo && address >= e.address && address < e.address + 4)
+                {
+                    e.texts[address - e.address] = text;
+                    targets << " KWIKAMO lines " << ((address - e.address) * 2 + 1) << "-" << ((address - e.address) * 2 + 2);
+                    logLine("STATE kwikamo " + juce::String(e.address) + " lines " + juce::String((address - e.address) * 2 + 1) + "-" + juce::String((address - e.address) * 2 + 2)
+                            + " '" + text.substring(0, 16) + "|" + text.substring(16) + "'");
+                    repaint(e.bounds);
+                    continue;
+                }
+                const bool label = e.isLabel() && e.address == address;
                 const bool number = e.type == Element::numberDisplay && e.in.is(Msg::lcd, 0, address);
                 if (!label && !number) continue;
                 e.text = number ? text.trim() : text;
@@ -995,7 +1096,7 @@ private:
 
     void reboot()
     {
-        for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; e.held = false; e.value = 0.0; e.velocity = 0; }
+        for (auto& e : elements) { e.text.clear(); e.colour = 0; e.lit = false; e.held = false; e.value = 0.0; e.velocity = 0; for (auto& t : e.texts) t.clear(); for (auto& m : e.marks) m = false; }
         launchpadProgrammer = false;
         variables.clear();
         variablesDirty = true;
@@ -1126,7 +1227,7 @@ private:
             for (int i = 0; i < (int) elements.size(); ++i)
                 if (elements[(size_t) i].type == Element::pad && elements[(size_t) i].out.number == f[2].getIntValue()) { pressPad(i, true); pressPad(i, false); break; }
         }
-        else if (act == "layout") applyPreset(f[1] == "launchpadx" ? 4 : f[1] == "launchpadmk2" ? 5 : f[1] == "launchpadclassic" ? 6 : 7);
+        else if (act == "layout") applyPreset(f[1] == "launchpadx" ? 4 : f[1] == "launchpadmk2" ? 5 : f[1] == "launchpadclassic" ? 6 : f[1] == "sowa" ? 8 : 7);
         else if (act == "bar")
         {
             for (int i = 0; i < (int) elements.size(); ++i)

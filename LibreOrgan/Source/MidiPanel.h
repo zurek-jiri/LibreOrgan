@@ -226,7 +226,26 @@ struct LineItem { juce::String item = "blank", text; int division = 1; };
 // A line of a display. With further things in "more" the line shows the one of them all that changed last
 // (Swell I and Swell II on one line, crescendo and combination on another).
 struct Line : LineItem { std::vector<LineItem> more; };
-struct Display { int address = 0, colour = 1; Line line1, line2; };
+// A mark at the side of a display (Sowa's KWIKAMO has eight, each lit by a MIDI note): a state of the program.
+struct Mark { juce::String item = "none"; Msg out; };   // none | ready | recording | set | clipping | crescendo | loading | messages
+// 0.9.166 A display has a KIND: 0 any display of two lines of 16, 1 Sowa MiDisp (2 x 16, the backlight takes the
+// message's colour), 2 Sowa MiDisp3 / MiDisp3C (a small colour label), 3 Sowa KWIKAMO (8 x 16: four addresses in a
+// row, two lines each, and eight marks). Its colour is no setting of its own any more: the colour of the thing
+// shown that changed last (Colours::ofItem).
+struct Display
+{
+    int address = 0, kind = 0;
+    std::vector<Line> lines = std::vector<Line>(2);
+    std::vector<Mark> marks;
+    int lineCount() const { return kind == 3 ? 8 : 2; }
+    int addressCount() const { return kind == 3 ? 4 : 1; }
+    void fit() { lines.resize((size_t) lineCount()); marks.resize(kind == 3 ? 8u : 0u); }
+};
+inline const juce::StringArray& displayKindNames()
+{
+    static const juce::StringArray names{ "Display, 2 x 16", "Sowa MiDisp - 2 x 16, backlight", "Sowa MiDisp3 / MiDisp3C - colour label", "Sowa KWIKAMO - 8 x 16, 8 marks" };
+    return names;
+}
 struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; };   // crescendo | swell | master | combination | loading
 
 struct Panel
@@ -252,6 +271,8 @@ struct Panel
     struct LineSeen { juce::String text; juce::int64 stamp = 0; bool known = false; };
     std::map<juce::int64, LineSeen> lineSeen;       // a line with several things: each thing's text as seen last and when it changed
     juce::int64 lineStamp = 0;
+    std::map<int, double> identifyUntil;             // a display that shows its own address for a moment ("Show its address")
+    std::map<int, int> markSent;                     // address x 16 + mark -> 0 / 1
     std::vector<int> valueSent;
     std::vector<int> flips;                          // loop guard: state changes that came from the hardware, this second
     std::vector<double> mutedUntil;
@@ -262,6 +283,22 @@ struct Colours
     int divisions[8] = { 3, 1, 5, 4, 7, 6, 2, 1 };
     int couplers = 6, tremulants = 7, noises = 2, buttons = 1;
     int on = 0;   // the colour of a thing that is on (0 = its own colour: the lamp tells)
+    // 0.9.166 the colour of what a display shows, by FUNCTION (the user: "crescendo mohu chtít jinou barvu než
+    // swell"); a swell takes its division's colour.
+    int crescendo = 4, combination = 1, organ = 7, other = 1;
+
+    // which colour setting a display's thing follows: 0-7 a division, 8 crescendo, 9 combination, 10 organ, 11 other
+    static int functionOf(const LineItem& thing)
+    {
+        const auto& item = thing.item;
+        if (item.startsWith("swell")) return juce::jlimit(0, 7, thing.division);
+        if (item.startsWith("crescendo")) return 8;
+        if (item.startsWith("combination") || item.startsWith("bank")) return 9;
+        if (item.startsWith("organ") || item.startsWith("loading") || item == "temperament" || item == "pitch" || item == "master") return 10;
+        return 11;
+    }
+    int& ofFunction(int function) { return function < 8 ? divisions[juce::jlimit(0, 7, function)] : function == 8 ? crescendo : function == 9 ? combination : function == 10 ? organ : other; }
+    int ofItem(const LineItem& thing) { return ofFunction(functionOf(thing)); }
 };
 
 // 0.9.163 A NOVATION LAUNCHPAD has no lamp that is on or off: a pad shows a COLOUR, chosen by the velocity of the note
@@ -671,6 +708,10 @@ public:
             colours.noises = juce::jlimit(0, 7, (int) root["colours"].getProperty("noises", colours.noises));
             colours.buttons = juce::jlimit(0, 7, (int) root["colours"].getProperty("buttons", colours.buttons));
             colours.on = juce::jlimit(0, 7, (int) root["colours"].getProperty("on", colours.on));
+            colours.crescendo = juce::jlimit(0, 7, (int) root["colours"].getProperty("crescendo", colours.crescendo));
+            colours.combination = juce::jlimit(0, 7, (int) root["colours"].getProperty("combination", colours.combination));
+            colours.organ = juce::jlimit(0, 7, (int) root["colours"].getProperty("organ", colours.organ));
+            colours.other = juce::jlimit(0, 7, (int) root["colours"].getProperty("other", colours.other));
         }
         if (const auto* list = root.getProperty("panels", {}).getArray())
             for (auto& p : *list)
@@ -719,9 +760,16 @@ public:
                     {
                         MidiPanel::Display display;
                         display.address = (int) d.getProperty("address", 0);
-                        display.colour = juce::jlimit(0, 7, (int) d.getProperty("colour", 1));
-                        readLine(d.getProperty("line1", {}), display.line1);
-                        readLine(d.getProperty("line2", {}), display.line2);
+                        display.kind = juce::jlimit(0, 3, (int) d.getProperty("kind", 0));
+                        display.fit();
+                        for (int n = 0; n < display.lineCount(); ++n)
+                            readLine(d.getProperty(juce::Identifier("line" + juce::String(n + 1)), {}), display.lines[(size_t) n]);
+                        if (const auto* marks = d.getProperty("marks", {}).getArray())
+                            for (int n = 0; n < juce::jmin(marks->size(), (int) display.marks.size()); ++n)
+                            {
+                                display.marks[(size_t) n].item = (*marks)[n].getProperty("item", "none").toString();
+                                display.marks[(size_t) n].out = Msg::parse((*marks)[n].getProperty("out", "-").toString());
+                            }
                         panel.displays.push_back(display);
                     }
                 if (const auto* values = p.getProperty("values", {}).getArray())
@@ -759,6 +807,10 @@ public:
         c->setProperty("noises", colours.noises);
         c->setProperty("buttons", colours.buttons);
         c->setProperty("on", colours.on);
+        c->setProperty("crescendo", colours.crescendo);
+        c->setProperty("combination", colours.combination);
+        c->setProperty("organ", colours.organ);
+        c->setProperty("other", colours.other);
         root->setProperty("colours", juce::var(c));
         juce::Array<juce::var> list;
         for (auto& panel : panels)
@@ -813,9 +865,21 @@ public:
             {
                 auto* d = new juce::DynamicObject();
                 d->setProperty("address", display.address);
-                d->setProperty("colour", display.colour);
-                d->setProperty("line1", writeLine(display.line1));
-                d->setProperty("line2", writeLine(display.line2));
+                if (display.kind != 0) d->setProperty("kind", display.kind);
+                for (int n = 0; n < (int) display.lines.size(); ++n)
+                    d->setProperty(juce::Identifier("line" + juce::String(n + 1)), writeLine(display.lines[(size_t) n]));
+                if (!display.marks.empty())
+                {
+                    juce::Array<juce::var> marks;
+                    for (auto& mark : display.marks)
+                    {
+                        auto* m = new juce::DynamicObject();
+                        m->setProperty("item", mark.item);
+                        m->setProperty("out", mark.out.text());
+                        marks.add(juce::var(m));
+                    }
+                    d->setProperty("marks", marks);
+                }
                 displays.add(juce::var(d));
             }
             p->setProperty("displays", displays);
@@ -905,8 +969,10 @@ public:
         int result = 0;
         std::vector<std::pair<int, int>> hits, valueHits;   // panel, position / value
         int learnPanel = -1;
+        bool learnsValue = false;   // a pedal or a fader is being learned: any value teaches, not only a press
         {
             const juce::ScopedLock lock(inputLock);
+            learnsValue = learningPosition < 0;
             const auto named = identifierNames.find(identifier);
             portName = named != identifierNames.end() ? named->second : identifier;
         }
@@ -947,7 +1013,7 @@ public:
         if (learnPanel >= 0)
         {
             // a release (off) teaches nothing: the press already did
-            if (event.value >= 64 || event.kind == Msg::pc)
+            if (event.value >= 64 || event.kind == Msg::pc || (learnsValue && (event.kind == Msg::cc || event.kind == Msg::nrpn)))
                 juce::MessageManager::callAsync([this, learnPanel, event, sequence] { learned(learnPanel, event, sequence); });
             return 1;
         }
@@ -1042,14 +1108,19 @@ public:
             {
                 std::vector<juce::MidiMessage> blank;
                 for (auto& position : panel.positions) if (position.address > 0) blank.push_back(MidiPanel::lcdFrame(position.address, 0, {}, {}));
-                for (auto& display : panel.displays) if (display.address > 0) blank.push_back(MidiPanel::lcdFrame(display.address, 0, {}, {}));
+                for (auto& display : panel.displays)
+                    if (display.address > 0)
+                        for (int a = 0; a < display.addressCount(); ++a) blank.push_back(MidiPanel::lcdFrame(display.address + a, 0, {}, {}));
                 if (!blank.empty()) sender.post(panel.port, 2, {}, std::move(blank));
             }
+            std::vector<juce::MidiMessage> marksOff;
+            for (auto& display : panel.displays) for (auto& mark : display.marks) appendSwitch(marksOff, mark.out, false);
+            if (!marksOff.empty()) sender.post(panel.port, 1, {}, std::move(marksOff));
             if (panel.status) sender.post(panel.port, 3, {}, { MidiPanel::variable7(86, 0), MidiPanel::variable7(84, 0) });
         }
         ready = false;
         sender.flush(1500);
-        CrashHandler::note("MIDI panels: \"not ready\" sent first, the lamps and displays cleared");
+        CrashHandler::note("MIDI panels: \"not ready\" sent first, the LEDs and displays cleared");
     }
 
     //==========================================================================
@@ -1070,6 +1141,7 @@ public:
         learningPanel = panel; learningPosition = firstPosition; learningInARow = inARow;
     }
     void endLearning() { const juce::ScopedLock lock(inputLock); learningPanel = -1; }
+    void showDisplayAddress(Panel& panel, const MidiPanel::Display& display) { identifyDisplay(panel, display); }   // "Show its address"
     bool isLearning(int& position) const { position = learningPosition; return learningPanel >= 0; }
 
     void turnPage(Panel& panel, int direction)
@@ -1418,6 +1490,8 @@ private:
         panel.mutedUntil.assign(n, 0.0);
         panel.valueSent.assign(panel.values.size(), -1);
         panel.displaySent.clear();
+        panel.markSent.clear();
+        panel.identifyUntil.clear();
         panel.variableSent.clear();
         panel.sendAll = true;
     }
@@ -1555,12 +1629,15 @@ private:
     // What a line shows. A line with several things shows the one whose text changed last; one that shows nothing
     // now gives way to the one that changed before it; until anything changes, the first. The meters (polyphony,
     // DSP, level ...) move all the time and never take the line by themselves.
-    juce::String shownLine(Panel& panel, int address, int lineNumber, const MidiPanel::Line& line) const
+    // `shownThing` / `shownStamp`: which thing the line shows and when it changed (0 = never) - the display takes
+    // the colour of the thing, of both its lines, that changed last.
+    juce::String shownLine(Panel& panel, int address, int lineNumber, const MidiPanel::Line& line, const MidiPanel::LineItem** shownThing = nullptr, juce::int64* shownStamp = nullptr) const
     {
-        if (line.more.empty()) return lineText(panel, line);
         const int count = 1 + (int) line.more.size();
         juce::String chosen, first;
         juce::int64 chosenStamp = 0;
+        const MidiPanel::LineItem* chosenThing = nullptr;
+        const MidiPanel::LineItem* firstThing = nullptr;
         for (int i = 0; i < count; ++i)
         {
             const MidiPanel::LineItem& part = i == 0 ? static_cast<const MidiPanel::LineItem&>(line) : line.more[(size_t) (i - 1)];
@@ -1573,10 +1650,39 @@ private:
                 if (!isMeter(part.item)) seen.stamp = ++panel.lineStamp;
             }
             if (text.trim().isEmpty()) continue;
-            if (first.isEmpty()) first = text;
-            if (seen.stamp > chosenStamp) { chosenStamp = seen.stamp; chosen = text; }
+            if (first.isEmpty()) { first = text; firstThing = &part; }
+            if (seen.stamp > chosenStamp) { chosenStamp = seen.stamp; chosen = text; chosenThing = &part; }
         }
+        if (shownThing != nullptr) *shownThing = chosenStamp > 0 ? chosenThing : firstThing;
+        if (shownStamp != nullptr) *shownStamp = chosenStamp;
         return chosenStamp > 0 ? chosen : first;
+    }
+
+    // a mark at a display's side: a state of the program
+    bool markState(const juce::String& item) const
+    {
+        if (item == "ready") return ready;
+        if (item == "recording") return owner.engine.isRecording();
+        if (item == "set") return owner.combinationSetButton.getToggleState();
+        if (item == "crescendo") return owner.crescendoEnabled;
+        if (item == "loading") return owner.activeFolderLoader != nullptr;
+        if (item == "messages") return owner.unreadMessages > 0;
+        if (item == "clipping") { float db = -100.0f; bool now = false, latched = false; owner.outputMeterState(db, now, latched); return now; }
+        return false;
+    }
+
+    // "Show its address": the display itself says which one it is, for three seconds
+    void identifyDisplay(Panel& panel, const MidiPanel::Display& display)
+    {
+        if (display.address <= 0 || !panel.labels) return;
+        for (int a = 0; a < display.addressCount(); ++a)
+        {
+            const int address = display.address + a;
+            panel.identifyUntil[address] = juce::Time::getMillisecondCounterHiRes() + 3000.0;
+            panel.displaySent[address] = "1|Display " + juce::String(address) + "|";
+            sender.post(panel.port, 2, "D" + juce::String(address), { MidiPanel::lcdFrame(address, 1, "Display " + juce::String(address), {}) });
+        }
+        CrashHandler::note("MIDI panel \"" + panel.name + "\": display " + juce::String(display.address) + " shows its address");
     }
 
     juce::String lineText(const Panel& panel, const MidiPanel::LineItem& line) const
@@ -1646,14 +1752,46 @@ private:
         for (auto& display : panel.displays)
         {
             if (display.address <= 0) continue;
-            const bool slow = lineHasMeter(display.line1) || lineHasMeter(display.line2);
-            const auto sent = panel.displaySent.find(display.address);
-            if (slow && !meters && sent != panel.displaySent.end()) continue;   // meters: four times a second
-            const auto line1 = shownLine(panel, display.address, 0, display.line1), line2 = shownLine(panel, display.address, 1, display.line2);
-            const auto text = juce::String(display.colour) + "|" + line1 + "|" + line2;
-            if (sent != panel.displaySent.end() && sent->second == text) continue;
-            panel.displaySent[display.address] = text;
-            sender.post(panel.port, slow ? 3 : 2, "D" + juce::String(display.address), { MidiPanel::lcdFrame(display.address, display.colour, line1, line2) });
+            // a display of several addresses (KWIKAMO: four) is so many displays of two lines in a row
+            for (int a = 0; a < display.addressCount() && a * 2 + 1 < (int) display.lines.size(); ++a)
+            {
+                const int address = display.address + a;
+                const auto& first = display.lines[(size_t) (a * 2)];
+                const auto& second = display.lines[(size_t) (a * 2 + 1)];
+                const auto identify = panel.identifyUntil.find(address);
+                if (identify != panel.identifyUntil.end())
+                {
+                    if (juce::Time::getMillisecondCounterHiRes() < identify->second) continue;   // it shows its own address now
+                    panel.identifyUntil.erase(identify);
+                    panel.displaySent.erase(address);
+                }
+                const bool slow = lineHasMeter(first) || lineHasMeter(second);
+                const auto sent = panel.displaySent.find(address);
+                if (slow && !meters && sent != panel.displaySent.end()) continue;   // meters: four times a second
+                const MidiPanel::LineItem* thing1 = nullptr; const MidiPanel::LineItem* thing2 = nullptr;
+                juce::int64 stamp1 = 0, stamp2 = 0;
+                const auto line1 = shownLine(panel, address, 0, first, &thing1, &stamp1), line2 = shownLine(panel, address, 1, second, &thing2, &stamp2);
+                // 0.9.166 the colour is the FUNCTION's: of the thing, of both lines, that changed last
+                const auto* leading = stamp2 > stamp1 ? thing2 : (thing1 != nullptr ? thing1 : thing2);
+                int colour = leading != nullptr ? colours.ofItem(*leading) : 0;
+                if (display.kind == 3) colour = 1;   // black and white
+                const auto text = juce::String(colour) + "|" + line1 + "|" + line2;
+                if (sent != panel.displaySent.end() && sent->second == text) continue;
+                panel.displaySent[address] = text;
+                sender.post(panel.port, slow ? 3 : 2, "D" + juce::String(address), { MidiPanel::lcdFrame(address, colour, line1, line2) });
+            }
+            for (int m = 0; m < (int) display.marks.size(); ++m)
+            {
+                const auto& mark = display.marks[(size_t) m];
+                if (mark.item == "none" || mark.out.kind == Msg::none) continue;
+                const int on = markState(mark.item) ? 1 : 0;
+                auto& sentState = panel.markSent.try_emplace(display.address * 16 + m, -1).first->second;
+                if (sentState == on) continue;
+                sentState = on;
+                std::vector<juce::MidiMessage> list;
+                appendSwitch(list, mark.out, on != 0);
+                sender.post(panel.port, 0, "M" + juce::String(display.address) + "." + juce::String(m), std::move(list));
+            }
         }
     }
 
@@ -1736,7 +1874,7 @@ private:
             {
                 panel.mutedUntil[(size_t) index] = juce::Time::getMillisecondCounterHiRes() + 5000.0;
                 owner.noteMessage("MIDI panel", "Position " + juce::String(index + 1) + " of the panel \"" + panel.name
-                    + "\" sent more than twelve changes within a second - most likely it answers its own lamp (a loop). It is left alone for five seconds.");
+                    + "\" sent more than twelve changes within a second - most likely it answers its own LED (a loop). It is left alone for five seconds.");
                 CrashHandler::note("MIDI panel \"" + panel.name + "\": position " + juce::String(index + 1) + " loops - muted for 5 s");
             }
             effect("ignored: this position loops");
@@ -1802,9 +1940,28 @@ private:
         }
         if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
         auto& panel = panels[(size_t) panelIndex];
-        if (position < 0 || position >= (int) panel.positions.size()) { endLearning(); ++version; return; }
         Msg m;
         m.kind = event.kind; m.channel = event.channel; m.number = event.number;
+        if (position < 0)
+        {
+            // 0.9.166 a pedal, a fader or a knob taught to a value (position = -1 - the value's index): what it sends
+            // moves the value; a value that is shown nowhere yet is sent back by the same message (a motor fader)
+            const int index = -1 - position;
+            if (index < (int) panel.values.size() && (m.kind == Msg::cc || m.kind == Msg::nrpn))
+            {
+                auto& value = panel.values[(size_t) index];
+                if (value.out.kind == Msg::none || value.out == value.in) value.out = m;
+                value.in = m;
+                lastLearned = "Moved by " + m.text();
+                MidiPanel::monitor().setEffect(sequence, "learned: it moves a value");
+            }
+            endLearning();
+            save();
+            rebuildInputMap();
+            ++version;
+            return;
+        }
+        if (position >= (int) panel.positions.size()) { endLearning(); ++version; return; }
         for (int i = 0; i < position; ++i)
             if (inARow && panel.positions[(size_t) i].in == m) { MidiPanel::monitor().setEffect(sequence, "learning: this one is position " + juce::String(i + 1) + " already"); return; }
         auto& target = panel.positions[(size_t) position];
@@ -1897,6 +2054,11 @@ private:
         else if (act == "page") turnPage(panel, f[2].getIntValue());
         else if (act == "automatic") automaticOrder(panel);
         else if (act == "sendall") sendEverythingAgain();
+        // 0.9.166: "<s>|colour|<function 0-11>|<colour 0-7>" (a click on a colour dot), "<s>|identify|<display 1-based>"
+        // ("Show its address"), "<s>|learnvalue|<value 1-based>" (the Learn of a pedal: the next cc / nrpn teaches it)
+        else if (act == "colour") { colours.ofFunction(juce::jlimit(0, 11, f[2].getIntValue())) = juce::jlimit(0, 7, f[3].getIntValue()); changed(); }
+        else if (act == "identify") { const int d = f[2].getIntValue() - 1; if (d >= 0 && d < (int) panel.displays.size()) identifyDisplay(panel, panel.displays[(size_t) d]); }
+        else if (act == "learnvalue") beginLearning(0, -f[2].getIntValue(), false);
         else if (act == "make")   // "<s>|make|<preset 0-5>": the panel's positions made anew as the window's "New positions" does
         {
             panel.positions.clear(); panel.organs.clear();

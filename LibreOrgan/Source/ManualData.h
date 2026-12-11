@@ -461,7 +461,7 @@ static const char* const kManualText_part2 =
     "  removes or moves a transmission.\n"
     "- **Organ catalog** - the published organs, downloaded and loaded from the\n"
     "  program ([The organ catalog](#the-organ-catalog)).\n"
-    "- **MIDI panels** - MIDI hardware with lamps and displays, and the MIDI\n"
+    "- **MIDI panels** - MIDI hardware with LEDs and displays, and the MIDI\n"
     "  monitor ([MIDI panels](#67-midi-panels)).\n"
     "- **Load Configuration / Save Configuration** - the instrument as a file; a\n"
     "  right-click on Load offers the merge.\n"
@@ -1593,7 +1593,7 @@ static const char* const kManualText_part7 =
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
     "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
     "the header). The bindings are part of the configuration. A switch may send a\n"
-    "note, a control change, a program change or an NRPN. Hardware with lamps and\n"
+    "note, a control change, a program change or an NRPN. Hardware with LEDs and\n"
     "displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).\n"
     "\n"
     "## 6.5 Recording\n"
@@ -1687,7 +1687,7 @@ static const char* const kManualText_part8 =
     "\n"
     "## 6.7 MIDI panels\n"
     "\n"
-    "A stop panel with lamps, drawknobs with magnets, displays under the tabs, a\n"
+    "A stop panel with LEDs, drawknobs with magnets, displays under the tabs, a\n"
     "status display, a Novation Launchpad: the top bar's *MIDI panels* opens the\n"
     "window. The display and status messages are Hauptwerk compatible, in the\n"
     "encoding Tabula Magna reads - hardware built for either works here.\n"
@@ -1695,11 +1695,11 @@ static const char* const kManualText_part8 =
     "**A panel is described once, for this computer** - never organ by organ:\n"
     "\n"
     "- **Its ports**: the MIDI in it sends on and the MIDI out it listens to.\n"
-    "- **Its positions**: every switch with its lamp. *New positions* makes a run\n"
+    "- **Its positions**: every switch with its LED. *New positions* makes a run\n"
     "  of them (Tabula Magna, one NRPN both ways, notes both ways, or a whole\n"
     "  Novation Launchpad); *Learn in a\n"
     "  row* takes them from the hardware as you press the switches one after\n"
-    "  another. A position has the message it sends, the message its lamp follows\n"
+    "  another. A position has the message it sends, the message its LED follows\n"
     "  (the same one unless you type another) and the address of its display.\n"
     "- **What a position holds**: *Free* positions fill themselves from the loaded\n"
     "  organ in the grid's order - stops division by division, then couplers,\n"
@@ -1709,32 +1709,49 @@ static const char* const kManualText_part8 =
     "- **Pages**: an organ with more than the panel holds is shown in pages; give\n"
     "  two positions the roles *Page -* and *Page +*.\n"
     "\n"
-    "Load any organ and the panel shows it: the names on the displays, the lamps\n"
+    "Load any organ and the panel shows it: the names on the displays, the LEDs\n"
     "by what is on - whoever switched it, the crescendo included. To change the\n"
     "order for one organ, drag a position onto another in the window (or\n"
     "right-click it and choose); *Automatic order* takes that back.\n"
     "\n"
-    "**Displays and values.** A display is an address and two lines of sixteen\n"
-    "characters; each line shows one thing: the organ's name or the loading in per\n"
-    "cent, the combination, the temperament, the crescendo or a swell as per cent\n"
-    "or as a bar, the polyphony, a fixed text. *Combination: the number alone*\n"
-    "and *Bank: the number alone* are for displays that show nothing else; the\n"
-    "combination reads as on the console - \"314\", and \"31-\" while no button of\n"
-    "bank 31 is chosen yet. The **+** at the end of a line adds another thing\n"
-    "to it: the line then shows the one of its things that changed last - Swell I\n"
-    "and Swell II on one display, the crescendo and the combination on another.\n"
-    "A *value* is a number instead of a text, for hardware without a text display\n"
-    "(a bar of lamps, a motor fader, a number display for the combination or the\n"
-    "bank): it goes out as a MIDI number and comes in from a pedal or a fader.\n"
+    "**Text displays.** A display is a card: its address, what it is, and under\n"
+    "*Line 1* and *Line 2* the things each line may show - the organ's name or\n"
+    "the loading in per cent, the combination, the temperament, the crescendo or a\n"
+    "swell as per cent or as a bar, the polyphony, a fixed text. The **+** of a\n"
+    "line adds another thing to it: the line then shows the one that changed last\n"
+    "- Swell I and Swell II on one display, the crescendo and the combination on\n"
+    "another. At the right the card shows what the display reads now; *Show its\n"
+    "address* makes the display itself read \"Display 41\" for three seconds.\n"
+    "*Combination: the number alone* and *Bank: the number alone* are for\n"
+    "displays that show nothing else; the combination reads as on the console -\n"
+    "\"314\", and \"31-\" while no button of bank 31 is chosen yet.\n"
     "\n"
-    "**Colours.** A name is sent with one of eight colours: one for each\n"
-    "division, for couplers, tremulants, noises and buttons.\n"
+    "**Roman Sowa's displays** (midi-hardware.com) are kinds of a display: *MiDisp*\n"
+    "(two lines of sixteen; its backlight takes the colour sent), *MiDisp3 /\n"
+    "MiDisp3C* (a small colour label), and *KWIKAMO* - eight lines, set by its\n"
+    "first address (it takes four in a row), with eight marks at its sides, each\n"
+    "lit by a MIDI note and telling a state: everything ready, recording, Set,\n"
+    "clipping. They hang on his master controller (MRG2, MIDI128, MBBS) with its\n"
+    "MIDI merger switched off (#972); a display with the ID 00 has the address 1.\n"
+    "\n"
+    "**Pedals, faders, bars.** The same things as a number by a MIDI message - for\n"
+    "what shows no text or is moved by hand. An LED bar or a number display:\n"
+    "*Shown as a number on*. A pedal or a knob: *Moved by* - click *Learn* and\n"
+    "move it. A motor fader: both. A unit that takes a text and a number stands\n"
+    "on both tabs; the two ways do not depend on each other.\n"
+    "\n"
+    "**Colours.** A name or a text is sent with one of eight colours, by function:\n"
+    "one for each division (its stops and its swell), for couplers, tremulants,\n"
+    "noises and buttons, and on the displays for the crescendo, the combination,\n"
+    "the organ's state and other texts. A display takes the colour of the thing\n"
+    "it shows that changed last. Click a colour dot beside a thing to choose the\n"
+    "colour of its function - the same setting as on *Colours and messages*.\n"
     "\n"
     "**Novation Launchpad.** *New positions* makes all of it: the 64 pads for the\n"
     "organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right\n"
-    "column for combinations 0 to 7 - change what you like. A pad has no lamp but\n"
+    "column for combinations 0 to 7 - change what you like. A pad has no LED but\n"
     "a colour: that of what it holds, bright when it is on, dim when it is off,\n"
-    "dark when it holds nothing (*Lamps*, above the positions). Launchpad X, Mini\n"
+    "dark when it holds nothing (*LEDs*, above the positions). Launchpad X, Mini\n"
     "Mk3 and Pro are put into their programmer mode by the program; choose their\n"
     "*MIDI* port, the second of the two, not *DAW*. The first Launchpads\n"
     "(Launchpad, S, Mini) have red, green and amber alone.\n"
@@ -1801,6 +1818,8 @@ static const char* const kManualText_part8 =
     "- **Phase vocoder**: keeps every length and loop point; excellent within an\n"
     "  octave, but it wobbles slightly upwards, loses body two octaves away and\n"
     "  often breaks the loops (*Filled pipes: loop crossfade* hides the seam).\n"
+    ;
+static const char* const kManualText_part9 =
     "\n"
     "Until a pipe's copy is ready it plays by resampling; the stop buttons show\n"
     "the build (a dark track filling orange). The settings of the methods are\n"
@@ -1818,8 +1837,6 @@ static const char* const kManualText_part8 =
     "section.\n"
     "\n"
     "---\n"
-    ;
-static const char* const kManualText_part9 =
     "\n"
     "# 8. Configuration Editor reference\n"
     "\n"
@@ -2003,6 +2020,8 @@ static const char* const kManualText_part9 =
     "on a 16' C, 269 on a 32' C), because a big pipe cannot stop as fast.\n"
     "\n"
     "### Release sample fade-in\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "How long the release sample fades in (default 110 ms), scaled by pitch like\n"
     "the fade-out. The two together shape the join between the note and its\n"
@@ -2020,8 +2039,6 @@ static const char* const kManualText_part9 =
     "### Release played from\n"
     "\n"
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
-    ;
-static const char* const kManualText_part10 =
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
     "than the setting is not played at all - the key ends with the sustain fade\n"
     "alone. Heard at once.\n"
@@ -2205,6 +2222,8 @@ static const char* const kManualText_part10 =
     "the program checks their difference against the sound and, when the sound\n"
     "says something else, follows the sound; the key's note name turns red and its\n"
     "tooltip gives the figures. In a compound stop the ranks may differ, and one\n"
+    ;
+static const char* const kManualText_part11 =
     "release has one shift: the lowest rank that sounds clearly in both decides\n"
     "(*The sound*, default). *The smpl chunks alone*: no measuring. New notes take\n"
     "the change. Travels with the organ.\n"
@@ -2222,8 +2241,6 @@ static const char* const kManualText_part10 =
     "\n"
     "The share of starting pipes the coupling passes over - they keep the detune they\n"
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
-    ;
-static const char* const kManualText_part11 =
     "organ.\n"
     "\n"
     "### Pipe coupling: farthest pitch offset to pull\n"
@@ -2407,6 +2424,8 @@ static const char* const kManualText_part11 =
     "sliders - master volume, pitch, the fades, release scaling, cutting and\n"
     "\"played from\", attack minimum time and delay.\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Combinations hold the swell positions\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the position of\n"
@@ -2424,8 +2443,6 @@ static const char* const kManualText_part11 =
     "\n"
     "### An empty piston switches everything off\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "A combination with nothing on is empty. Off by default: an empty one changes\n"
     "nothing. On: it is a general cancel, like *X* (the blower runs on).\n"
     "\n"
@@ -2552,7 +2569,8 @@ static const char* const kManualText_part12 =
     "the Stop List (double-click the column header) renames the line. A Hauptwerk\n"
     "definition's ranks without a perspective in their names take these prefixes\n"
     "at the import too. A prefix needs a letter: a number alone (\"02-\") is never\n"
-    "kept - it would take every folder that begins with it.\n"
+    "kept - it would take every folder that begins with it. \"such\" and\n"
+    "\"suchy\" in a prefix mean Dry.\n"
     "\n"
     "## 8.6 Division sections (Pedal, Manual I ... Manual VII)\n"
     "\n"
@@ -2608,6 +2626,8 @@ static const char* const kManualText_part12 =
     "The keyboard plays this many semitones away from what it sends (-24 to +24).\n"
     "\n"
     "### Compass\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "*Compass from* and *Compass to*: the division's lowest and highest key\n"
     "(defaults: pedal 36 to 67, manuals 36 to 96). Pipes a stop lacks inside the\n"
@@ -2626,8 +2646,6 @@ static const char* const kManualText_part12 =
     "How much quieter the division is with the box closed (0 to 60 dB, default\n"
     "13).\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Swell: shutter inertia (settling time)\n"
     "\n"
     "How slowly the shutters follow the pedal (50 to 2000 ms, default 300).\n"
@@ -2810,6 +2828,8 @@ static const char* const kManualText_part13 =
     "writes **one file, `logs.zip`**, into a folder of its own\n"
     "(`Reports\\LibreOrgan-report-<date>` in the settings folder): the activity\n"
     "log, the crash reports, `settings.json`, the last self-test, `system.txt`\n"
+    ;
+static const char* const kManualText_part14 =
     "with the computer and every audio route, and pictures of the program's\n"
     "windows and dialogs, taken by the program itself (the Audio routing always,\n"
     "open or not) - no samples. *Add screenshot files...* is optional: picture\n"
@@ -2828,8 +2848,6 @@ static const char* const kManualText_part13 =
     "and every release is built there. *About & licences...* shows the program's\n"
     "licence and those of the software it contains: JUCE (AGPLv3), the Steinberg\n"
     "ASIO SDK (GPLv3 option; ASIO is a trademark of Steinberg Media Technologies\n"
-    ;
-static const char* const kManualText_part14 =
     "GmbH), Signalsmith Stretch and Signalsmith Linear (MIT), libarchive and\n"
     "unarr for the archives. Builds: Windows 10/11 64-bit; macOS 11+ (Apple\n"
     "silicon) and 10.11+ (Intel); Linux x86-64 with glibc 2.38 or newer.\n"
@@ -3012,6 +3030,8 @@ static const char* const kManualText_part14 =
     "name rule before the gate: the whole stem after the prefix must be equal\n"
     "(\"HW_Principal8\" is not \"Principal8\"), the base folder's head a known\n"
     "perspective prefix, and the new head on three folders at least. The log\n"
+    ;
+static const char* const kManualText_part15 =
     "says for every pair \"Tuning gate: ... the same pipes / NOT the same pipes\".\n"
     "\n"
     "A head is a perspective only when the same stems exist under another head\n"
@@ -3030,8 +3050,6 @@ static const char* const kManualText_part14 =
     "by more than 256 MB since the load began (on macOS the compressor growing that\n"
     "much while less than twice the reserve is free; on Windows 1 GB of the program\n"
     "taken out of its working set), the macOS kernel reporting memory pressure, or\n"
-    ;
-static const char* const kManualText_part15 =
     "on Windows the commit limit (RAM and page file together) nearly reached. The\n"
     "samples never count on the page file: the loading ends while they are all in\n"
     "the RAM, and on Windows every loaded sample is locked there - the system\n"
@@ -3214,6 +3232,8 @@ static const char* const kManualText_part15 =
     "an archive gains nothing there. From a SATA SSD the same unpacked folders\n"
     "took 163 s (0.41 GB/s: there the disk is the limit) and the archives 102 s.\n"
     "Archives pay where the disk is the slower part - on a SATA SSD already, all\n"
+    ;
+static const char* const kManualText_part16 =
     "the more on a hard disk or a network folder: fewer bytes are read - and\n"
     "where room is short (about 40 % less). The fastest loading: unpacked folders\n"
     "on an SSD, and enough RAM for the system to keep the files in memory between\n"
@@ -3232,8 +3252,6 @@ static const char* const kManualText_part15 =
     "`.json.bak`, `Publish/` with the exports, `../LibreRecordings` by default.\n"
     "A configuration file holds only what the instrument uses now - the divisions\n"
     "in use, the routes that exist and their settings; a route no stop plays\n"
-    ;
-static const char* const kManualText_part16 =
     "through has no tab and no device. Paths are stored with \"/\"; every path under\n"
     "the library root is relative, only a tree outside it absolute. The voicing is\n"
     "saved automatically and with the configuration; *Save Voicing* / *Load\n"
@@ -3246,7 +3264,7 @@ static const char* const kManualText_part16 =
     "names, the \"clear\" message and the status messages are Hauptwerk's own, as\n"
     "Tabula Magna and similar hardware read them:\n"
     "\n"
-    "- **A switch's state**, by the message set for its lamp: note on / note off,\n"
+    "- **A switch's state**, by the message set for its LED: note on / note off,\n"
     "  control change 127 / 0, or an NRPN as four control changes (99 and 98 the\n"
     "  number, 6 the value 127 or 0, 38 the value again). It is sent when the\n"
     "  state changes, whoever changed it.\n"
@@ -3265,7 +3283,7 @@ static const char* const kManualText_part16 =
     "  running.\n"
     "- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,\n"
     "  `F0 7D 1B 26 00 F7` first of all at the end.\n"
-    "- **A Novation Launchpad's pad** (*Lamps* set to its colours): a note on - or\n"
+    "- **A Novation Launchpad's pad** (*LEDs* set to its colours): a note on - or\n"
     "  a control change - on channel 1 whose velocity (value) is the colour.\n"
     "  Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,\n"
     "  13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).\n"
@@ -3273,7 +3291,7 @@ static const char* const kManualText_part16 =
     "  Before everything `F0 00 20 29 02 <0C, 0D, 0E> 0E 01 F7` (programmer mode\n"
     "  of X, Mini Mk3, Pro), at the end the same with `00` (live mode).\n"
     "\n"
-    "Lamps go first, then values, names, meters; of two messages for one thing\n"
+    "LEDs go first, then values, names, meters; of two messages for one thing\n"
     "waiting, the newer replaces the older. With *DIN cable speed* no more than\n"
     "3125 bytes a second are sent. A message that returns from the panel's own\n"
     "port is not acted on.\n"

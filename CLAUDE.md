@@ -5230,6 +5230,42 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
+- 0.9.166 (11 Dec 2026, Windows; the user on the two proposal pictures: "Udělej to všecko" - LOCAL COMMIT, NOT pushed:
+  no word for GitHub this time). (1) THE WORD "lamp" IS "LED" in every text of the program and the manual (his: "lamps
+  je idiotské"); identifiers and the JSON key "lamps" stay. (2) MIDI PANELS DIALOG REBUILT (MidiPanelDialog.h): tabs
+  Positions / "Text displays" / "Pedals, faders, bars" / Colours and messages (tab 0-3). `DisplayCard` (header:
+  address, kind combo, "Show its address", x; per line a painted title "Line N", a "+" (testName "more <display>
+  <line>"), `ThingRow`s (ColourDot, item, division, text, x) hung on a drawn bracket, the orange note "shows the one
+  that changed last" for several; at the right the live preview from `panel.displaySent[address]` =
+  "colour|line 1|line 2", refreshed by the 8 Hz timer; marks row for a KWIKAMO), `ValueRow` (dot, what, division,
+  "Shown as a number on", "Moved by", Learn - testName "learn value <n>"), `chooseColour(dot, function)` (a
+  PopupMenu on a click of a dot). (3) MODEL (MidiPanel.h): `Display {address, kind, lines (2 or 8), marks}` -
+  kind 0 any 2 x 16, 1 Sowa MiDisp, 2 MiDisp3 / 3C, 3 KWIKAMO (4 addresses in a row = 8 lines, colour always 1, 8
+  `Mark {item none|ready|recording|set|clipping|crescendo|loading|messages, out}` sent as note on / off by
+  `markState`); JSON "kind", "line1".."line8", "marks"; `Display::colour` is GONE: `Colours::crescendo / combination /
+  organ / other` + `functionOf(thing)` (0-7 a division = swell, 8 crescendo, 9 combination and bank, 10 organ /
+  loading / temperament / pitch / master, 11 other) / `ofFunction` / `ofItem`; a frame's colour = the colour of the
+  thing, of its two lines, that changed last (`shownLine(..., &thing, &stamp)`). `identifyDisplay` ("Display 41" for
+  3 s, `panel.identifyUntil`), value learning = `beginLearning(panel, -1 - valueIndex, false)` (any cc / nrpn value
+  teaches; `learned()` fills in, and out when it was empty or the same). Hook acts ORGAN_TEST_MIDI_PANEL
+  "<s>|colour|<function>|<colour>", "<s>|identify|<display>", "<s>|learnvalue|<value>" - THE HOOK'S SECONDS RUN
+  ABOUT 3 s LATE against the mock's clock (my first learn test moved the pedal before the learning began: not a
+  fault of the code). (4) SOWA'S PDF (midi-hardware.com/instrukcje/scansetguide20.pdf, text in
+  %TEMP%\pdftools\out\sowa_scanset.txt) and the tutorial hold NO colour / font codes for MiDisp3: one colour per
+  display for Sowa (the message's colour byte; a MiDisp's backlight follows it); facts: the merger must be off
+  (#972), LCD >= 2.7 with MRG2 >= 2.9 / MIDI128 4.0 recommended, ID 00-99 by #914 (ID 00 = address 1), a
+  display's own button sends on / off events whose VALUE is the display's ID. (5) MOCK (Tools/MidiPanelMock/Main.cpp,
+  built in C:\Temp\midipanel_build): element types midisp / midisp3 / kwikamo (`texts[4]`, `marks[8]` on the notes
+  in.number .. +7), preset 8 "Layout: Roman Sowa's displays", act "layout|sowa" (test_midi0162.ps1 -MockLayout sowa).
+  (6) SCAN: "such" is a perspective word; a head holding it means Dry (scanTreeAssignments + perspectiveLabelForHead).
+  RUN: %TEMP%\midi0166\panels_src.json against the mock - MiDisp white 'Swell I. 40 %' -> blue 'Swell II. 70 %' ->
+  yellow with the crescendo -> white 'Comb 02'; colour of the crescendo set to red by the hook -> the frames red;
+  "Display 41" for 3 s and back; KWIKAMO's 8 lines and the marks ready / Set lit; the Master's pedal learned
+  "cc 16 6" (second run); the four tabs and the KWIKAMO card pictured; his Kevelaer tree dropped -> "[Dry]", stops
+  "4 AeolineLab", route "manual 1 perspective Dry"; kerneltest OK. NOT run: a real mouse (the dot's menu, the
+  combos), real Sowa hardware, the self-test (the scan's word list changed), Linux / macOS. `small` is a Windows
+  macro (rpcndr.h): never a local named so. His Patterns.json still holds "02-" (the tests restore it): the first
+  start of 0.9.165+ cleans it.
 - 0.9.165 (11 Dec 2026, Windows; the user: Sowa's displays that alternate by what is changing - "Ano, to udělej a dej na
   GitHub"; Kevelaer's dry stops under Diffuse - "do perspektiv se nesmí dostat jen holé číslo. Nikdy. Musí tam být
   nějaký string"): (1) A LINE OF A DISPLAY TAKES SEVERAL THINGS: MidiPanel.h `LineItem {item, text, division}`,

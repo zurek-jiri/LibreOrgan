@@ -453,7 +453,7 @@ anywhere else to finish; *Top bar: back to the built-in order* undoes it.
   removes or moves a transmission.
 - **Organ catalog** - the published organs, downloaded and loaded from the
   program ([The organ catalog](#the-organ-catalog)).
-- **MIDI panels** - MIDI hardware with lamps and displays, and the MIDI
+- **MIDI panels** - MIDI hardware with LEDs and displays, and the MIDI
   monitor ([MIDI panels](#67-midi-panels)).
 - **Load Configuration / Save Configuration** - the instrument as a file; a
   right-click on Load offers the merge.
@@ -1575,7 +1575,7 @@ Everything a console can play is learned by a right-click and *Learn MIDI
 pistons and stepping buttons, the crescendo, the swell bars, every global
 slider, every top-bar button, the keyboards themselves (the keyboard icon in
 the header). The bindings are part of the configuration. A switch may send a
-note, a control change, a program change or an NRPN. Hardware with lamps and
+note, a control change, a program change or an NRPN. Hardware with LEDs and
 displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).
 
 ## 6.5 Recording
@@ -1667,7 +1667,7 @@ Nothing clicks while an organ loads.
 
 ## 6.7 MIDI panels
 
-A stop panel with lamps, drawknobs with magnets, displays under the tabs, a
+A stop panel with LEDs, drawknobs with magnets, displays under the tabs, a
 status display, a Novation Launchpad: the top bar's *MIDI panels* opens the
 window. The display and status messages are Hauptwerk compatible, in the
 encoding Tabula Magna reads - hardware built for either works here.
@@ -1675,11 +1675,11 @@ encoding Tabula Magna reads - hardware built for either works here.
 **A panel is described once, for this computer** - never organ by organ:
 
 - **Its ports**: the MIDI in it sends on and the MIDI out it listens to.
-- **Its positions**: every switch with its lamp. *New positions* makes a run
+- **Its positions**: every switch with its LED. *New positions* makes a run
   of them (Tabula Magna, one NRPN both ways, notes both ways, or a whole
   Novation Launchpad); *Learn in a
   row* takes them from the hardware as you press the switches one after
-  another. A position has the message it sends, the message its lamp follows
+  another. A position has the message it sends, the message its LED follows
   (the same one unless you type another) and the address of its display.
 - **What a position holds**: *Free* positions fill themselves from the loaded
   organ in the grid's order - stops division by division, then couplers,
@@ -1689,32 +1689,49 @@ encoding Tabula Magna reads - hardware built for either works here.
 - **Pages**: an organ with more than the panel holds is shown in pages; give
   two positions the roles *Page -* and *Page +*.
 
-Load any organ and the panel shows it: the names on the displays, the lamps
+Load any organ and the panel shows it: the names on the displays, the LEDs
 by what is on - whoever switched it, the crescendo included. To change the
 order for one organ, drag a position onto another in the window (or
 right-click it and choose); *Automatic order* takes that back.
 
-**Displays and values.** A display is an address and two lines of sixteen
-characters; each line shows one thing: the organ's name or the loading in per
-cent, the combination, the temperament, the crescendo or a swell as per cent
-or as a bar, the polyphony, a fixed text. *Combination: the number alone*
-and *Bank: the number alone* are for displays that show nothing else; the
-combination reads as on the console - "314", and "31-" while no button of
-bank 31 is chosen yet. The **+** at the end of a line adds another thing
-to it: the line then shows the one of its things that changed last - Swell I
-and Swell II on one display, the crescendo and the combination on another.
-A *value* is a number instead of a text, for hardware without a text display
-(a bar of lamps, a motor fader, a number display for the combination or the
-bank): it goes out as a MIDI number and comes in from a pedal or a fader.
+**Text displays.** A display is a card: its address, what it is, and under
+*Line 1* and *Line 2* the things each line may show - the organ's name or
+the loading in per cent, the combination, the temperament, the crescendo or a
+swell as per cent or as a bar, the polyphony, a fixed text. The **+** of a
+line adds another thing to it: the line then shows the one that changed last
+- Swell I and Swell II on one display, the crescendo and the combination on
+another. At the right the card shows what the display reads now; *Show its
+address* makes the display itself read "Display 41" for three seconds.
+*Combination: the number alone* and *Bank: the number alone* are for
+displays that show nothing else; the combination reads as on the console -
+"314", and "31-" while no button of bank 31 is chosen yet.
 
-**Colours.** A name is sent with one of eight colours: one for each
-division, for couplers, tremulants, noises and buttons.
+**Roman Sowa's displays** (midi-hardware.com) are kinds of a display: *MiDisp*
+(two lines of sixteen; its backlight takes the colour sent), *MiDisp3 /
+MiDisp3C* (a small colour label), and *KWIKAMO* - eight lines, set by its
+first address (it takes four in a row), with eight marks at its sides, each
+lit by a MIDI note and telling a state: everything ready, recording, Set,
+clipping. They hang on his master controller (MRG2, MIDI128, MBBS) with its
+MIDI merger switched off (#972); a display with the ID 00 has the address 1.
+
+**Pedals, faders, bars.** The same things as a number by a MIDI message - for
+what shows no text or is moved by hand. An LED bar or a number display:
+*Shown as a number on*. A pedal or a knob: *Moved by* - click *Learn* and
+move it. A motor fader: both. A unit that takes a text and a number stands
+on both tabs; the two ways do not depend on each other.
+
+**Colours.** A name or a text is sent with one of eight colours, by function:
+one for each division (its stops and its swell), for couplers, tremulants,
+noises and buttons, and on the displays for the crescendo, the combination,
+the organ's state and other texts. A display takes the colour of the thing
+it shows that changed last. Click a colour dot beside a thing to choose the
+colour of its function - the same setting as on *Colours and messages*.
 
 **Novation Launchpad.** *New positions* makes all of it: the 64 pads for the
 organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right
-column for combinations 0 to 7 - change what you like. A pad has no lamp but
+column for combinations 0 to 7 - change what you like. A pad has no LED but
 a colour: that of what it holds, bright when it is on, dim when it is off,
-dark when it holds nothing (*Lamps*, above the positions). Launchpad X, Mini
+dark when it holds nothing (*LEDs*, above the positions). Launchpad X, Mini
 Mk3 and Pro are put into their programmer mode by the program; choose their
 *MIDI* port, the second of the two, not *DAW*. The first Launchpads
 (Launchpad, S, Mini) have red, green and amber alone.
@@ -2524,7 +2541,8 @@ noted in Messages and the organ's own line applies); a perspective renamed in
 the Stop List (double-click the column header) renames the line. A Hauptwerk
 definition's ranks without a perspective in their names take these prefixes
 at the import too. A prefix needs a letter: a number alone ("02-") is never
-kept - it would take every folder that begins with it.
+kept - it would take every folder that begins with it. "such" and
+"suchy" in a prefix mean Dry.
 
 ## 8.6 Division sections (Pedal, Manual I ... Manual VII)
 
@@ -3210,7 +3228,7 @@ Only what Hauptwerk-compatible hardware already understands is sent - the
 names, the "clear" message and the status messages are Hauptwerk's own, as
 Tabula Magna and similar hardware read them:
 
-- **A switch's state**, by the message set for its lamp: note on / note off,
+- **A switch's state**, by the message set for its LED: note on / note off,
   control change 127 / 0, or an NRPN as four control changes (99 and 98 the
   number, 6 the value 127 or 0, 38 the value again). It is sent when the
   state changes, whoever changed it.
@@ -3229,7 +3247,7 @@ Tabula Magna and similar hardware read them:
   running.
 - **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,
   `F0 7D 1B 26 00 F7` first of all at the end.
-- **A Novation Launchpad's pad** (*Lamps* set to its colours): a note on - or
+- **A Novation Launchpad's pad** (*LEDs* set to its colours): a note on - or
   a control change - on channel 1 whose velocity (value) is the colour.
   Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,
   13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).
@@ -3237,7 +3255,7 @@ Tabula Magna and similar hardware read them:
   Before everything `F0 00 20 29 02 <0C, 0D, 0E> 0E 01 F7` (programmer mode
   of X, Mini Mk3, Pro), at the end the same with `00` (live mode).
 
-Lamps go first, then values, names, meters; of two messages for one thing
+LEDs go first, then values, names, meters; of two messages for one thing
 waiting, the newer replaces the older. With *DIN cable speed* no more than
 3125 bytes a second are sent. A message that returns from the panel's own
 port is not acted on.

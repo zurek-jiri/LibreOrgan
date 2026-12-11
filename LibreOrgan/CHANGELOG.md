@@ -12,6 +12,28 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.166] - 2026-12-11
+
+### Changed
+- MIDI panels: "Displays and values" is two tabs now. **Text displays**: a display is a card - its address, its
+  kind, under "Line 1" / "Line 2" the things each may show ("+" adds one; a line with several shows the one that
+  changed last), at the right what the display reads now, and "Show its address" (the display itself reads
+  "Display 41" for three seconds). **Pedals, faders, bars**: the same things as a number by a MIDI message - "Shown
+  as a number on" for an LED bar, a number display or a motor fader, "Moved by" for a pedal, a fader or a knob,
+  with a Learn button (move it).
+- The colour of a display belongs to the FUNCTION, no longer to the display: crescendo, combination and bank, the
+  organ's state, other texts each have one, a swell takes its division's. A display takes the colour of the thing
+  it shows that changed last. A click on a colour dot chooses the colour (the same setting as on "Colours and
+  messages").
+- The word "lamp" is "LED" in every text.
+
+### Added
+- Roman Sowa's displays as kinds of a display: MiDisp, MiDisp3 / MiDisp3C, and KWIKAMO (eight lines over four
+  addresses in a row, eight marks at its sides lit by MIDI notes: everything ready, recording, Set, clipping,
+  crescendo on, loading, messages).
+- Perspective prefixes: "such" and "suchy" in a folder's head mean the perspective Dry and are written into the
+  Perspective patterns by themselves, like the other known words (dry, direct, diffuse, rear ...).
+
 ## [0.9.165] - 2026-12-11
 
 ### Added

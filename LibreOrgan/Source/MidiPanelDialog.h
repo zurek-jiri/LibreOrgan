@@ -143,6 +143,13 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
         return list;
     }
 
+    static const std::vector<Choice>& markItems()
+    {
+        static const std::vector<Choice> list{ { "none", "No mark" }, { "ready", "Everything ready" }, { "recording", "Recording" }, { "set", "Set" },
+                                               { "clipping", "Clipping" }, { "crescendo", "Crescendo on" }, { "loading", "Loading" }, { "messages", "Messages" } };
+        return list;
+    }
+
     static const std::vector<Choice>& valueItems()
     {
         static const std::vector<Choice> list{ { "crescendo", "Crescendo" }, { "swell", "Swell" }, { "master", "Master volume" },
@@ -246,7 +253,7 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
                 g.drawText(juce::String(i + 1) + (position.address > 0 ? "  display " + juce::String(position.address) : juce::String()), r.reduced(5, 1), juce::Justification::topLeft, false);
                 g.drawText(roleTag(position.role), r.reduced(5, 1), juce::Justification::topRight, false);
                 g.drawText(position.in.text(), r.reduced(5, 1), juce::Justification::bottomLeft, false);
-                if (!(position.out == position.in)) g.drawText("lamp " + position.out.text(), r.reduced(5, 1), juce::Justification::bottomRight, false);
+                if (!(position.out == position.in)) g.drawText("LED " + position.out.text(), r.reduced(5, 1), juce::Justification::bottomRight, false);
             }
             if (dragFrom >= 0 && dragOver >= 0 && dragOver != dragFrom)
                 ArrangeFrame::landingLine(g, cell(dragOver).withWidth(3).translated(-4, 0));
@@ -284,109 +291,187 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
 
     //==========================================================================
     // one row of the displays' list / the values' list
-    // one thing of a line: what, the text before it, the division, and the button at its end ("+" / "x")
-    static void placeLineThing(juce::Rectangle<int> a, juce::ComboBox& item, juce::TextEditor& text, juce::ComboBox& division, juce::Button& last)
+    // The eight colours of a display message as they look on a screen
+    static juce::Colour colourOfCode(int code)
     {
-        last.setBounds(a.removeFromRight(26)); a.removeFromRight(4);
-        division.setBounds(a.removeFromRight(64)); a.removeFromRight(4);
-        text.setBounds(a.removeFromRight(juce::jmin(120, a.getWidth() / 3))); a.removeFromRight(4);
-        item.setBounds(a);
+        static const juce::uint32 list[8] = { 0xff505050, 0xffffffff, 0xffff4a4a, 0xff00e000, 0xffffe600, 0xff5a8cff, 0xffff50ff, 0xff00e6e6 };
+        return juce::Colour(list[juce::jlimit(0, 7, code)]);
     }
 
-    struct DisplayRow final : juce::Component
+    // which colour setting is meant: 0-7 a division, 8 crescendo, 9 combination, 10 organ, 11 other (MidiPanel::Colours)
+    static juce::String functionName(int function)
     {
-        // a further thing of a line (under the line's first): the line shows the one of its things that changed last
-        struct More final : juce::Component
-        {
-            juce::ComboBox item, division;
-            juce::TextEditor text;
-            juce::TextButton remove{ "x" };
-            More() { for (auto* c : std::initializer_list<juce::Component*>{ &item, &text, &division, &remove }) addAndMakeVisible(*c); }
-            void resized() override { placeLineThing(getLocalBounds(), item, text, division, remove); }
-        };
-        static constexpr int rowHeight = 28, moreStep = 32;
-        juce::TextEditor address, text1, text2;
-        juce::ComboBox colour, item1, item2, division1, division2;
-        juce::TextButton more1{ "+" }, more2{ "+" };
-        juce::TextButton remove{ "x" };
-        juce::OwnedArray<More> mores1, mores2;
-        int wantedHeight() const { return rowHeight + moreStep * juce::jmax(mores1.size(), mores2.size()); }
-        void resized() override
-        {
-            auto r = getLocalBounds().removeFromTop(rowHeight);
-            address.setBounds(r.removeFromLeft(54)); r.removeFromLeft(6);
-            colour.setBounds(r.removeFromLeft(96)); r.removeFromLeft(12);
-            remove.setBounds(r.removeFromRight(28)); r.removeFromRight(8);
-            const int half = (r.getWidth() - 12) / 2;
-            auto left = r.removeFromLeft(half); r.removeFromLeft(12);
-            placeLineThing(left, item1, text1, division1, more1);
-            placeLineThing(r, item2, text2, division2, more2);
-            for (int i = 0; i < mores1.size(); ++i) mores1[i]->setBounds(left.getX() + 18, rowHeight + 4 + i * moreStep, left.getWidth() - 18, rowHeight);
-            for (int i = 0; i < mores2.size(); ++i) mores2[i]->setBounds(r.getX() + 18, rowHeight + 4 + i * moreStep, r.getWidth() - 18, rowHeight);
-        }
+        if (function < 8) return "Division " + MidiPanel::divisionNumeral(function) + " (its stops and its swell)";
+        return function == 8 ? "Crescendo" : function == 9 ? "Combination and bank" : function == 10 ? "Organ name, loading, temperament, master" : "Other texts";
+    }
+
+    // The colour of a function as a dot: a click (either button) chooses it - the same setting as on "Colours and messages".
+    struct ColourDot final : juce::Component, juce::SettableTooltipClient
+    {
+        int code = 1;
+        std::function<void()> onClick;
+        ColourDot() { setTooltip("The colour of this function on the displays - click to choose it (the same setting as on \"Colours and messages\")."); }
         void paint(juce::Graphics& g) override
         {
-            // the further things hang on their line's first one
-            g.setColour(juce::Colours::grey.withAlpha(0.65f));
-            auto bracket = [&g](const juce::OwnedArray<More>& list, int x)
-            {
-                if (list.isEmpty()) return;
-                const float left = (float) x + 5.0f;
-                g.drawLine(left, (float) rowHeight, left, (float) (list.getLast()->getBounds().getCentreY()), 1.5f);
-                for (auto* m : list) g.drawLine(left, (float) m->getBounds().getCentreY(), left + 9.0f, (float) m->getBounds().getCentreY(), 1.5f);
-            };
-            bracket(mores1, item1.getX());
-            bracket(mores2, item2.getX());
+            auto r = getLocalBounds().toFloat().withSizeKeepingCentre(15.0f, 15.0f);
+            g.setColour(colourOfCode(code)); g.fillEllipse(r);
+            g.setColour(juce::Colours::black.withAlpha(0.7f)); g.drawEllipse(r, 1.0f);
+        }
+        void mouseDown(const juce::MouseEvent&) override { if (onClick) onClick(); }
+        void setCode(int c) { if (c != code) { code = c; repaint(); } }
+    };
+
+    // One thing a line may show: its function's colour, what, the division of a swell, the text before it, "x".
+    struct ThingRow final : juce::Component
+    {
+        ColourDot dot;
+        juce::ComboBox item, division;
+        juce::TextEditor text;
+        juce::TextButton remove{ "x" };
+        int line = 0, index = -1;   // index -1: the line's first thing, else its place among the further ones
+        ThingRow() { for (auto* c : std::initializer_list<juce::Component*>{ &dot, &item, &division, &text, &remove }) addAndMakeVisible(*c); }
+        void resized() override
+        {
+            auto a = getLocalBounds();
+            dot.setBounds(a.removeFromLeft(22)); a.removeFromLeft(2);
+            remove.setBounds(a.removeFromRight(26)); a.removeFromRight(4);
+            text.setBounds(a.removeFromRight(130)); a.removeFromRight(4);
+            division.setBounds(a.removeFromRight(64)); a.removeFromRight(4);
+            item.setBounds(a);
         }
     };
 
-    // the words over a list's columns, laid out by the same sums as the rows under them
+    // A display as a card: its address and kind; under "Line 1", "Line 2" ... the things each may show (a line with
+    // several shows the one that changed last); at the right what the display shows now.
+    struct DisplayCard final : juce::Component
+    {
+        static constexpr int headerHeight = 44, titleHeight = 26, thingStep = 32, previewWidth = 262;
+        juce::TextEditor address;
+        juce::ComboBox kind;
+        juce::TextButton identify{ "Show its address" }, remove{ "x" };
+        juce::OwnedArray<ThingRow> things;
+        juce::OwnedArray<juce::TextButton> adds;        // one per line: "+"
+        juce::OwnedArray<juce::ComboBox> markItems;     // the eight marks of a KWIKAMO
+        juce::OwnedArray<juce::TextEditor> markOuts;
+        int lineCount = 2;
+        juce::StringArray shown;                        // what the display shows now, line by line
+        int shownColour = 0;
+        bool blackAndWhite = false;
+
+        int thingsOfLine(int line) const { int n = 0; for (auto* t : things) if (t->line == line) ++n; return n; }
+        int linesHeight() const { int h = 0; for (int l = 0; l < lineCount; ++l) h += titleHeight + thingStep * thingsOfLine(l) + 4; return h; }
+        int previewHeight() const { return lineCount > 2 ? 12 + 16 * lineCount : 70; }
+        int bodyHeight() const { return juce::jmax(linesHeight(), previewHeight() + 26); }
+        int marksHeight() const { return markItems.isEmpty() ? 0 : 28 + 2 * 32; }
+        int wantedHeight() const { return headerHeight + bodyHeight() + marksHeight() + 10; }
+        juce::Rectangle<int> previewBounds() const { return { getWidth() - 12 - previewWidth, headerHeight, previewWidth, previewHeight() }; }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced(12, 0);
+            auto head = r.removeFromTop(headerHeight).withTrimmedTop(8).withTrimmedBottom(8);
+            head.removeFromLeft(66);                                             // "Display"
+            address.setBounds(head.removeFromLeft(64)); head.removeFromLeft(74);   // "address"
+            kind.setBounds(head.removeFromLeft(310)); head.removeFromLeft(10);
+            identify.setBounds(head.removeFromLeft(150));
+            remove.setBounds(head.removeFromRight(28));
+            const int thingsWidth = juce::jmin(660, r.getWidth() - previewWidth - 24);
+            int y = headerHeight;
+            for (int l = 0; l < lineCount; ++l)
+            {
+                if (l < adds.size()) adds[l]->setBounds(r.getX() + 62, y + 1, 26, 24);
+                y += titleHeight;
+                for (auto* t : things) if (t->line == l) { t->setBounds(r.getX() + 34, y, thingsWidth - 34, 28); y += thingStep; }
+                y += 4;
+            }
+            y = headerHeight + bodyHeight() + 28;
+            for (int m = 0; m < markItems.size(); ++m)
+            {
+                const int x = r.getX() + (m % 4) * 276, top = y + (m / 4) * 32;
+                markItems[m]->setBounds(x, top, 164, 28);
+                markOuts[m]->setBounds(x + 168, top, 98, 28);
+            }
+        }
+
+        void paint(juce::Graphics& g) override
+        {
+            g.setColour(juce::Colour(0xff343434)); g.fillRoundedRectangle(getLocalBounds().toFloat(), 8.0f);
+            g.setColour(juce::Colour(0xff6e6e6e)); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(0.5f), 8.0f, 1.0f);
+            const juce::Font boldFont(juce::FontOptions(16.0f, juce::Font::bold)), smallFont(juce::FontOptions(13.0f));
+            g.setColour(juce::Colours::white); g.setFont(boldFont);
+            g.drawText("Display", 14, 8, 64, 28, juce::Justification::centredLeft, false);
+            g.setColour(juce::Colours::lightgrey); g.setFont(smallFont);
+            g.drawText(lineCount > 2 ? "first of 4" : "address", 12 + 66 + 64 + 6, 8, 68, 28, juce::Justification::centredLeft, false);
+            int y = headerHeight;
+            for (int l = 0; l < lineCount; ++l)
+            {
+                const int count = thingsOfLine(l);
+                g.setColour(juce::Colours::white); g.setFont(boldFont);
+                g.drawText("Line " + juce::String(l + 1), 14, y, 58, titleHeight, juce::Justification::centredLeft, false);
+                if (count > 1)
+                {
+                    g.setColour(onColour()); g.setFont(smallFont);
+                    g.drawText("shows the one that changed last", 12 + 96, y, 300, titleHeight, juce::Justification::centredLeft, false);
+                }
+                // the things hang on their line
+                g.setColour(juce::Colours::grey.withAlpha(0.65f));
+                const float x = 12.0f + 22.0f, top = (float) (y + titleHeight - 2);
+                g.drawLine(x, top, x, top + (float) (thingStep * (count - 1)) + 16.0f, 1.5f);
+                for (int k = 0; k < count; ++k) g.drawLine(x, top + (float) (thingStep * k) + 16.0f, x + 10.0f, top + (float) (thingStep * k) + 16.0f, 1.5f);
+                y += titleHeight + thingStep * count + 4;
+            }
+            // what the display shows now
+            const auto screen = previewBounds();
+            g.setColour(juce::Colours::black); g.fillRoundedRectangle(screen.toFloat(), 6.0f);
+            g.setColour(juce::Colour(0xff787878)); g.drawRoundedRectangle(screen.toFloat(), 6.0f, 1.0f);
+            const bool big = lineCount <= 2;
+            g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), big ? 22.0f : 15.0f, juce::Font::bold)));
+            g.setColour(blackAndWhite ? juce::Colour(0xffebebeb) : colourOfCode(shownColour == 0 ? 1 : shownColour).withAlpha(shownColour == 0 && !blackAndWhite ? 0.35f : 1.0f));
+            for (int l = 0; l < lineCount; ++l)
+                g.drawText(l < shown.size() ? shown[l] : juce::String(), screen.getX() + 14, screen.getY() + (big ? 8 + l * 28 : 6 + l * 16), screen.getWidth() - 20, big ? 26 : 16,
+                           juce::Justification::centredLeft, false);
+            g.setColour(juce::Colours::lightgrey); g.setFont(smallFont);
+            g.drawText("what it shows now", screen.getX(), screen.getBottom() + 2, screen.getWidth(), 20, juce::Justification::centred, false);
+            if (!markItems.isEmpty())
+            {
+                g.setColour(juce::Colours::white); g.setFont(boldFont);
+                g.drawText("Marks at its sides - each lit by a MIDI note:", 14, headerHeight + bodyHeight(), 500, 26, juce::Justification::centredLeft, false);
+            }
+        }
+    };
+
+    // the words over the columns of "Pedals, faders, bars", laid out by the same sums as the rows under them
     struct Titles final : juce::Component
     {
-        bool forValues = false;
         void paint(juce::Graphics& g) override
         {
             g.setColour(juce::Colours::lightgrey);
             g.setFont(juce::Font(juce::FontOptions(13.0f)));
             auto r = getLocalBounds();
             auto word = [&g](juce::Rectangle<int> a, const char* text) { g.drawText(text, a.withTrimmedLeft(2), juce::Justification::centredLeft, false); };
-            if (forValues)
-            {
-                word(r.removeFromLeft(200), "Value"); r.removeFromLeft(6);
-                word(r.removeFromLeft(70), "Division"); r.removeFromLeft(12);
-                word(r.removeFromLeft(130), "It is sent as"); r.removeFromLeft(12);
-                word(r.removeFromLeft(130), "The panel sets it by");
-                return;
-            }
-            word(r.removeFromLeft(54), "Address"); r.removeFromLeft(6);
-            word(r.removeFromLeft(96), "Colour"); r.removeFromLeft(12);
-            r.removeFromRight(36);
-            const int half = (r.getWidth() - 12) / 2;
-            auto left = r.removeFromLeft(half); r.removeFromLeft(12);
-            auto line = [&word](juce::Rectangle<int> a, const char* title)
-            {
-                a.removeFromRight(30);   // the "+" of the line
-                word(a.removeFromRight(64), "Division"); a.removeFromRight(4);
-                word(a.removeFromRight(juce::jmin(120, a.getWidth() / 3)), "Text"); a.removeFromRight(4);
-                word(a, title);
-            };
-            line(left, "First line shows");
-            line(r, "Second line shows");
+            r.removeFromLeft(24);
+            word(r.removeFromLeft(200), "What"); r.removeFromLeft(6);
+            word(r.removeFromLeft(70), "Division"); r.removeFromLeft(12);
+            word(r.removeFromLeft(150 + 200), "Shown as a number on (LED bar, digits, motor fader)");
+            word(r.removeFromLeft(300), "Moved by (pedal, fader, knob)");
         }
     };
 
     struct ValueRow final : juce::Component
     {
+        ColourDot dot;
         juce::ComboBox item, division;
         juce::TextEditor out, in;
-        juce::TextButton remove{ "x" };
+        juce::TextButton learn{ "Learn" }, remove{ "x" };
         void resized() override
         {
             auto r = getLocalBounds();
+            dot.setBounds(r.removeFromLeft(22)); r.removeFromLeft(2);
             item.setBounds(r.removeFromLeft(200)); r.removeFromLeft(6);
             division.setBounds(r.removeFromLeft(70)); r.removeFromLeft(12);
-            out.setBounds(r.removeFromLeft(130)); r.removeFromLeft(12);
-            in.setBounds(r.removeFromLeft(130)); r.removeFromLeft(12);
+            out.setBounds(r.removeFromLeft(150)); r.removeFromLeft(200);
+            in.setBounds(r.removeFromLeft(150)); r.removeFromLeft(6);
+            learn.setBounds(r.removeFromLeft(84)); r.removeFromLeft(12);
             remove.setBounds(r.removeFromLeft(28));
         }
     };
@@ -406,7 +491,7 @@ public:
         label(outLabel, "MIDI out");
         label(stateLabel, {});
         for (auto* c : std::initializer_list<juce::Component*>{ &panelBox, &addPanel, &removePanel, &nameEditor, &inBox, &outBox, &labelsToggle, &statusToggle, &dinToggle,
-                                                              &clearToggle, &sendAll, &monitorButton, &tabPositions, &tabDisplays, &tabColours })
+                                                              &clearToggle, &sendAll, &monitorButton, &tabPositions, &tabDisplays, &tabValues, &tabColours })
             addAndMakeVisible(*c);
         addPanel.setButtonText("Add panel");
         removePanel.setButtonText("Remove");
@@ -417,15 +502,16 @@ public:
         statusToggle.setButtonText("Status messages");
         statusToggle.setTooltip("Sends the organ's state as status messages: organ name, loading, \"everything ready\" (status 38 - hardware switches amplifiers by it), combination number, Set, crescendo, clipping.");
         dinToggle.setButtonText("DIN cable speed");
-        dinToggle.setTooltip("For hardware on a five-pin MIDI cable: no more is sent than the cable carries; lamps go first, names after them.");
+        dinToggle.setTooltip("For hardware on a five-pin MIDI cable: no more is sent than the cable carries; LEDs go first, names after them.");
         clearToggle.setButtonText("Clear its displays first");
         clearToggle.setTooltip("Before everything is sent anew (an organ loaded, the port came back), the \"clear every display\" message goes first.");
         sendAll.setButtonText("Send everything again");
-        sendAll.setTooltip("Every lamp, name, value and display text once more - for hardware that was switched on late.");
+        sendAll.setTooltip("Every LED, name, value and display text once more - for hardware that was switched on late.");
         monitorButton.setButtonText("MIDI monitor");
         monitorButton.setTooltip("Every MIDI message in and out, with what the program did with it.");
         tabPositions.setButtonText("Positions");
-        tabDisplays.setButtonText("Displays and values");
+        tabDisplays.setButtonText("Text displays");
+        tabValues.setButtonText("Pedals, faders, bars");
         tabColours.setButtonText("Colours and messages");
 
         panelBox.onChange = [this] { current = panelBox.getSelectedItemIndex(); selected = -1; host().endLearning(); rebuildRows(); refresh(); resized(); };
@@ -460,7 +546,8 @@ public:
         monitorButton.onClick = [this] { owner.showMidiMonitor(); };
         tabPositions.onClick = [this] { tab = 0; resized(); };
         tabDisplays.onClick = [this] { tab = 1; resized(); };
-        tabColours.onClick = [this] { tab = 2; resized(); };
+        tabValues.onClick = [this] { tab = 2; resized(); };
+        tabColours.onClick = [this] { tab = 3; resized(); };
 
         // --- positions
         for (auto* c : std::initializer_list<juce::Component*>{ &presetBox, &countEditor, &firstNumberEditor, &firstAddressEditor, &channelEditor, &makeButton, &removeAllButton,
@@ -476,7 +563,7 @@ public:
         label(positionTitle, {});
         label(roleLabel_, "Holds");
         label(inLabel2, "It sends");
-        label(outLabel2, "Its lamp follows");
+        label(outLabel2, "Its LED follows");
         label(addressLabel, "Its display");
         label(hintLabel, "A message: note <channel> <number>, cc <channel> <number>, nrpn <channel> <number>, pc <channel> <number>, or - for none. "
                          "Drag a position onto another to change their places; right-click to choose what it holds.");
@@ -485,24 +572,24 @@ public:
         pageLabel.setJustificationType(juce::Justification::centred);
         presetBox.addItem("Tabula Magna (NRPN; the unit sends on the next channel)", 1);
         presetBox.addItem("One NRPN both ways", 2);
-        presetBox.addItem("Notes both ways (key scanners with lamps)", 3);
+        presetBox.addItem("Notes both ways (key scanners with LEDs)", 3);
         presetBox.addItem("Novation Launchpad X, Mini Mk3, Pro (all of it)", 4);
         presetBox.addItem("Novation Launchpad Mk2 (all of it)", 5);
         presetBox.addItem("Novation Launchpad, Launchpad S, Mini (all of it)", 6);
         presetBox.setSelectedId(1, juce::dontSendNotification);
         presetBox.setTooltip("A Novation Launchpad is made whole: its 64 pads for the organ, the top row for <<, >>, the bank, Set, cancel and the pages, "
-                             "the right column for combinations 0 to 7 - and its lamps become colours.");
+                             "the right column for combinations 0 to 7 - and its LEDs become colours.");
         presetBox.onChange = [this]
         {
             const bool counted = presetBox.getSelectedId() < 4;   // a Launchpad has its own numbers
             for (auto* e : { &countEditor, &firstNumberEditor, &firstAddressEditor, &channelEditor }) e->setEnabled(counted);
         };
         addAndMakeVisible(lampsBox);
-        label(lampsLabel, "Lamps");
+        label(lampsLabel, "LEDs");
         lampsBox.addItem("On / off", 1);
         lampsBox.addItem("Colours of a Novation Launchpad (Mk2, X, Mini Mk3, Pro)", 2);
         lampsBox.addItem("Colours of the first Launchpads (Launchpad, S, Mini)", 3);
-        lampsBox.setTooltip("A lamp is switched on and off - or, on a Novation Launchpad, a pad shows the colour of what it holds: bright when it is on, dim when it is off, "
+        lampsBox.setTooltip("An LED is switched on and off - or, on a Novation Launchpad, a pad shows the colour of what it holds: bright when it is on, dim when it is off, "
                             "dark when it holds nothing. The colours are those of \"Colours and messages\"; the first Launchpads have red, green and amber alone.");
         lampsBox.onChange = [this]
         {
@@ -581,12 +668,15 @@ public:
 
         // --- displays and values
         for (auto* c : std::initializer_list<juce::Component*>{ &rowsView, &addDisplay, &addValue }) addAndMakeVisible(*c);
-        label(displaysTitle, "Displays: an address and two lines of sixteen characters. A line shows one thing - or, with more added by its \"+\", the one of them that changed last "
-                             "(Swell I and Swell II on one line). \"Text\" stands before the value, or is the fixed text.");
-        label(valuesTitle, "Numbers instead of text, for hardware without a text display - a row of lamps, a motor fader, a number display: the value goes out as a MIDI number "
-                           "(\"It is sent as\": cc 16 1), and a pedal or a fader of the panel may set it (\"The panel sets it by\").");
+        label(displaysTitle, "A display shows lines of text. Under each line stands what it may show; with several things (\"+\") the line shows the one that changed last - "
+                             "and the display takes that thing's colour. Click a colour dot to choose the colour of its function.");
+        label(valuesTitle, "The same things as a NUMBER by a MIDI message - for what shows no text or is moved by hand. An LED bar or a number display: fill in "
+                           "\"Shown as a number on\". A pedal or a knob: \"Moved by\" (Learn, then move it). A motor fader: both. "
+                           "A unit that takes text and a number stands on both tabs - the text goes to its address, the number by this message.");
         displaysTitle.setJustificationType(juce::Justification::topLeft);
         valuesTitle.setJustificationType(juce::Justification::topLeft);
+        displaysTitle.setMinimumHorizontalScale(1.0f);   // two lines of the usual letters, never one squeezed line
+        valuesTitle.setMinimumHorizontalScale(1.0f);
         rowsView.setViewedComponent(&rowsHolder, false);
         rowsView.setScrollBarsShown(true, false);
         addDisplay.setButtonText("Add display");
@@ -600,7 +690,7 @@ public:
                 for (auto& q : p->positions) address = juce::jmax(address, q.address);
                 for (auto& e : p->displays) address = juce::jmax(address, e.address);
                 d.address = address + 1;
-                d.line1.item = "organStatus";
+                d.lines[0].item = "organStatus";
                 p->displays.push_back(d);
                 host().changed();
                 rebuildRows(); resized();
@@ -609,13 +699,15 @@ public:
         addValue.onClick = [this] { if (auto* p = panel()) { p->values.push_back({}); host().changed(); rebuildRows(); resized(); } };
 
         // --- colours and messages
-        for (int i = 0; i < 13; ++i)
+        for (int i = 0; i < 17; ++i)
         {
             auto* box = colourBoxes.add(new juce::ComboBox());
             auto* l = colourLabels.add(new juce::Label());
             addAndMakeVisible(*box);
-            label(*l, i < 8 ? "Stops of " + MidiPanel::divisionNumeral(i) : i == 8 ? juce::String("Couplers") : i == 9 ? juce::String("Tremulants")
-                    : i == 10 ? juce::String("Noises") : i == 11 ? juce::String("Combinations and other buttons") : juce::String("A thing that is on"));
+            label(*l, i < 8 ? "Stops and swell of " + MidiPanel::divisionNumeral(i) : i == 8 ? juce::String("Couplers") : i == 9 ? juce::String("Tremulants")
+                    : i == 10 ? juce::String("Noises") : i == 11 ? juce::String("Combinations and other buttons") : i == 12 ? juce::String("A thing that is on")
+                    : i == 13 ? juce::String("On a display: crescendo") : i == 14 ? juce::String("On a display: combination and bank")
+                    : i == 15 ? juce::String("On a display: organ, loading, master") : juce::String("On a display: other texts"));
             for (int c = 0; c < 8; ++c) box->addItem(i == 12 && c == 0 ? juce::String("its own colour") : MidiPanel::colourNames()[c], c + 1);
             box->onChange = [this, i, box]
             {
@@ -626,11 +718,12 @@ public:
                 else if (i == 9) colours.tremulants = code;
                 else if (i == 10) colours.noises = code;
                 else if (i == 11) colours.buttons = code;
-                else colours.on = code;
+                else if (i == 12) colours.on = code;
+                else colours.ofFunction(8 + (i - 13)) = code;   // crescendo, combination, organ, other
                 host().changed();
             };
         }
-        label(coloursTitle, "The colour sent with a name (the eight colours of the display messages). They hold for every panel.");
+        label(coloursTitle, "The colour sent with a name or a text (the eight colours of the display messages), by function. They hold for every panel; a colour dot on \"Text displays\" sets the same.");
         label(readyLabel, "When everything is ready (the organ loaded, the audio running), send");
         label(endLabel, "Before the organ or the program goes, send - as the very first thing");
         label(messagesHint, "Raw messages in hex, separated by commas - for hardware that switches amplifiers and does not know the status "
@@ -722,10 +815,11 @@ public:
         area.removeFromTop(6);
         row = area.removeFromTop(30);
         tabPositions.setBounds(row.removeFromLeft(110)); row.removeFromLeft(4);
-        tabDisplays.setBounds(row.removeFromLeft(170)); row.removeFromLeft(4);
+        tabDisplays.setBounds(row.removeFromLeft(130)); row.removeFromLeft(4);
+        tabValues.setBounds(row.removeFromLeft(170)); row.removeFromLeft(4);
         tabColours.setBounds(row.removeFromLeft(180));
         int n = 0;
-        for (auto* t : { &tabPositions, &tabDisplays, &tabColours })
+        for (auto* t : { &tabPositions, &tabDisplays, &tabValues, &tabColours })
         {
             const bool on = tab == n++;
             t->setColour(juce::TextButton::buttonColourId, on ? onColour() : getLookAndFeel().findColour(juce::TextButton::buttonColourId));
@@ -734,13 +828,15 @@ public:
         area.removeFromTop(10);
 
         const bool has = panel() != nullptr;
-        const bool positionsTab = has && tab == 0, displaysTab = has && tab == 1, coloursTab = tab == 2;
+        const bool positionsTab = has && tab == 0, displaysTab = has && tab == 1, valuesTab = has && tab == 2, coloursTab = tab == 3;
         for (auto* c : std::initializer_list<juce::Component*>{ &makeLabel, &presetBox, &countLabel, &countEditor, &firstNumberLabel, &firstNumberEditor, &firstAddressLabel,
                 &firstAddressEditor, &channelLabel, &channelEditor, &makeButton, &removeAllButton, &learnRowButton, &automaticButton, &pageDown, &pageLabel, &pageUp,
                 &gridView, &positionTitle, &roleLabel_, &roleBox, &inLabel2, &inEditor, &outLabel2, &outEditor, &addressLabel, &addressEditor, &momentaryToggle,
                 &learnButton, &removePosition, &hintLabel, &lampsLabel, &lampsBox })
             c->setVisible(positionsTab);
-        for (auto* c : std::initializer_list<juce::Component*>{ &rowsView, &addDisplay, &addValue, &displaysTitle, &valuesTitle }) c->setVisible(displaysTab);
+        rowsView.setVisible(displaysTab || valuesTab);
+        addDisplay.setVisible(displaysTab);
+        addValue.setVisible(valuesTab);
         for (auto* c : colourBoxes) c->setVisible(coloursTab);
         for (auto* c : colourLabels) c->setVisible(coloursTab);
         for (auto* c : std::initializer_list<juce::Component*>{ &coloursTitle, &readyLabel, &readyEditor, &endLabel, &endEditor, &messagesHint }) c->setVisible(coloursTab);
@@ -793,30 +889,34 @@ public:
             side.removeFromTop(12);
             hintLabel.setBounds(side);
         }
-        else if (displaysTab)
+        else if (displaysTab || valuesTab)
         {
             auto bottom = area.removeFromBottom(30);
-            addDisplay.setBounds(bottom.removeFromLeft(120)); bottom.removeFromLeft(8);
-            addValue.setBounds(bottom.removeFromLeft(110));
+            addDisplay.setBounds(bottom.removeFromLeft(120));
+            addValue.setBounds(addDisplay.getBounds());
             area.removeFromBottom(8);
             rowsView.setBounds(area);
             const int inner = area.getWidth() - rowsView.getScrollBarThickness() - 2;
             int y = 0;
-            displaysTitle.setBounds(0, 0, 0, 0);
             rowsHolder.addAndMakeVisible(displaysTitle);
-            displaysTitle.setBounds(0, y, inner, 40); y += 44;
-            rowsHolder.addAndMakeVisible(displayTitles);
-            displayTitles.setVisible(!displayRows.isEmpty());
-            if (!displayRows.isEmpty()) { displayTitles.setBounds(0, y, inner, 20); y += 22; }
-            for (auto* r : displayRows) { r->setBounds(0, y, inner, r->wantedHeight()); y += r->wantedHeight() + 6; }
-            y += 18;
             rowsHolder.addAndMakeVisible(valuesTitle);
-            valuesTitle.setBounds(0, y, inner, 40); y += 44;
-            valueTitles.forValues = true;
             rowsHolder.addAndMakeVisible(valueTitles);
-            valueTitles.setVisible(!valueRows.isEmpty());
-            if (!valueRows.isEmpty()) { valueTitles.setBounds(0, y, inner, 20); y += 22; }
-            for (auto* r : valueRows) { r->setBounds(0, y, inner, 28); y += 34; }
+            displaysTitle.setVisible(displaysTab);
+            valuesTitle.setVisible(valuesTab);
+            valueTitles.setVisible(valuesTab && !valueRows.isEmpty());
+            for (auto* r : displayRows) r->setVisible(displaysTab);
+            for (auto* r : valueRows) r->setVisible(valuesTab);
+            if (displaysTab)
+            {
+                displaysTitle.setBounds(0, y, inner, 40); y += 46;
+                for (auto* r : displayRows) { r->setBounds(0, y, inner, r->wantedHeight()); y += r->wantedHeight() + 10; }
+            }
+            else
+            {
+                valuesTitle.setBounds(0, y, inner, 58); y += 64;
+                if (!valueRows.isEmpty()) { valueTitles.setBounds(0, y, inner, 20); y += 22; }
+                for (auto* r : valueRows) { r->setBounds(0, y, inner, 28); y += 34; }
+            }
             rowsHolder.setSize(inner, y + 8);
         }
         else if (coloursTab)
@@ -829,7 +929,7 @@ public:
                 auto r = left.removeFromTop(28);
                 colourLabels[i]->setBounds(r.removeFromLeft(240));
                 colourBoxes[i]->setBounds(r.removeFromLeft(150));
-                left.removeFromTop(i == 7 || i == 11 ? 12 : 4);
+                left.removeFromTop(i == 7 || i == 11 || i == 12 ? 10 : 3);
             }
             area.removeFromLeft(30);
             readyLabel.setBounds(area.removeFromTop(22));
@@ -878,6 +978,30 @@ private:
         refresh();
     }
 
+    // A click on a colour dot: the colour of the FUNCTION, on every display (the setting of "Colours and messages").
+    void chooseColour(juce::Component& dot, int function)
+    {
+        juce::PopupMenu menu;
+        const int now = host().colours.ofFunction(function);
+        menu.addSectionHeader("Colour of: " + functionName(function) + " - on every display");
+        for (int c = 1; c < 8; ++c) menu.addItem(c + 1, MidiPanel::colourNames()[c], true, now == c);
+        menu.addItem(1, "off (dark)", true, now == 0);
+        juce::Component::SafePointer<MidiPanelContent> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&dot), [safe, function](int chosen)
+        {
+            if (safe == nullptr || chosen <= 0) return;
+            safe->host().colours.ofFunction(function) = chosen - 1;
+            safe->host().changed();
+            safe->refresh();
+        });
+    }
+
+    void rebuildLater()
+    {
+        juce::Component::SafePointer<MidiPanelContent> safe(this);
+        juce::MessageManager::callAsync([safe] { if (safe != nullptr) { safe->rebuildRows(); safe->refresh(); safe->resized(); } });
+    }
+
     void rebuildRows()
     {
         displayRows.clear();
@@ -887,42 +1011,42 @@ private:
         auto divisions = [](juce::ComboBox& box) { for (int d = 0; d < 8; ++d) box.addItem(MidiPanel::divisionNumeral(d), d + 1); };
         for (int i = 0; i < (int) p->displays.size(); ++i)
         {
-            auto* row = displayRows.add(new DisplayRow());
-            rowsHolder.addAndMakeVisible(row);
-            for (auto* c : std::initializer_list<juce::Component*>{ &row->address, &row->colour, &row->item1, &row->text1, &row->division1, &row->item2, &row->text2, &row->division2, &row->remove })
-                row->addAndMakeVisible(*c);
-            row->address.setTooltip("The display's address (1 = the first display).");
-            row->text1.setTooltip("The text before the value, or the fixed text.");
-            row->text2.setTooltip("The text before the value, or the fixed text.");
-            row->division1.setTooltip("The division of a swell.");
-            row->division2.setTooltip("The division of a swell.");
-            for (int c = 0; c < 8; ++c) row->colour.addItem(MidiPanel::colourNames()[c], c + 1);
-            for (auto& item : lineItems()) { row->item1.addItem(item.label, row->item1.getNumItems() + 1); row->item2.addItem(item.label, row->item2.getNumItems() + 1); }
-            divisions(row->division1);
-            divisions(row->division2);
+            p->displays[(size_t) i].fit();
+            const auto& shape = p->displays[(size_t) i];
+            auto* card = displayRows.add(new DisplayCard());
+            rowsHolder.addAndMakeVisible(card);
+            card->lineCount = shape.lineCount();
+            for (auto* c : std::initializer_list<juce::Component*>{ &card->address, &card->kind, &card->identify, &card->remove }) card->addAndMakeVisible(*c);
+            card->address.setTooltip("The display's address (1 = the first display; a Sowa display with the ID 00 has the address 1).");
+            card->kind.setTooltip("What the display is. A KWIKAMO takes four addresses in a row and has eight lines and eight marks.");
+            card->identify.setTooltip("The display itself reads \"Display N\" for three seconds - which box on the console is it?");
+            card->remove.setTooltip("Takes this display out of the list.");
+            card->identify.getProperties().set("testName", "identify " + juce::String(i + 1));
+            for (auto& name : MidiPanel::displayKindNames()) card->kind.addItem(name, card->kind.getNumItems() + 1);
             auto display = [this, i]() -> MidiPanel::Display* { auto* q = panel(); return q != nullptr && i < (int) q->displays.size() ? &q->displays[(size_t) i] : nullptr; };
-            commit(row->address, [display](const juce::String& text) { if (auto* d = display()) d->address = juce::jlimit(0, 16384, text.getIntValue()); });
-            commit(row->text1, [display](const juce::String& text) { if (auto* d = display()) d->line1.text = text; });
-            commit(row->text2, [display](const juce::String& text) { if (auto* d = display()) d->line2.text = text; });
-            row->colour.onChange = [this, display, row] { if (auto* d = display()) { d->colour = row->colour.getSelectedId() - 1; host().changed(); } };
-            row->item1.onChange = [this, display, row] { if (auto* d = display()) { d->line1.item = lineItems()[(size_t) juce::jmax(0, row->item1.getSelectedItemIndex())].id; host().changed(); } };
-            row->item2.onChange = [this, display, row] { if (auto* d = display()) { d->line2.item = lineItems()[(size_t) juce::jmax(0, row->item2.getSelectedItemIndex())].id; host().changed(); } };
-            row->division1.onChange = [this, display, row] { if (auto* d = display()) { d->line1.division = row->division1.getSelectedId() - 1; host().changed(); } };
-            row->division2.onChange = [this, display, row] { if (auto* d = display()) { d->line2.division = row->division2.getSelectedId() - 1; host().changed(); } };
-            // A line with several things shows the one that changed last: "+" adds one under the line's first.
-            for (int second = 0; second < 2; ++second)
+            commit(card->address, [display](const juce::String& text) { if (auto* d = display()) d->address = juce::jlimit(0, 16384, text.getIntValue()); });
+            card->kind.onChange = [this, display, card]
             {
-                auto lineOf = [this, i, second]() -> MidiPanel::Line*
+                if (auto* d = display()) { d->kind = juce::jlimit(0, 3, card->kind.getSelectedItemIndex()); d->fit(); host().changed(); rebuildLater(); }
+            };
+            card->identify.onClick = [this, display] { auto* q = panel(); if (auto* d = display()) if (q != nullptr) host().showDisplayAddress(*q, *d); };
+            card->remove.onClick = [this, i]
+            {
+                juce::Component::SafePointer<MidiPanelContent> safe(this);
+                juce::MessageManager::callAsync([safe, i]
                 {
-                    auto* q = panel();
-                    if (q == nullptr || i >= (int) q->displays.size()) return nullptr;
-                    return second != 0 ? &q->displays[(size_t) i].line2 : &q->displays[(size_t) i].line1;
-                };
-                auto& plus = second != 0 ? row->more2 : row->more1;
-                row->addAndMakeVisible(plus);
-                plus.getProperties().set("testName", "more " + juce::String(i + 1) + " " + juce::String(second + 1));   // ORGAN_TEST_MOUSE
-                plus.setTooltip("Another thing for this line. A line with several shows the one that changed last - Swell I and Swell II on one line, the crescendo and the combination on another.");
-                plus.onClick = [this, lineOf]
+                    if (safe == nullptr) return;
+                    if (auto* q = safe->panel()) if (i < (int) q->displays.size()) { q->displays.erase(q->displays.begin() + i); safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized(); }
+                });
+            };
+            for (int l = 0; l < shape.lineCount(); ++l)
+            {
+                auto lineOf = [display, l]() -> MidiPanel::Line* { auto* d = display(); return d != nullptr && l < (int) d->lines.size() ? &d->lines[(size_t) l] : nullptr; };
+                auto* plus = card->adds.add(new juce::TextButton("+"));
+                card->addAndMakeVisible(plus);
+                plus->getProperties().set("testName", "more " + juce::String(i + 1) + " " + juce::String(l + 1));   // ORGAN_TEST_MOUSE
+                plus->setTooltip("Another thing for this line. A line with several shows the one that changed last - Swell I and Swell II on one line, the crescendo and the combination on another.");
+                plus->onClick = [this, lineOf]
                 {
                     juce::Component::SafePointer<MidiPanelContent> safe(this);
                     juce::MessageManager::callAsync([safe, lineOf]
@@ -932,68 +1056,99 @@ private:
                         if (line == nullptr || line->more.size() >= 8) return;
                         MidiPanel::LineItem part;
                         const auto& last = line->more.empty() ? static_cast<const MidiPanel::LineItem&>(*line) : line->more.back();
-                        if (last.item.startsWith("swell")) { part.item = last.item; part.division = juce::jmin(7, last.division + 1); }   // Swell I -> Swell II
-                        else part.item = last.item == "crescendoPercent" ? "combinationNumber" : "crescendoPercent";
-                        line->more.push_back(part);
+                        if (last.item == "blank") { line->item = "crescendoPercent"; }                                                   // an empty line: its first thing
+                        else
+                        {
+                            if (last.item.startsWith("swell")) { part.item = last.item; part.division = juce::jmin(7, last.division + 1); }   // Swell I -> Swell II
+                            else part.item = last.item == "crescendoPercent" ? "combinationNumber" : "crescendoPercent";
+                            line->more.push_back(part);
+                        }
                         safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized();
                     });
                 };
-                auto* line = lineOf();
-                auto& list = second != 0 ? row->mores2 : row->mores1;
-                for (int k = 0; line != nullptr && k < (int) line->more.size(); ++k)
+                const int count = 1 + (int) shape.lines[(size_t) l].more.size();
+                for (int k = -1; k < count - 1; ++k)
                 {
-                    auto* m = list.add(new DisplayRow::More());
-                    row->addAndMakeVisible(m);
-                    for (auto& item : lineItems()) m->item.addItem(item.label, m->item.getNumItems() + 1);
-                    divisions(m->division);
-                    m->item.setTooltip("Also shown on this line: the line shows the one of its things that changed last.");
-                    m->text.setTooltip("The text before the value, or the fixed text.");
-                    m->division.setTooltip("The division of a swell.");
-                    m->remove.setTooltip("Takes this one out of the line.");
-                    auto part = [lineOf, k]() -> MidiPanel::LineItem* { auto* l = lineOf(); return l != nullptr && k < (int) l->more.size() ? &l->more[(size_t) k] : nullptr; };
-                    commit(m->text, [part](const juce::String& text) { if (auto* x = part()) x->text = text; });
-                    m->item.onChange = [this, part, m] { if (auto* x = part()) { x->item = lineItems()[(size_t) juce::jmax(0, m->item.getSelectedItemIndex())].id; host().changed(); } };
-                    m->division.onChange = [this, part, m] { if (auto* x = part()) { x->division = m->division.getSelectedId() - 1; host().changed(); } };
-                    m->remove.onClick = [this, lineOf, k]
+                    auto* row = card->things.add(new ThingRow());
+                    card->addAndMakeVisible(row);
+                    row->line = l; row->index = k;
+                    for (auto& item : lineItems()) row->item.addItem(item.label, row->item.getNumItems() + 1);
+                    divisions(row->division);
+                    row->text.setTooltip("The text before the value, or the fixed text.");
+                    row->division.setTooltip("The division of a swell.");
+                    row->remove.setTooltip("Takes this one out of the line.");
+                    auto thing = [lineOf, k]() -> MidiPanel::LineItem*
+                    {
+                        auto* line = lineOf();
+                        if (line == nullptr) return nullptr;
+                        if (k < 0) return line;
+                        return k < (int) line->more.size() ? &line->more[(size_t) k] : nullptr;
+                    };
+                    commit(row->text, [thing](const juce::String& text) { if (auto* x = thing()) x->text = text; });
+                    row->item.onChange = [this, thing, row] { if (auto* x = thing()) { x->item = lineItems()[(size_t) juce::jmax(0, row->item.getSelectedItemIndex())].id; host().changed(); refresh(); } };
+                    row->division.onChange = [this, thing, row] { if (auto* x = thing()) { x->division = row->division.getSelectedId() - 1; host().changed(); refresh(); } };
+                    row->dot.onClick = [this, thing, row] { if (auto* x = thing()) chooseColour(row->dot, MidiPanel::Colours::functionOf(*x)); };
+                    row->remove.onClick = [this, lineOf, k]
                     {
                         juce::Component::SafePointer<MidiPanelContent> safe(this);
                         juce::MessageManager::callAsync([safe, lineOf, k]
                         {
                             if (safe == nullptr) return;
-                            auto* l = lineOf();
-                            if (l == nullptr || k >= (int) l->more.size()) return;
-                            l->more.erase(l->more.begin() + k);
+                            auto* line = lineOf();
+                            if (line == nullptr) return;
+                            if (k >= 0) { if (k < (int) line->more.size()) line->more.erase(line->more.begin() + k); }
+                            else if (line->more.empty()) static_cast<MidiPanel::LineItem&>(*line) = MidiPanel::LineItem();     // the only thing: the line shows nothing
+                            else { static_cast<MidiPanel::LineItem&>(*line) = line->more.front(); line->more.erase(line->more.begin()); }
                             safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized();
                         });
                     };
                 }
             }
-            row->remove.onClick = [this, i]
+            for (int m = 0; m < (int) shape.marks.size(); ++m)
             {
-                juce::Component::SafePointer<MidiPanelContent> safe(this);
-                juce::MessageManager::callAsync([safe, i]
-                {
-                    if (safe == nullptr) return;
-                    if (auto* q = safe->panel()) if (i < (int) q->displays.size()) { q->displays.erase(q->displays.begin() + i); safe->host().changed(); safe->rebuildRows(); safe->refresh(); safe->resized(); }
-                });
-            };
+                auto* box = card->markItems.add(new juce::ComboBox());
+                auto* out = card->markOuts.add(new juce::TextEditor());
+                card->addAndMakeVisible(box); card->addAndMakeVisible(out);
+                for (auto& item : markItems()) box->addItem(item.label, box->getNumItems() + 1);
+                box->setTooltip("What mark " + juce::String(m + 1) + " at the display's side tells.");
+                out->setTooltip("The MIDI note that lights the mark, as the display's scanner is set: note <channel> <number>.");
+                out->setTextToShowWhenEmpty("note 16 " + juce::String(40 + m), juce::Colours::grey);
+                auto mark = [display, m]() -> MidiPanel::Mark* { auto* d = display(); return d != nullptr && m < (int) d->marks.size() ? &d->marks[(size_t) m] : nullptr; };
+                box->onChange = [this, mark, box] { if (auto* x = mark()) { x->item = markItems()[(size_t) juce::jmax(0, box->getSelectedItemIndex())].id; host().changed(); } };
+                commit(*out, [mark](const juce::String& text) { if (auto* x = mark()) x->out = MidiPanel::Msg::parse(text); });
+            }
         }
         for (int i = 0; i < (int) p->values.size(); ++i)
         {
             auto* row = valueRows.add(new ValueRow());
             rowsHolder.addAndMakeVisible(row);
-            for (auto* c : std::initializer_list<juce::Component*>{ &row->item, &row->division, &row->out, &row->in, &row->remove }) row->addAndMakeVisible(*c);
+            for (auto* c : std::initializer_list<juce::Component*>{ &row->dot, &row->item, &row->division, &row->out, &row->in, &row->learn, &row->remove }) row->addAndMakeVisible(*c);
             for (auto& item : valueItems()) row->item.addItem(item.label, row->item.getNumItems() + 1);
             divisions(row->division);
-            row->out.setTooltip("What is sent when the value changes: cc <channel> <number>, nrpn <channel> <number> (fourteen bits), or pc <channel> 0 for a number as a program change.");
-            row->in.setTooltip("What the panel sends to set the value (a pedal, a fader): cc or nrpn; - for none.");
-            row->out.setTextToShowWhenEmpty("sends: cc 16 1", juce::Colours::grey);
-            row->in.setTextToShowWhenEmpty("follows: cc 16 1", juce::Colours::grey);
+            row->out.setTooltip("For an LED bar, a number display or a motor fader: what is sent when the value changes - cc <channel> <number>, nrpn <channel> <number> (fourteen bits), "
+                                "or pc <channel> 0 for a number as a program change. Empty: it is shown nowhere as a number.");
+            row->in.setTooltip("For a pedal, a fader or a knob: what it sends to move the value - cc or nrpn. \"Learn\" fills it in; empty: nothing moves it.");
+            row->learn.setTooltip("Click, then move the pedal, the fader or the knob: what it sends is written here by itself.");
+            row->learn.getProperties().set("testName", "learn value " + juce::String(i + 1));
+            row->out.setTextToShowWhenEmpty("cc 16 1", juce::Colours::grey);
+            row->in.setTextToShowWhenEmpty("cc 16 1, or Learn", juce::Colours::grey);
             auto value = [this, i]() -> MidiPanel::Value* { auto* q = panel(); return q != nullptr && i < (int) q->values.size() ? &q->values[(size_t) i] : nullptr; };
             commit(row->out, [value](const juce::String& text) { if (auto* v = value()) v->out = MidiPanel::Msg::parse(text); });
             commit(row->in, [value](const juce::String& text) { if (auto* v = value()) v->in = MidiPanel::Msg::parse(text); });
-            row->item.onChange = [this, value, row] { if (auto* v = value()) { v->item = valueItems()[(size_t) juce::jmax(0, row->item.getSelectedItemIndex())].id; host().changed(); } };
-            row->division.onChange = [this, value, row] { if (auto* v = value()) { v->division = row->division.getSelectedId() - 1; host().changed(); } };
+            row->item.onChange = [this, value, row] { if (auto* v = value()) { v->item = valueItems()[(size_t) juce::jmax(0, row->item.getSelectedItemIndex())].id; host().changed(); refresh(); } };
+            row->division.onChange = [this, value, row] { if (auto* v = value()) { v->division = row->division.getSelectedId() - 1; host().changed(); refresh(); } };
+            row->dot.onClick = [this, value, row] { if (auto* v = value()) { MidiPanel::LineItem as; as.item = v->item; as.division = v->division; chooseColour(row->dot, MidiPanel::Colours::functionOf(as)); } };
+            row->learn.onClick = [this, i]
+            {
+                int at = 0;
+                if (host().isLearning(at) && learningHere && at == -1 - i) { host().endLearning(); learningHere = false; refresh(); return; }
+                auto* q = panel();
+                if (q == nullptr) return;
+                if (q->inName.isEmpty()) { stateLabel.setText("Choose the panel's MIDI in first: the learning listens to it.", juce::dontSendNotification); return; }
+                host().beginLearning(current, -1 - i, false);
+                learningHere = true;
+                refresh();
+            };
             row->remove.onClick = [this, i]
             {
                 juce::Component::SafePointer<MidiPanelContent> safe(this);
@@ -1055,6 +1210,7 @@ private:
         if (!h.isLearning(learningAt)) learningHere = false;
         juce::String state;
         if (!has) state = "No panel yet. \"Add panel\" describes a piece of MIDI hardware once; every organ then fills it by itself.";
+        else if (learning && learningAt < 0) state = "Learning: move the pedal, the fader or the knob on the panel.";
         else if (learning) state = "Learning: press the switch of position " + juce::String(learningAt + 1) + " on the panel." + (h.lastLearned.isNotEmpty() ? "   Last: " + h.lastLearned : juce::String());
         else state = (p->outName.isEmpty() ? juce::String("No MIDI out chosen: nothing is sent to this panel.")
                         : h.portOpen(*p) ? "MIDI out open." : "MIDI out \"" + p->outName + "\" is NOT there now - it is opened and everything sent when it comes.")
@@ -1084,32 +1240,30 @@ private:
         {
             for (int i = 0; i < displayRows.size() && i < (int) p->displays.size(); ++i)
             {
-                auto* row = displayRows[i];
+                auto* card = displayRows[i];
                 const auto& d = p->displays[(size_t) i];
-                setEditor(row->address, juce::String(d.address));
-                setEditor(row->text1, d.line1.text);
-                setEditor(row->text2, d.line2.text);
-                row->colour.setSelectedId(d.colour + 1, juce::dontSendNotification);
-                row->item1.setSelectedItemIndex(indexOfChoice(lineItems(), d.line1.item), juce::dontSendNotification);
-                row->item2.setSelectedItemIndex(indexOfChoice(lineItems(), d.line2.item), juce::dontSendNotification);
-                row->division1.setSelectedId(juce::jlimit(0, 7, d.line1.division) + 1, juce::dontSendNotification);
-                row->division2.setSelectedId(juce::jlimit(0, 7, d.line2.division) + 1, juce::dontSendNotification);
-                row->division1.setEnabled(d.line1.item.startsWith("swell"));
-                row->division2.setEnabled(d.line2.item.startsWith("swell"));
-                for (int second = 0; second < 2; ++second)
+                setEditor(card->address, juce::String(d.address));
+                card->kind.setSelectedItemIndex(juce::jlimit(0, 3, d.kind), juce::dontSendNotification);
+                for (auto* row : card->things)
                 {
-                    const auto& line = second != 0 ? d.line2 : d.line1;
-                    auto& list = second != 0 ? row->mores2 : row->mores1;
-                    for (int k = 0; k < list.size() && k < (int) line.more.size(); ++k)
-                    {
-                        const auto& part = line.more[(size_t) k];
-                        setEditor(list[k]->text, part.text);
-                        list[k]->item.setSelectedItemIndex(indexOfChoice(lineItems(), part.item), juce::dontSendNotification);
-                        list[k]->division.setSelectedId(juce::jlimit(0, 7, part.division) + 1, juce::dontSendNotification);
-                        list[k]->division.setEnabled(part.item.startsWith("swell"));
-                    }
+                    if (row->line >= (int) d.lines.size()) continue;
+                    const auto& line = d.lines[(size_t) row->line];
+                    if (row->index >= (int) line.more.size()) continue;
+                    const MidiPanel::LineItem& part = row->index < 0 ? static_cast<const MidiPanel::LineItem&>(line) : line.more[(size_t) row->index];
+                    setEditor(row->text, part.text);
+                    row->item.setSelectedItemIndex(indexOfChoice(lineItems(), part.item), juce::dontSendNotification);
+                    row->division.setSelectedId(juce::jlimit(0, 7, part.division) + 1, juce::dontSendNotification);
+                    row->division.setEnabled(part.item.startsWith("swell"));
+                    row->dot.setCode(h.colours.ofItem(part));
+                    row->dot.setVisible(d.kind != 3);   // a KWIKAMO is black and white
+                }
+                for (int m = 0; m < card->markItems.size() && m < (int) d.marks.size(); ++m)
+                {
+                    card->markItems[m]->setSelectedItemIndex(indexOfChoice(markItems(), d.marks[(size_t) m].item), juce::dontSendNotification);
+                    setEditor(*card->markOuts[m], d.marks[(size_t) m].out.kind == MidiPanel::Msg::none ? juce::String() : d.marks[(size_t) m].out.text());
                 }
             }
+            refreshPreviews();
             for (int i = 0; i < valueRows.size() && i < (int) p->values.size(); ++i)
             {
                 auto* row = valueRows[i];
@@ -1119,6 +1273,12 @@ private:
                 row->division.setEnabled(v.item == "swell");
                 setEditor(row->out, v.out.kind == MidiPanel::Msg::none ? juce::String() : v.out.text());
                 setEditor(row->in, v.in.kind == MidiPanel::Msg::none ? juce::String() : v.in.text());
+                MidiPanel::LineItem as; as.item = v.item; as.division = v.division;
+                row->dot.setCode(h.colours.ofItem(as));
+                const bool learningThis = learning && learningAt == -1 - i;
+                row->learn.setButtonText(learningThis ? "Move it ..." : "Learn");
+                row->learn.setColour(juce::TextButton::buttonColourId, learningThis ? onColour() : getLookAndFeel().findColour(juce::TextButton::buttonColourId));
+                row->learn.setColour(juce::TextButton::textColourOffId, learningThis ? juce::Colours::black : juce::Colours::white);
             }
             setEditor(readyEditor, p->readyHex);
             setEditor(endEditor, p->endHex);
@@ -1126,18 +1286,53 @@ private:
         const auto& colours = h.colours;
         for (int i = 0; i < colourBoxes.size(); ++i)
         {
-            const int code = i < 8 ? colours.divisions[i] : i == 8 ? colours.couplers : i == 9 ? colours.tremulants : i == 10 ? colours.noises : i == 11 ? colours.buttons : colours.on;
+            const int code = i < 8 ? colours.divisions[i] : i == 8 ? colours.couplers : i == 9 ? colours.tremulants : i == 10 ? colours.noises : i == 11 ? colours.buttons
+                           : i == 12 ? colours.on : i == 13 ? colours.crescendo : i == 14 ? colours.combination : i == 15 ? colours.organ : colours.other;
             colourBoxes[i]->setSelectedId(code + 1, juce::dontSendNotification);
         }
         grid.repaint();
+    }
+
+    // what every display shows now, read from what was sent to it last ("colour|line 1|line 2" per address)
+    void refreshPreviews()
+    {
+        auto* p = panel();
+        if (p == nullptr) return;
+        for (int i = 0; i < displayRows.size() && i < (int) p->displays.size(); ++i)
+        {
+            auto* card = displayRows[i];
+            const auto& d = p->displays[(size_t) i];
+            juce::StringArray lines;
+            int colour = 0;
+            for (int a = 0; a < d.addressCount(); ++a)
+            {
+                const auto sent = p->displaySent.find(d.address + a);
+                const auto fields = sent != p->displaySent.end() ? juce::StringArray::fromTokens(sent->second, "|", "") : juce::StringArray();
+                if (a == 0 && fields.size() > 0) colour = fields[0].getIntValue();
+                lines.add(fields.size() > 1 ? fields[1] : juce::String());
+                lines.add(fields.size() > 2 ? fields[2] : juce::String());
+            }
+            if (lines != card->shown || colour != card->shownColour || card->blackAndWhite != (d.kind == 3))
+            {
+                card->shown = lines; card->shownColour = colour; card->blackAndWhite = d.kind == 3;
+                card->repaint(card->previewBounds());
+            }
+        }
     }
 
     void timerCallback() override
     {
         if (!isShowing()) return;
         auto* p = panel();
-        const bool rowsChanged = p != nullptr && (displayRows.size() != (int) p->displays.size() || valueRows.size() != (int) p->values.size());
+        bool rowsChanged = p != nullptr && (displayRows.size() != (int) p->displays.size() || valueRows.size() != (int) p->values.size());
+        for (int i = 0; p != nullptr && !rowsChanged && i < displayRows.size(); ++i)   // a card of another shape than its display (the kind changed elsewhere)
+        {
+            int things = 0;
+            for (auto& line : p->displays[(size_t) i].lines) things += 1 + (int) line.more.size();
+            rowsChanged = displayRows[i]->things.size() != things || displayRows[i]->lineCount != p->displays[(size_t) i].lineCount();
+        }
         if (rowsChanged) { rebuildRows(); resized(); }
+        if (tab == 1) refreshPreviews();
         int at = 0;
         const bool learning = host().isLearning(at) && learningHere;
         // the lamps and captions move with the organ: the grid is painted anew when they changed
@@ -1166,7 +1361,7 @@ private:
 
     juce::Label panelLabel, nameLabel, inLabel, outLabel, stateLabel;
     juce::ComboBox panelBox, inBox, outBox;
-    juce::TextButton addPanel, removePanel, sendAll, monitorButton, tabPositions, tabDisplays, tabColours;
+    juce::TextButton addPanel, removePanel, sendAll, monitorButton, tabPositions, tabDisplays, tabValues, tabColours;
     juce::TextEditor nameEditor;
     juce::ToggleButton labelsToggle, statusToggle, dinToggle, clearToggle;
 
@@ -1180,10 +1375,10 @@ private:
     Grid grid;
 
     juce::Label displaysTitle, valuesTitle;
-    Titles displayTitles, valueTitles;
+    Titles valueTitles;
     juce::Viewport rowsView;
     juce::Component rowsHolder;
-    juce::OwnedArray<DisplayRow> displayRows;
+    juce::OwnedArray<DisplayCard> displayRows;
     juce::OwnedArray<ValueRow> valueRows;
     juce::TextButton addDisplay, addValue;
 

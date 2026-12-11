@@ -1532,7 +1532,7 @@ MainComponent::MainComponent()
     organCatalogButton.onClick = [this] { showOrganCatalog(); };
     // 0.9.162: two-way MIDI - the hardware panels of this computer (lamps, names, displays), MidiPanel.h
     addAndMakeVisible(midiPanelButton);
-    midiPanelButton.setTooltip("MIDI hardware with lamps and displays: a panel is described once (its ports, its switches, its displays) and every organ "
+    midiPanelButton.setTooltip("MIDI hardware with LEDs and displays: a panel is described once (its ports, its switches, its displays) and every organ "
         "fills it by itself - the stops' names and states, combinations, crescendo, swells, the status displays. The MIDI monitor is there too.");
     midiPanelButton.onClick = [this] { showMidiPanelDialog(); };
     // 0.9.39 (the user: no strip at the bottom, "zvoneček" in the top bar instead): a button that is there
@@ -25703,7 +25703,9 @@ juce::String MainComponent::perspectiveLabelForHead(const juce::String& head, co
     // The loader's own rule (scanTreeAssignments): a head holding the first three letters
     // of ONE known label joins it ("03-ortf_" nothing, "05-rea_" -> Rear); else a readable
     // name from the head ("06-far__" -> "Far").
-    const auto lower = head.toLowerCase();
+    auto lower = head.toLowerCase();
+    const bool meansDry = lower.contains("such");   // 0.9.166: "such", "suchy" = the perspective Dry (the scan's rule)
+    if (meansDry) lower << " dry";
     juce::String matched; int matches = 0;
     for (const auto& line : patterns)
     {
@@ -25712,6 +25714,7 @@ juce::String MainComponent::perspectiveLabelForHead(const juce::String& head, co
         if (lower.contains(label.substring(0, 3).toLowerCase())) { matched = label; ++matches; }
     }
     if (matches == 1) return matched;
+    if (meansDry && matches == 0) return "Dry";
     juce::String label = head.trimCharactersAtStart("0123456789-_. ").trimCharactersAtEnd("-_. ");
     if (label.isEmpty()) label = head.trimCharactersAtEnd("-_. ");
     return label.substring(0, 1).toUpperCase() + label.substring(1);
