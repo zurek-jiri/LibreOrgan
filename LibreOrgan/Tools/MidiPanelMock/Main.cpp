@@ -460,6 +460,7 @@ private:
     {
         launchpad = model;
         launchpadProgrammer = false;
+        launchpadLighting = false;
         elements.clear();
         auto add = [this](const juce::String& message, const juce::String& caption)
         {
@@ -478,7 +479,9 @@ private:
         layoutElements();
     }
 
-    bool launchpadListens() const { return launchpad != 1 || launchpadProgrammer; }
+    // An X / Mini Mk3 / Pro takes colours in programmer mode and in a "lighting custom mode" its user chose on the
+    // device itself (factory: Custom 3 and 4) - there without any message of the program.
+    bool launchpadListens() const { return launchpad != 1 || launchpadProgrammer || launchpadLighting; }
 
     // Roman Sowa's displays behind his master controller: two MiDisp (IDs 40, 41 = addresses 41, 42), four MiDisp3
     // (addresses 43-46), one KWIKAMO (addresses 47-50, its marks on the notes 40-47 of channel 16), and the buttons and
@@ -955,6 +958,16 @@ private:
     juce::String dispatch(int kind, int channel, int number, int value, const juce::String& head)
     {
         juce::String targets;
+        // The first Launchpads (Launchpad, S, Mini): B0 00 00 = reset, every LED off; B0 00 7D-7F = every LED on
+        // (the test at low, medium, full brightness).
+        if (launchpad == 3 && kind == Msg::cc && channel == 1 && number == 0 && (value == 0 || value >= 125))
+        {
+            const int level = value == 0 ? 0 : value - 124;
+            for (auto& e : elements) if (e.type == Element::pad) e.velocity = 12 + level * 17;
+            logLine(value == 0 ? "STATE launchpad reset: every LED off" : "STATE launchpad test: every LED on, brightness " + juce::String(level));
+            repaint();
+            return head + (value == 0 ? " -> Launchpad reset: every LED off" : " -> every LED on");
+        }
         for (int i = 0; i < (int) elements.size(); ++i)
         {
             auto& e = elements[(size_t) i];
@@ -964,7 +977,7 @@ private:
                 const bool mine = channel == 1 && number == e.in.number
                     && (launchpad == 3 ? kind == e.in.kind : (kind == Msg::note || kind == Msg::cc));
                 if (!mine) continue;
-                if (!launchpadListens()) { targets << " (the Launchpad is not in programmer mode: nothing lights)"; continue; }
+                if (!launchpadListens()) { targets << " (the Launchpad is neither in programmer mode nor in a lighting custom mode: nothing lights)"; continue; }
                 e.velocity = value;
                 targets << " pad " << e.in.number << " colour " << value;
                 logLine("STATE pad " + e.in.text() + " colour=" + juce::String(value));
@@ -1227,6 +1240,13 @@ private:
             for (int i = 0; i < (int) elements.size(); ++i)
                 if (elements[(size_t) i].type == Element::pad && elements[(size_t) i].out.number == f[2].getIntValue()) { pressPad(i, true); pressPad(i, false); break; }
         }
+        else if (act == "lighting")   // "lighting|<0 or 1>": the user put the X / Mini Mk3 / Pro into a lighting custom mode on the device
+        {
+            launchpadLighting = f[1].getIntValue() != 0;
+            if (!launchpadListens()) for (auto& e : elements) e.velocity = 0;
+            logLine(juce::String("STATE launchpad lighting custom mode=") + (launchpadLighting ? "1" : "0"));
+            repaint();
+        }
         else if (act == "layout") applyPreset(f[1] == "launchpadx" ? 4 : f[1] == "launchpadmk2" ? 5 : f[1] == "launchpadclassic" ? 6 : f[1] == "sowa" ? 8 : 7);
         else if (act == "bar")
         {
@@ -1286,6 +1306,7 @@ private:
     int rows = 5, cols = 8;
     int launchpad = 0;                  // 0 the stop panel; 1 Launchpad X / Mini Mk3 / Pro, 2 Mk2, 3 the first Launchpads
     bool launchpadProgrammer = false;   // model 1 lights nothing before the programmer mode message
+    bool launchpadLighting = false;     // ... or before its user chose a lighting custom mode on the device (act "lighting|1")
     juce::Rectangle<int> panelArea;
     int dragged = -1;
     bool loading = false, loopback = false, hex = true;

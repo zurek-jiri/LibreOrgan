@@ -17404,7 +17404,7 @@ namespace
             "divisionScreen", "dialogBounds", "uiScalePercent", "copyCacheFolder", "copyCacheEnabled",
             "renderThreads", "renderThreadPreset", "renderThreadsWasapi", "showUnusableAudioDevices", "showDirectAlsaDevices", "configEditorCollapsed", "configurationFile",
             "loadLastConfigurationAtStartup", "maxPolyphony", "measurementShareLimit", "irProcessing", "irLightAuto", "unpackArchiveShownOnce", "renderThreadPresetChosen",
-            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
+            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "midiLearnLeds", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
         return keys;
     }
 }
@@ -30981,6 +30981,7 @@ void MainComponent::loadSettings()
     glowLayer.enabled = consoleGlow;
     tooltipsShown = parsed.getProperty("tooltips", true);   // 0.9.161: the tooltips can be switched off altogether
     HelpTooltipWindow::shown().store(tooltipsShown);
+    midiLearnLeds = juce::jlimit(0, 2, (int)parsed.getProperty("midiLearnLeds", 0));   // 0.9.167
     // 0.9.79 (#232): the combinations file last loaded or saved with each organ (configuration file -> file) and
     // whether it is read again once the organ is loaded.
     loadLastCombinationsFile = parsed.getProperty("loadLastCombinationsFile", true);
@@ -31986,6 +31987,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("copyCacheFolder", copyCacheFolder);
     obj->setProperty("consoleGlow", consoleGlow);
     obj->setProperty("tooltips", tooltipsShown);
+    obj->setProperty("midiLearnLeds", midiLearnLeds);
     obj->setProperty("hideTopRows", hideTopRows);
     obj->setProperty("topRowsInOneRow", topRowsInOneRow);
     {
@@ -40095,6 +40097,15 @@ void MainComponent::showConfigurationEditor()
                 { o.tooltipsShown = state; HelpTooltipWindow::shown().store(state); o.saveSettings(); },
                 "On: a short hint comes up when the mouse rests on a control for a moment - never while you click, "
                 "turn the wheel or drag. Off: no hints at all (F1 over a control still opens its chapter of the manual).");
+            // 0.9.167 (#367: a Launchpad S taught by MIDI learn stayed dark - nothing was ever sent back to it).
+            addCombo("MIDI learn: LEDs of the taught buttons", { "Launchpads  [default]", "Every device", "None" }, o.midiLearnLeds, [&o](int index)
+            {
+                o.midiLearnLeds = juce::jlimit(0, 2, index);
+                if (o.midiPanel != nullptr) o.midiPanel->devicesChanged();
+                o.saveSettings();
+            }, "A button taught by MIDI learn (right-click > MIDI learn) gets its state sent back to the device it came from. "
+               "A Novation Launchpad shows it as the pad's colour: full when on, dim when off. "
+               "Every device: any other controller gets the taught message back (on = 127, off = 0) - not for a keyboard that plays what it receives.");
             // 0.9.135 (the user: "musíme mít možnost ty první dvě řady úplně skrýt ... na nějaký checkbox v nastavení").
             addToggle("Hide the top rows", o.hideTopRows, [&o](bool state)
                 { o.hideTopRows = state; o.topRowsOut = false; o.topRowsPinned = false; o.saveSettings(); o.resized(); },

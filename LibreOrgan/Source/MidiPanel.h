@@ -317,6 +317,18 @@ inline int launchpadVelocity(int lamps, int colour, bool on, bool holdsSomething
     return on ? full[c] : dim[c];
 }
 
+// 0.9.167 A Launchpad by the name of its MIDI port: 2 = the first ones ("Launchpad", "Launchpad S", "Launchpad Mini"),
+// 1 = Mk2 / X / Mini Mk3 / Pro ("Launchpad MK2", "LPX MIDI", "LPMiniMK3 MIDI", "LPProMK3 MIDI", "Launchpad Pro",
+// also as "MIDIIN2 (LPX MIDI)"), 0 = no Launchpad.
+inline int launchpadKindOf(const juce::String& portName)
+{
+    const auto n = portName.toLowerCase();
+    if (n.contains("lpx") || n.contains("lpminimk3") || n.contains("lppromk3")) return 1;
+    if (!n.contains("launchpad")) return 0;
+    if (n.contains("mk2") || n.contains("mk3") || n.contains("launchpad x") || n.contains("launchpad pro")) return 1;
+    return 2;
+}
+
 // The newer Launchpads light nothing before they are in "programmer mode" (and should be left in "live mode"):
 // F0 00 20 29 02 <0C X | 0D Mini Mk3 | 0E Pro Mk3> 0E <1 | 0> F7. A model takes its own and ignores the others.
 inline void appendLaunchpadMode(std::vector<juce::MidiMessage>& list, bool programmer)
@@ -557,15 +569,28 @@ public:
         const double now = juce::Time::getMillisecondCounterHiRes();
         const juce::SpinLock::ScopedLockType lock(recentLock);
         const bool known = std::find(echoPorts.begin(), echoPorts.end(), portHash) != echoPorts.end();
-        if (!message.isSysEx() && !known) return false;
+        // 0.9.167: a port that gets the LEDs of taught buttons is sent no system exclusive message, so nothing would
+        // ever tell that it hands things back. There a channel message that returns within 40 ms is ours (a cable
+        // answers in a few ms; nobody presses the same button again that soon) - and the port is known from then on.
+        const bool watched = !known && std::find(watchedPorts.begin(), watchedPorts.end(), portHash) != watchedPorts.end();
+        if (!message.isSysEx() && !known && !watched) return false;
+        const double window = (known || message.isSysEx()) ? 250.0 : 40.0;
         for (auto& r : recent)
-            if (r.hash == hash && now - r.ms < 250.0 && now >= r.ms)
+            if (r.hash == hash && now - r.ms < window && now >= r.ms)
             {
                 r.ms = -1.0e9;   // one sent, one returned
                 if (!known && echoPorts.size() < 16) echoPorts.push_back(portHash);
                 return true;
             }
         return false;
+    }
+
+    // the output gets channel messages alone (the LEDs of taught buttons): what returns from it at once is ours
+    void watchForAnswers(const juce::String& portName)
+    {
+        const juce::uint32 portHash = (juce::uint32) portName.hashCode();
+        const juce::SpinLock::ScopedLockType lock(recentLock);
+        if (watchedPorts.size() < 32 && std::find(watchedPorts.begin(), watchedPorts.end(), portHash) == watchedPorts.end()) watchedPorts.push_back(portHash);
     }
 
 private:
@@ -588,7 +613,7 @@ private:
 
     mutable juce::SpinLock recentLock;
     std::array<Recent, 512> recent;
-    std::vector<juce::uint32> echoPorts;
+    std::vector<juce::uint32> echoPorts, watchedPorts;
     size_t recentNext = 0;
 
     void run() override
@@ -929,6 +954,9 @@ public:
         outputNames.clear();
         for (auto& d : inputs) inputNames.add(d.name);
         for (auto& d : outputs) outputNames.add(d.name);
+        outputDevices = outputs;
+        learnedOuts.clear();   // 0.9.167: the outputs of the taught buttons' LEDs are looked up anew, their states sent again
+        learnedSent.clear();
         {
             const juce::ScopedLock lock(inputLock);
             identifierNames.clear();
@@ -1047,7 +1075,13 @@ public:
             secondStartMs = now;
             for (auto& panel : panels) std::fill(panel.flips.begin(), panel.flips.end(), 0);
         }
-        if (panels.empty()) return;
+        sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
+        if (panels.empty())
+        {
+            for (auto& act : testActs)
+                if (!act.done && now >= act.atMs) { act.done = true; runTestAct(act.fields); }
+            return;
+        }
 
         buildItems();
         // "everything ready": an organ is loaded, nothing loads, the audio is not muted - for a second and a half
@@ -1118,6 +1152,7 @@ public:
             if (!marksOff.empty()) sender.post(panel.port, 1, {}, std::move(marksOff));
             if (panel.status) sender.post(panel.port, 3, {}, { MidiPanel::variable7(86, 0), MidiPanel::variable7(84, 0) });
         }
+        darkenLearnedLeds();
         ready = false;
         sender.flush(1500);
         CrashHandler::note("MIDI panels: \"not ready\" sent first, the LEDs and displays cleared");
@@ -1243,6 +1278,195 @@ public:
     juce::String organKey() const { return owner.currentConfigurationName.toLowerCase().replace(".portable", "").trim(); }
 
 private:
+    //==========================================================================
+    // 0.9.167 THE LEDS OF BUTTONS TAUGHT BY MIDI LEARN (#367: a Launchpad S whose pads were taught to stops stayed
+    // dark - a taught button only listened, nothing was ever sent back). The state of what a button was taught to
+    // goes back to the device the message came from, through the MIDI output of the same name: a Launchpad gets
+    // the pad's colour (the colour of the division or kind, full when on, dim when off, dark when the organ has no
+    // such thing), another device - only with "Every device" - the taught message itself, on = 127 and off = 0.
+    // Sent when it changes; everything again when a port comes.
+    struct LearnedOut { int port = -1, kind = 0; juce::String inName, outName; };   // kind: 0 on / off, 1 and 2 a Launchpad's colours
+    struct LearnedLed { int port = -1, kind = 0, type = 0, channel = 1, number = 0; bool on = false, there = false; int colour = 0; juce::String target; };
+
+    // the output that belongs to an input: the same name, or Windows' "MIDIIN2 (X)" -> "MIDIOUT2 (X)"
+    juce::String outputNameFor(const juce::String& inputName) const
+    {
+        if (outputNames.contains(inputName)) return inputName;
+        const auto swapped = inputName.replace("MIDIIN", "MIDIOUT");
+        if (swapped != inputName && outputNames.contains(swapped)) return swapped;
+        return {};
+    }
+
+    const LearnedOut& learnedOutFor(const juce::String& identifier)
+    {
+        const auto found = learnedOuts.find(identifier);
+        if (found != learnedOuts.end()) return found->second;
+        LearnedOut out;
+        {
+            const juce::ScopedLock lock(inputLock);
+            const auto named = identifierNames.find(identifier);
+            if (named != identifierNames.end()) out.inName = named->second;
+        }
+        out.kind = MidiPanel::launchpadKindOf(out.inName);
+        out.outName = outputNameFor(out.inName);
+        // Dev: ORGAN_TEST_LEARN_LEDS="<input name>|<output name>|<kind 0-2>" - a stand-in for a Launchpad on two loop ports
+        const auto test = juce::StringArray::fromTokens(juce::SystemStats::getEnvironmentVariable("ORGAN_TEST_LEARN_LEDS", {}), "|", "");
+        const bool forced = test.size() >= 3 && out.inName == test[0];
+        if (forced) { out.outName = test[1]; out.kind = juce::jlimit(0, 2, test[2].getIntValue()); }
+        const bool wanted = out.inName.isNotEmpty() && out.outName.isNotEmpty() && (out.kind != 0 || owner.midiLearnLeds == 1 || forced);
+        // a panel's own output is the panel's: its positions light their LEDs themselves
+        bool ownedByPanel = false;
+        for (auto& panel : panels) if (panel.outName == out.outName) ownedByPanel = true;
+        if (wanted && !ownedByPanel)
+        {
+            bool openedNow = false;
+            juce::String problem;
+            out.port = sender.portFor(out.outName, outputDevices, false, openedNow, problem);
+            if (sender.isOpen(out.port))
+            {
+                sender.watchForAnswers(out.outName);
+                CrashHandler::note("MIDI learn: the buttons taught from \"" + out.inName + "\" get their LEDs through the output \"" + out.outName + "\" ("
+                    + (out.kind == 2 ? "a Launchpad of the first kind: red, green and amber" : out.kind == 1 ? "a Launchpad: the pad's colour" : "the taught message, on = 127 and off = 0") + ")");
+            }
+            else
+            {
+                CrashHandler::note("MIDI learn: the LEDs of the buttons taught from \"" + out.inName + "\" stay dark - the output \"" + out.outName + "\": " + problem);
+                out.port = -1;
+            }
+        }
+        return learnedOuts[identifier] = out;
+    }
+
+    // what a taught button shows; `there` = the organ has the thing now
+    void learnedState(const juce::String& target, bool& on, int& colour, bool& there)
+    {
+        on = false; there = false; colour = colours.buttons;
+        const auto rest = target.fromFirstOccurrenceOf(":", false, false);
+        if (target.startsWith("stop:"))   // "stop:<division>:<name>", or the older "stop:<name>" - as activateMidiTarget reads it
+        {
+            auto name = rest;
+            int manual = -1;
+            const auto head = name.upToFirstOccurrenceOf(":", false, false);
+            if (name.contains(":") && head.isNotEmpty() && head.containsOnly("0123456789")) { manual = head.getIntValue(); name = name.fromFirstOccurrenceOf(":", false, false); }
+            for (auto* stop : owner.engine.getStops())
+                if (stop->name == name && (manual < 0 || stop->primaryManual == manual))
+                {
+                    there = true;
+                    on = stop->folderChild() ? stop->folderRowOn : stop->enabled;
+                    colour = stop->noiseButton != 0 ? colours.noises : colours.divisions[juce::jlimit(0, 7, stop->primaryManual)];
+                    return;
+                }
+        }
+        else if (target.startsWith("transmission:"))   // "transmission:<into>:<home>:<name>:id<N>" (older: the ordinal)
+        {
+            const auto fields = juce::StringArray::fromTokens(target, ":", "");
+            if (fields.size() < 4) return;
+            const int into = fields[1].getIntValue(), home = fields[2].getIntValue();
+            const bool byId = fields.size() >= 5 && fields[4].startsWith("id");
+            const int number = fields.size() >= 5 ? (byId ? fields[4].substring(2).getIntValue() : fields[4].getIntValue()) : 0;
+            for (auto* stop : owner.engine.getStops())
+                if (stop->primaryManual == home && stop->name == fields[3])
+                {
+                    const int index = byId ? stop->transmissionIndexOfId(number) : stop->transmissionIndex(into, number);
+                    if (index < 0 || index >= (int) stop->transmissions.size()) return;
+                    const auto& bound = stop->transmissions[(size_t) index];
+                    there = true;
+                    on = bound.folderChild() ? bound.folderRowOn : bound.enabled;
+                    colour = colours.divisions[juce::jlimit(0, 7, into)];
+                    return;
+                }
+        }
+        else if (target.startsWith("coupler:"))
+        {
+            const juce::ScopedLock lock(owner.couplerLock);
+            for (auto& coupler : owner.couplers)
+                if (coupler.id == rest) { there = true; on = coupler.enabled; colour = colours.couplers; return; }
+        }
+        else if (target.startsWith("tremulant:"))
+        {
+            const int manual = rest.getIntValue();
+            there = manual >= 0 && manual <= owner.manualCount && manual < SamplerEngine::maxManuals;
+            if (there) on = owner.manualConfigs[(size_t) manual].tremulantEnabled;
+            colour = colours.tremulants;
+        }
+        else if (target.startsWith("piston:"))
+        {
+            const int piston = rest.getIntValue();
+            there = piston >= 0 && piston < owner.pistonCount;
+            on = there && owner.pistonLit[(size_t) piston];
+        }
+        else if (target == "set") { there = true; on = owner.combinationSetButton.getToggleState(); }
+        else if (target == "crescendo") { there = true; on = owner.crescendoEnabled; }
+        else there = true;   // a button that only acts (previous, next, tutti, cancel, a top-bar button ...): shown as taught, never lit
+        if (on && colours.on != 0) colour = colours.on;
+    }
+
+    void sendLearnedLeds()
+    {
+        if (owner.midiLearnLeds == 2 || !owner.applicationReady.load()) return;
+        std::vector<LearnedLed> leds;
+        std::vector<juce::String> devices;
+        {
+            const juce::ScopedLock lock(owner.midiButtonBindingLock);
+            for (auto& entry : owner.midiButtonBindings)
+            {
+                const auto& binding = entry.second;
+                if (binding.continuous || (binding.messageType != 0x90 && binding.messageType != 0xb0 && binding.messageType != 0x1b0)) continue;
+                LearnedLed led;
+                led.target = juce::String(entry.first);
+                led.type = binding.messageType; led.channel = binding.channel; led.number = binding.number;
+                leds.push_back(std::move(led));
+                devices.push_back(binding.deviceIdentifier);
+            }
+        }
+        if (leds.empty()) { learnedLast.clear(); return; }
+        // one LED per message: two things taught to one pad light it when either is on
+        std::map<juce::String, LearnedLed> shown;
+        for (size_t i = 0; i < leds.size(); ++i)
+        {
+            auto& led = leds[i];
+            const auto& out = learnedOutFor(devices[i]);
+            if (out.port < 0 || !sender.isOpen(out.port)) continue;
+            if (out.kind != 0 && led.type == 0x1b0) continue;   // a Launchpad sends no NRPN
+            led.port = out.port; led.kind = out.kind;
+            learnedState(led.target, led.on, led.colour, led.there);
+            const auto key = juce::String(led.port) + "|" + juce::String(led.type) + " " + juce::String(led.channel) + " " + juce::String(led.number);
+            const auto found = shown.find(key);
+            if (found == shown.end()) shown[key] = led;
+            else if (led.there && (led.on || !found->second.there)) { const bool on = led.on || found->second.on; found->second = led; found->second.on = on; }
+        }
+        learnedLast.clear();
+        for (auto& entry : shown)
+        {
+            const auto& led = entry.second;
+            learnedLast.push_back(led);
+            const int value = led.kind != 0 ? 1000 + MidiPanel::launchpadVelocity(led.kind, led.colour, led.on, led.there) : (led.on ? 1 : 0);
+            const auto sent = learnedSent.find(entry.first);
+            if (sent != learnedSent.end() && sent->second == value) continue;
+            learnedSent[entry.first] = value;
+            sender.post(led.port, 0, "B" + entry.first, learnedLedMessages(led, led.on, value >= 1000 ? value - 1000 : -1));
+        }
+    }
+
+    static std::vector<juce::MidiMessage> learnedLedMessages(const LearnedLed& led, bool on, int colour)
+    {
+        Msg m;
+        m.kind = led.type == 0x90 ? Msg::note : led.type == 0xb0 ? Msg::cc : Msg::nrpn;
+        m.channel = led.channel; m.number = led.number;
+        std::vector<juce::MidiMessage> list;
+        appendSwitch(list, m, on, colour);
+        return list;
+    }
+
+    // the program ends: the taught buttons go dark
+    void darkenLearnedLeds()
+    {
+        for (auto& led : learnedLast)
+            if (sender.isOpen(led.port))
+                sender.post(led.port, 1, {}, learnedLedMessages(led, false, led.kind != 0 ? MidiPanel::launchpadVelocity(led.kind, 0, false, false) : -1));
+        learnedLast.clear();
+    }
+
     //==========================================================================
     // what the organ has
     void buildItems()
@@ -2046,6 +2270,24 @@ private:
 
     void runTestAct(const juce::StringArray& f)
     {
+        // 0.9.167: "<s>|learnbutton|<target>" = right-click > MIDI learn of that target (the next press teaches it; as
+        // the menu's own learn: every press flips it), "<s>|leds|0" = what the taught buttons' LEDs were last sent
+        if (f[1] == "learnbutton")
+        {
+            const juce::ScopedLock lock(owner.midiButtonBindingLock);
+            owner.pendingButtonLearnTarget = f[2];
+            owner.pendingButtonLearnToggle = true;
+            owner.pendingButtonLearnContinuous = false;
+            CrashHandler::note("ORGAN_TEST_MIDI_PANEL learnbutton: the next press teaches " + f[2]);
+            return;
+        }
+        if (f[1] == "leds")
+        {
+            juce::String state = "ORGAN_TEST_MIDI_PANEL leds:";
+            for (auto& sent : learnedSent) state << " " << sent.first.fromFirstOccurrenceOf("|", false, false) << "=" << sent.second;
+            CrashHandler::note(state);
+            return;
+        }
         if (panels.empty()) return;
         auto& panel = panels.front();
         const auto act = f[1];
@@ -2082,6 +2324,12 @@ private:
     int tickDivider = 0, meterDivider = 0;
     double secondStartMs = 0.0, readySinceMs = 0.0;
     bool ready = false, ended = false;
+
+    // 0.9.167: the LEDs of buttons taught by MIDI learn
+    juce::Array<juce::MidiDeviceInfo> outputDevices;
+    std::map<juce::String, LearnedOut> learnedOuts;   // the input's identifier -> where its LEDs are
+    std::map<juce::String, int> learnedSent;          // "<port>|<type> <channel> <number>" -> what its LED was last sent
+    std::vector<LearnedLed> learnedLast;
 
     juce::CriticalSection inputLock;
     std::map<juce::String, std::multimap<juce::int64, InputHit>> inputMap;

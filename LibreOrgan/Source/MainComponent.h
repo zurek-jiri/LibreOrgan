@@ -182,6 +182,7 @@ private:
     UIScale::WheelGate wheelGate;             // 0.9.136: in a scrolling area the wheel scrolls; a slider takes it only when the mouse moved onto it and the page stands
     bool consoleGlow = false;   // 0.8.213: off by default (the user)
     bool tooltipsShown = true;  // 0.9.161: Configuration Editor > Console > "Tooltips ..." (machine key "tooltips")
+    int midiLearnLeds = 0;      // 0.9.167: the LEDs of buttons taught by MIDI learn - 0 Launchpads alone, 1 every device, 2 none (machine key "midiLearnLeds")
     // 0.9.135: the top bar and the sliders' row hidden behind a tab at the top edge ("Hide the top rows"), and the
     // wish to have both in ONE row when they fit ("Top buttons and sliders in one row when they fit"). Machine keys.
     bool hideTopRows = false, topRowsInOneRow = false;

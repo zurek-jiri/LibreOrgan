@@ -5230,8 +5230,44 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
-- 0.9.166 (11 Dec 2026, Windows; the user on the two proposal pictures: "Udělej to všecko" - LOCAL COMMIT, NOT pushed:
-  no word for GitHub this time). (1) THE WORD "lamp" IS "LED" in every text of the program and the manual (his: "lamps
+- 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
+  MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
+  Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; LOCAL COMMIT, NOT pushed - his word).
+  THE CAUSE, from the log: the reporter taught his stops by the classic MIDI LEARN (monitor effect "stop:3:Rec:
+  Quintaton 16 on" = a learned binding, not a panel position) as one does in Hauptwerk, and a learned binding only
+  LISTENED - nothing was ever sent back (the Launchpad support of 0.9.163 lives in the MIDI panels alone; my tests and
+  the mock had only ever covered panels). Hauptwerk answers the same note with velocity 60 (green) / 12 (off).
+  NOW (MidiPanel.h, "THE LEDS OF BUTTONS TAUGHT BY MIDI LEARN"): `sendLearnedLeds()` from tick() (20 Hz, panels or
+  not): every learned binding of type note / cc / nrpn that is not continuous -> `learnedOutFor(identifier)` (the
+  output of the SAME NAME as the input, or Windows' "MIDIIN2 (X)" -> "MIDIOUT2 (X)"; kind by the port's name:
+  `MidiPanel::launchpadKindOf` 2 = "Launchpad" / "Launchpad S" / "Launchpad Mini", 1 = MK2 / MK3 / "LPX" /
+  "LPMiniMK3" / "LPProMK3" / "Launchpad X" / "Launchpad Pro", 0 = no Launchpad; an output that a PANEL owns is left
+  to the panel; cache `learnedOuts` cleared in devicesChanged) -> `learnedState(target, on, colour, there)` (stop:,
+  transmission:, coupler:, tremulant:, piston:, set, crescendo; anything else = taught, never lit) -> a Launchpad
+  gets `launchpadVelocity(kind, colour of the division / kind, on, there)` on the binding's own channel and number
+  (full when on, dim when off, dark when the organ has no such thing), another device - only with the setting -
+  the taught message, on 127 / off 0 (appendSwitch); sent on change (`learnedSent`), all again after any
+  devicesChanged, dark at the end (`darkenLearnedLeds` in shutdown). NO programmer-mode message on this path (the
+  user's pads would change their notes): an X / Mini Mk3 / Pro must stand in a lighting custom mode (factory Custom
+  3 / 4) or programmer mode - the manual says so. Setting `midiLearnLeds` (machine key; 0 Launchpads [default],
+  1 every device, 2 none), Editor > Console "MIDI learn: LEDs of the taught buttons" after Tooltips, manual ### of the
+  label + a paragraph in 6.4. LOOP GUARD: `Sender::watchForAnswers(port)` - on such a port (no system exclusive is
+  ever sent there) a channel message returning within 40 ms is ours and makes the port a known echo port (seen in
+  the test: LibreOrgan opens EVERY input, "loopMIDI Port 1" too, and its own LED message came back from it -
+  ignored). Hooks: ORGAN_TEST_LEARN_LEDS="<input name>|<output name>|<kind 0-2>" (a stand-in for a Launchpad on two
+  loop ports), ORGAN_TEST_MIDI_PANEL acts "<s>|learnbutton|<target>" (the next press teaches it, toggling) and
+  "<s>|leds|0"; the test acts run without any panel now. MOCK: the first Launchpads' B0 00 00 (reset, every LED off)
+  and B0 00 7D-7F (every LED on), act "lighting|1" (an X-kind in a lighting custom mode lights without the
+  programmer message). THE MOCK'S LAUNCHPAD WAS NOT WRONG - the untested path was MIDI learn. RUN (Rural, a panels
+  file with NO panel, test_midi0162.ps1 -PanelsFile %TEMP%\midi0167\nopanels.json): -MockLayout launchpadclassic,
+  kind 2: pad taught -> 29 (dim amber), stop on -> 63, off -> 29; tremulant 62; top button (cc 104) taught to Set
+  29 / 63; 12 on every taught pad at the quit; -MockLayout launchpadx + "lighting|1", kind 1: 1 / 3 (white dim /
+  full), a coupler on cc 91: 55 / 53; 0 at the quit; the Editor row pictured. NOT run: a real Launchpad (the port
+  NAMES of the X-kind are from memory), "Every device", the name rule itself (the hook forces kind and output),
+  Linux / macOS. Off = DIM, not dark as Hauptwerk's 12 - on a first Launchpad dim amber against full amber; if
+  the reporter wants dark, that is one line (`there` -> dark when off).
+- 0.9.166 (11 Dec 2026, Windows; the user on the two proposal pictures: "Udělej to všecko"; RELEASED the same day on
+  his "dej na gitHub": commit 67de170, tag v0.9.166, CI green on all five, five archives, Intel mac "late symbols: 0"). (1) THE WORD "lamp" IS "LED" in every text of the program and the manual (his: "lamps
   je idiotské"); identifiers and the JSON key "lamps" stay. (2) MIDI PANELS DIALOG REBUILT (MidiPanelDialog.h): tabs
   Positions / "Text displays" / "Pedals, faders, bars" / Colours and messages (tab 0-3). `DisplayCard` (header:
   address, kind combo, "Show its address", x; per line a painted title "Line N", a "+" (testName "more <display>

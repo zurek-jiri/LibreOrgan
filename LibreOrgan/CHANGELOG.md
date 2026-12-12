@@ -12,6 +12,19 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.167] - 2026-12-12
+
+### Fixed
+- A Novation Launchpad whose pads were taught to stops by MIDI learn stayed dark (#367): a taught button only
+  listened, nothing was sent back. The state of every taught button (stop, transmission, coupler, tremulant,
+  combination, Set, crescendo) now goes back to the device it was taught from: a Launchpad shows the pad in the
+  colour of its division - full when on, dim when off, dark when the organ has no such stop. The first Launchpads
+  (Launchpad, S, Mini) and Mk2 / X / Mini Mk3 / Pro are told apart by the name of their MIDI port.
+
+### Added
+- Configuration Editor > Console > "MIDI learn: LEDs of the taught buttons": Launchpads (default), Every device
+  (the taught message is sent back, on = 127 and off = 0), None.
+
 ## [0.9.166] - 2026-12-11
 
 ### Changed

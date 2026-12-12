@@ -1593,8 +1593,16 @@ static const char* const kManualText_part7 =
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
     "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
     "the header). The bindings are part of the configuration. A switch may send a\n"
-    "note, a control change, a program change or an NRPN. Hardware with LEDs and\n"
-    "displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).\n"
+    "note, a control change, a program change or an NRPN.\n"
+    "\n"
+    "**The LED of a taught button.** A Novation Launchpad whose pads were taught\n"
+    "this way lights them by itself: every pad in the colour of its division, full\n"
+    "when the stop is on, dim when it is off, dark when the organ has no such\n"
+    "stop. Launchpad X, Mini Mk3 and Pro must stand in a lighting custom mode\n"
+    "(factory: Custom 3 or 4) or in programmer mode. Other controllers: see\n"
+    "[MIDI learn: LEDs of the taught buttons](#midi-learn-leds-of-the-taught-buttons).\n"
+    "A whole console of LEDs and displays is described once instead of taught stop\n"
+    "by stop: see [MIDI panels](#67-midi-panels).\n"
     "\n"
     "## 6.5 Recording\n"
     "\n"
@@ -1608,6 +1616,8 @@ static const char* const kManualText_part7 =
     "The mechanical sounds of the organ: the keys (press and release), the\n"
     "drawknobs, the couplers, a running tremulant, the blower, and the effects with\n"
     "a button of their own (calcant bell, rossignol, zimbelstern, drum ...). A noise\n"
+    ;
+static const char* const kManualText_part8 =
     "is played as its file is - never tuned, never touched by the wind, the\n"
     "tremulant or the swell - through the route of its division and perspective, so\n"
     "every perspective has its own recording where the sample folders hold one.\n"
@@ -1616,8 +1626,6 @@ static const char* const kManualText_part7 =
     "perspective, with its own cable, volume and effects.\n"
     "\n"
     "- **Where they come from.** An organ made from a Hauptwerk definition takes its\n"
-    ;
-static const char* const kManualText_part8 =
     "  noises with it. For an organ you already have,\n"
     "  [Noises of a folder](#noises-of-a-folder) reads a folder of noises by the\n"
     "  names of its folders - nothing else of the configuration is touched.\n"
@@ -1810,6 +1818,8 @@ static const char* const kManualText_part8 =
     "- **Pitch shift**: a copy built in the background - resampled with the best\n"
     "  filter, the formants moved back by the stop's *Formants* value, loops on\n"
     "  whole periods, loudness matched, the release's decay laid out to the\n"
+    ;
+static const char* const kManualText_part9 =
     "  source's duration. The attack still speaks at the resampled speed.\n"
     "- **Pitch shift + time stretch**: the same copy, the attack (downwards) and\n"
     "  the release stretched back towards the source's duration. Large shifts\n"
@@ -1818,8 +1828,6 @@ static const char* const kManualText_part8 =
     "- **Phase vocoder**: keeps every length and loop point; excellent within an\n"
     "  octave, but it wobbles slightly upwards, loses body two octaves away and\n"
     "  often breaks the loops (*Filled pipes: loop crossfade* hides the seam).\n"
-    ;
-static const char* const kManualText_part9 =
     "\n"
     "Until a pipe's copy is ready it plays by resampling; the stop buttons show\n"
     "the build (a dark track filling orange). The settings of the methods are\n"
@@ -2012,6 +2020,8 @@ static const char* const kManualText_part9 =
     "-200 to +200 cents (default 0) on top of the temperament, for playing with\n"
     "instruments tuned elsewhere than a1 = 440 Hz.\n"
     "\n"
+    ;
+static const char* const kManualText_part10 =
     "### Sustain fade-out on key release\n"
     "\n"
     "How long the sounding pipe fades when its key goes up and the release takes\n"
@@ -2020,8 +2030,6 @@ static const char* const kManualText_part9 =
     "on a 16' C, 269 on a 32' C), because a big pipe cannot stop as fast.\n"
     "\n"
     "### Release sample fade-in\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "How long the release sample fades in (default 110 ms), scaled by pitch like\n"
     "the fade-out. The two together shape the join between the note and its\n"
@@ -2214,6 +2222,8 @@ static const char* const kManualText_part10 =
     "and filled from its neighbours; its thumb turns green and the tooltip says\n"
     "so. Travels with the organ. A release or a velocity layer whose recorded\n"
     "pitch lies further than this from its pipe's attack is not believed: it is\n"
+    ;
+static const char* const kManualText_part11 =
     "tuned like the attack.\n"
     "\n"
     "### Release tuned to its attack by\n"
@@ -2222,8 +2232,6 @@ static const char* const kManualText_part10 =
     "the program checks their difference against the sound and, when the sound\n"
     "says something else, follows the sound; the key's note name turns red and its\n"
     "tooltip gives the figures. In a compound stop the ranks may differ, and one\n"
-    ;
-static const char* const kManualText_part11 =
     "release has one shift: the lowest rank that sounds clearly in both decides\n"
     "(*The sound*, default). *The smpl chunks alone*: no measuring. New notes take\n"
     "the change. Travels with the organ.\n"
@@ -2416,6 +2424,8 @@ static const char* const kManualText_part11 =
     "voicing of their recordings with a tremulant, and which rows of a stop folder\n"
     "are on - so one combination can change\n"
     "the colour and the strength of the same stops, which no pipe organ can. A\n"
+    ;
+static const char* const kManualText_part12 =
     "combination stored while this was off holds no voicing and changes none.\n"
     "\n"
     "### Combinations hold the top row's sliders\n"
@@ -2424,8 +2434,6 @@ static const char* const kManualText_part11 =
     "sliders - master volume, pitch, the fades, release scaling, cutting and\n"
     "\"played from\", attack minimum time and delay.\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Combinations hold the swell positions\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the position of\n"
@@ -2468,6 +2476,14 @@ static const char* const kManualText_part12 =
     "never during a click, a turn of the wheel or a drag, and not again until the\n"
     "mouse has left that place. Off: no hints at all; F1 over a control still\n"
     "opens its chapter.\n"
+    "\n"
+    "### MIDI learn: LEDs of the taught buttons\n"
+    "\n"
+    "The state of a button taught by [MIDI learn](#64-midi-learn) is sent back to\n"
+    "the device it was taught from. *Launchpads* (default): a Novation Launchpad\n"
+    "alone, as the colour of the pad. *Every device*: any other controller gets\n"
+    "the taught message back, on = 127 and off = 0 - not for a keyboard that\n"
+    "plays what it receives. *None*: nothing is sent.\n"
     "\n"
     "### Hide the top rows\n"
     "\n"
@@ -2610,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "### Bass octave layout\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
     "\n"
@@ -2626,8 +2644,6 @@ static const char* const kManualText_part12 =
     "The keyboard plays this many semitones away from what it sends (-24 to +24).\n"
     "\n"
     "### Compass\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "*Compass from* and *Compass to*: the division's lowest and highest key\n"
     "(defaults: pedal 36 to 67, manuals 36 to 96). Pipes a stop lacks inside the\n"
@@ -2812,6 +2828,8 @@ static const char* const kManualText_part13 =
     "\n"
     "## 9.2 The activity log\n"
     "\n"
+    ;
+static const char* const kManualText_part14 =
     "Everything the program does at a coarse level - devices opened, divisions\n"
     "loaded, builds of the copies, the memory and disk figures of every load - is\n"
     "noted in `CrashLogs/activity.log` in the settings folder ([Where the files\n"
@@ -2828,8 +2846,6 @@ static const char* const kManualText_part13 =
     "writes **one file, `logs.zip`**, into a folder of its own\n"
     "(`Reports\\LibreOrgan-report-<date>` in the settings folder): the activity\n"
     "log, the crash reports, `settings.json`, the last self-test, `system.txt`\n"
-    ;
-static const char* const kManualText_part14 =
     "with the computer and every audio route, and pictures of the program's\n"
     "windows and dialogs, taken by the program itself (the Audio routing always,\n"
     "open or not) - no samples. *Add screenshot files...* is optional: picture\n"
@@ -3014,6 +3030,8 @@ static const char* const kManualText_part14 =
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
     "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
+    ;
+static const char* const kManualText_part15 =
     "noted as a sample location. An import report with everything the plan\n"
     "decided is written to `ImportReports` in the settings folder.\n"
     "\n"
@@ -3030,8 +3048,6 @@ static const char* const kManualText_part14 =
     "name rule before the gate: the whole stem after the prefix must be equal\n"
     "(\"HW_Principal8\" is not \"Principal8\"), the base folder's head a known\n"
     "perspective prefix, and the new head on three folders at least. The log\n"
-    ;
-static const char* const kManualText_part15 =
     "says for every pair \"Tuning gate: ... the same pipes / NOT the same pipes\".\n"
     "\n"
     "A head is a perspective only when the same stems exist under another head\n"
@@ -3216,6 +3232,8 @@ static const char* const kManualText_part15 =
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
     "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
+    ;
+static const char* const kManualText_part16 =
     "through a second reader (unarr) after the first fails, logged once. A\n"
     "configuration never names an archive: every path is a disk path, and a folder\n"
     "that is also on the disk wins over the archive unless your own lines of\n"
@@ -3232,8 +3250,6 @@ static const char* const kManualText_part15 =
     "an archive gains nothing there. From a SATA SSD the same unpacked folders\n"
     "took 163 s (0.41 GB/s: there the disk is the limit) and the archives 102 s.\n"
     "Archives pay where the disk is the slower part - on a SATA SSD already, all\n"
-    ;
-static const char* const kManualText_part16 =
     "the more on a hard disk or a network folder: fewer bytes are read - and\n"
     "where room is short (about 40 % less). The fastest loading: unpacked folders\n"
     "on an SSD, and enough RAM for the system to keep the files in memory between\n"

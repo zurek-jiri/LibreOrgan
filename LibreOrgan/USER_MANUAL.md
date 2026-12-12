@@ -1575,8 +1575,16 @@ Everything a console can play is learned by a right-click and *Learn MIDI
 pistons and stepping buttons, the crescendo, the swell bars, every global
 slider, every top-bar button, the keyboards themselves (the keyboard icon in
 the header). The bindings are part of the configuration. A switch may send a
-note, a control change, a program change or an NRPN. Hardware with LEDs and
-displays is not learned stop by stop: see [MIDI panels](#67-midi-panels).
+note, a control change, a program change or an NRPN.
+
+**The LED of a taught button.** A Novation Launchpad whose pads were taught
+this way lights them by itself: every pad in the colour of its division, full
+when the stop is on, dim when it is off, dark when the organ has no such
+stop. Launchpad X, Mini Mk3 and Pro must stand in a lighting custom mode
+(factory: Custom 3 or 4) or in programmer mode. Other controllers: see
+[MIDI learn: LEDs of the taught buttons](#midi-learn-leds-of-the-taught-buttons).
+A whole console of LEDs and displays is described once instead of taught stop
+by stop: see [MIDI panels](#67-midi-panels).
 
 ## 6.5 Recording
 
@@ -2440,6 +2448,14 @@ On by default. A hint comes up only while the mouse rests on a control -
 never during a click, a turn of the wheel or a drag, and not again until the
 mouse has left that place. Off: no hints at all; F1 over a control still
 opens its chapter.
+
+### MIDI learn: LEDs of the taught buttons
+
+The state of a button taught by [MIDI learn](#64-midi-learn) is sent back to
+the device it was taught from. *Launchpads* (default): a Novation Launchpad
+alone, as the colour of the pad. *Every device*: any other controller gets
+the taught message back, on = 127 and off = 0 - not for a keyboard that
+plays what it receives. *None*: nothing is sent.
 
 ### Hide the top rows
 
