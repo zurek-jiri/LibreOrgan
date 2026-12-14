@@ -570,6 +570,20 @@ private:
     double lastPaintedValue = 0.0;
     double verticalPaintAnchorValue = 0.0;
     std::array<double, 4> verticalNeighbourAnchors{};
+    // 0.9.169 the pipe on/off boxes of the per-key row switched by a DRAG (the user: "také tažením, ne jen každý
+    // zvlášť"): a press on a box and a drag over its neighbours gives them all the state the pressed box takes. The
+    // boxes only change their ticks while the mouse is down; the pipes are switched - and the row laid out again -
+    // once, at the release (switching rebuilds the row: its boxes are other objects afterwards).
+    bool pipeBoxPaintArmed = false, pipeBoxPainting = false, pipeBoxPaintState = false;
+    int pipeBoxPaintStart = -1, pipeBoxPaintLast = -1;
+    std::vector<int> pipeBoxPainted;
+    int pipeBoxIndexAt(juce::Point<int> screenPosition) const;
+    void paintPipeBoxesTo(int index);
+    void finishPipeBoxPaint();
+public:
+    // tests: a drag over the boxes of the keys first .. last (ORGAN_TEST_PIPE_BOXES)
+    void scriptPaintPipeBoxes(int firstNote, int lastNote);
+private:
 
     void globalSliderChanged();
     void keySliderChanged(int note, float value);

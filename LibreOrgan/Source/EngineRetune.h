@@ -734,6 +734,17 @@ namespace retune
     juce::String csv(const juce::String& text) { return text.containsAnyOf(";\"\n") ? "\"" + text.replace("\"", "\"\"") + "\"" : text; }
     juce::String num(double value, int decimals) { return std::isnan(value) ? juce::String() : juce::String(value, decimals); }
 
+    // What a smpl chunk can say of a pitch: MIDI note 127 and a fraction at the most. A pipe that sounds higher (the
+    // top keys of a 1' rank: 13 kHz and more) gets the pitch whole octaves LOWER in its chunk - the user's order: the
+    // chunk an octave low is the sign, whoever reads the file must know it (the program does: a run of files an
+    // octave off their neighbours is a break of the rank for it; an export for Hauptwerk will have to say so).
+    double chunkPitchOf(double pitch, int& octavesDown)
+    {
+        octavesDown = 0;
+        while (std::isfinite(pitch) && pitch >= 127.99) { pitch -= 12.0; ++octavesDown; }
+        return pitch;
+    }
+
     struct LoopRow { juce::String folder, file, kind; int index = 0; Fit fit; };
     struct FileRow
     {
@@ -859,6 +870,10 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
             if (r.skip) { notes.add("Left as it is: " + r.stop + " (" + r.folder.getFullPathName() + ") - " + r.skipWhy); ++result.skipped; continue; }
             if (options.onlyUnder != juce::File() && !r.folder.isAChildOf(options.onlyUnder))
             { notes.add("Refused: " + r.folder.getFullPathName() + " lies outside " + options.onlyUnder.getFullPathName()); ++result.skipped; continue; }
+            bool leave = false;
+            for (const auto& part : options.leaveStops)
+                if (part.trim().isNotEmpty() && (r.stop.containsIgnoreCase(part.trim()) || r.folder.getFileName().containsIgnoreCase(part.trim()))) leave = true;
+            if (leave) { notes.add("Left as it is BY ORDER: " + r.stop + " (" + r.folder.getFullPathName() + ") - not retuned, not filled"); ++result.skipped; continue; }
             const auto found = seen.find(key);
             if (found == seen.end())
             {
@@ -959,6 +974,31 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
     const int threads = juce::jlimit(1, 64, juce::SystemStats::getNumCpus() - 1);
     const double overs = 0.99999, repairedPeak = 0.9886;   // an over is brought to -0.1 dBFS, the take and its releases together
 
+    // What the files of each folder whose pitch IS known are moved by (key, cents). Two kinds of files go by them:
+    // a file without a smpl chunk whose pitch the program could not measure from its sound either (it was recorded
+    // with its neighbours, at the organ's pitch of that day), and a file whose chunk names another OCTAVE than its
+    // neighbours' (a compound stop cut with a lower common fundamental on one key).
+    std::vector<std::vector<std::pair<int, double>>> knownShifts(folders.size());
+    for (const auto& u : units)
+    {
+        const auto& r = plan.ranks[(size_t)folders[(size_t)u.folder].rank];
+        if (u.source == 3 || std::isnan(u.pitch) || std::isnan(u.target) || r.faulty.test((size_t)juce::jlimit(0, 127, u.note))) continue;
+        knownShifts[(size_t)u.folder].push_back({ u.note, (u.target + plus - u.pitch) * 100.0 });
+    }
+    auto neighbourShift = [&](int folder, int note, double& cents)
+    {
+        auto around = knownShifts[(size_t)folder];
+        std::sort(around.begin(), around.end(), [note](const std::pair<int, double>& a, const std::pair<int, double>& b)
+            { return std::abs(a.first - note) < std::abs(b.first - note); });
+        if (around.size() > 6) around.resize(6);
+        while (!around.empty() && std::abs(around.back().first - note) > 12) around.pop_back();
+        std::vector<double> values;
+        for (const auto& a : around) values.push_back(a.second);
+        std::sort(values.begin(), values.end());
+        cents = values.empty() ? 0.0 : values[values.size() / 2];
+        return (int)values.size();
+    };
+
     parallelFor((int)units.size(), [&](int index, int)
     {
         if (cancel.load()) return;
@@ -975,18 +1015,50 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
             row.folder = folderName; row.file = u.attack.getFileName(); row.kind = "attack"; row.key = u.note;
             row.pitchChunk = in.pitch(); row.pitchTaken = u.pitch; row.framesIn = in.frames; row.loopsIn = (int)in.loops.size();
             row.note = u.source == 1 ? "pitch taken from the sound (the smpl chunk differs)" : (u.source == 2 ? "no smpl chunk: pitch measured from the sound" : juce::String());
-            if (r.faulty.test((size_t)juce::jlimit(0, 127, u.note)))
-            {
-                row.note = "beyond \"Replace pipes off by more than\": left as it is";
-                o.files.push_back(row); o.done = true; report(row.file); return;
-            }
             if (std::isnan(u.pitch) || std::isnan(u.target))
             {
                 row.note = "no pitch known for this file: left as it is";
                 o.files.push_back(row); o.done = true; report(row.file); return;
             }
-            const double target = u.target + plus;
-            const double shift = (target - u.pitch) * 100.0;
+            double target = u.target + plus, pitchTaken = u.pitch;
+            if (r.faulty.test((size_t)juce::jlimit(0, 127, u.note)))
+            {
+                // Its chunk names the pitch whole octaves off its neighbours' and, but for the octaves, stands where
+                // they stand: the file is retuned in its OWN octave (the chunk goes on naming that octave; the program
+                // goes on taking the pipe for a faulty one and replacing it at the load). Anything else stays.
+                const double whole = (target - pitchTaken) * 100.0;
+                const double octaves = std::round(whole / 1200.0);
+                double cents = 0.0;
+                const int count = neighbourShift(u.folder, u.note, cents);
+                if (octaves != 0.0 && count >= 2 && std::abs(whole - 1200.0 * octaves - cents) <= 50.0)
+                {
+                    target -= 12.0 * octaves;
+                    row.note = "its smpl chunk names the pitch " + juce::String(juce::roundToInt(std::abs(octaves))) + " octave(s) " + (octaves > 0.0 ? "under" : "over")
+                        + " its neighbours': retuned in its own octave (the program goes on replacing this pipe at the load)";
+                }
+                else
+                {
+                    row.note = "beyond \"Replace pipes off by more than\": left as it is";
+                    o.files.push_back(row); o.done = true; report(row.file); return;
+                }
+            }
+            else if (u.source == 3)
+            {
+                // No smpl chunk and no pitch measurable from the sound: what the program holds is the file's number,
+                // a guess. The file goes by what its nearest neighbours are moved by, and gets its chunk.
+                double cents = 0.0;
+                const int count = neighbourShift(u.folder, u.note, cents);
+                if (count == 0)
+                {
+                    row.note = "no smpl chunk, no pitch measurable from the sound, no neighbour with a known pitch: left as it is";
+                    row.pitchTaken = nanValue();
+                    o.files.push_back(row); o.done = true; report(row.file); return;
+                }
+                pitchTaken = target - cents / 100.0;
+                row.pitchTaken = pitchTaken;
+                row.note = "no smpl chunk and no pitch measurable from the sound: moved as its " + juce::String(count) + " nearest neighbour(s) are (" + num(cents, 1) + " c); it gets a smpl chunk";
+            }
+            const double shift = (target - pitchTaken) * 100.0;
             const double ratio = std::pow(2.0, shift / 1200.0);
             row.target = target; row.shift = shift;
             // A celeste's undulation is a curve the program models anew at every load, from the beats at a1 and the
@@ -1000,7 +1072,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
             row.moved = moves;
             std::vector<Fit> fits;
             Wav out;
-            if (moves) retuneWav(in, ratio, 440.0 * std::pow(2.0, (u.pitch - 69.0) / 12.0), true, out, fits, options.loopCents);
+            if (moves) retuneWav(in, ratio, 440.0 * std::pow(2.0, (pitchTaken - 69.0) / 12.0), true, out, fits, options.loopCents);
             else { out = in; row.note = row.note.isEmpty() ? juce::String("at its pitch already: the sound is not touched") : row.note; }
             out.setPitch(target);
             row.framesOut = out.frames; row.loopsOut = (int)out.loops.size();
@@ -1058,7 +1130,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                 o.kept = std::make_shared<Kept>();
                 o.kept->attack = std::move(out);
                 o.kept->releases = std::move(releases);
-                o.kept->pitch = moves ? target : u.pitch;
+                o.kept->pitch = moves ? target : pitchTaken;
             }
             o.done = true;
         }
@@ -1104,14 +1176,6 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                         o.notes.add("NOT FILLED: key " + juce::String(pipe) + " of " + r.folder.getFullPathName() + " - the folder holds " + existing.getFileName());
                         o.done = true; report("fill"); return;
                     }
-                if (outs[(size_t)task.sources.front()].kept->pitch + (double)up >= 127.99)
-                {
-                    // A 1' rank's keys above g#3: the pipe would sound above MIDI note 127 (12.5 kHz) - a smpl chunk
-                    // cannot name that pitch. No file; the program goes on filling the key when it loads the folder.
-                    o.notes.add("NOT FILLED: key " + juce::String(pipe) + " of " + r.folder.getFullPathName()
-                        + " - it would sound above MIDI note 127 (12.5 kHz), a pitch no smpl chunk can name; the program fills it at the load as before");
-                    o.done = true; report("fill"); return;
-                }
                 const float formant = method >= 1 ? (float)task.fill.formantPct / 100.0f : 1.0f;
                 const double baseHz = 440.0 * std::pow(2.0, (source - 69) / 12.0);
                 const double extraCents = (double)r.extra[(size_t)pipe] - (double)r.extra[(size_t)source];
@@ -1121,39 +1185,46 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                     const auto& kept = *outs[(size_t)ui].kept;
                     const auto name = fillName(units[(size_t)ui].attack.getFileName(), number);
                     const double pitch = kept.pitch + (double)up + extraCents / 100.0;
-                    // Half the level into the builder (its loudness match clips at full scale), doubled after.
-                    const auto sample = toSample(kept.attack, 0.5, kept.pitch);
+                    // The builder never lets a copy stand over full scale (0.9.169: it cut it off before, and the
+                    // 0.9.168 run fed it half the level to see the over - which was a burst at the copy's END, the
+                    // filter's answer to a file cut in full sound; gone at its source now).
+                    const auto sample = toSample(kept.attack, 1.0, kept.pitch);
                     auto copy = method == 3 ? makePitchShiftedCopy(*sample, up, plan.releaseTiming, formant, plan.keepLoudness, baseHz, false)
                                             : makeResampledPitchCopy(*sample, up, 1.0, formant, plan.keepLoudness, baseHz, false,
                                                                      method >= 1 ? method : 1, plan.attackTiming, plan.releaseTiming);
                     if (copy == nullptr) { o.notes.add("NOT FILLED: " + name + " - the copy could not be built"); continue; }
                     Wav built;
-                    fromSample(*copy, 2.0, kept.attack, built);
+                    fromSample(*copy, 1.0, kept.attack, built);
                     std::vector<Fit> fits;
                     Wav out;
                     retuneWav(built, extraRatio, 440.0 * std::pow(2.0, (kept.pitch + up - 69.0) / 12.0), true, out, fits, options.loopCents, -6.0);
                     out.others.clear();
                     out.cues.clear();
-                    out.setPitch(pitch);
+                    int octavesDown = 0;
+                    const double chunkPitch = chunkPitchOf(pitch, octavesDown);
+                    out.setPitch(chunkPitch);
                     FileRow row;
                     row.folder = r.folder.getFullPathName(); row.file = name; row.kind = "fill"; row.key = pipe;
-                    row.target = pitch; row.shift = (double)up * 100.0 + extraCents;
+                    row.target = chunkPitch; row.shift = (double)up * 100.0 + extraCents;
                     row.framesIn = kept.attack.frames; row.framesOut = out.frames;
                     row.loopsIn = (int)kept.attack.loops.size(); row.loopsOut = (int)out.loops.size();
                     row.note = "from " + units[(size_t)ui].attack.getFileName() + (out.loops.empty() ? " - NO LOOP" : "");
+                    if (octavesDown > 0)
+                        row.note << "; it sounds at MIDI " << num(pitch, 2) << " (" << juce::roundToInt(440.0 * std::pow(2.0, (pitch - 69.0) / 12.0))
+                                 << " Hz), above what a smpl chunk can say: the chunk names the pitch " << octavesDown << " octave(s) LOWER";
                     int li = 0;
                     for (const auto& fit : fits) { LoopRow l; l.folder = row.folder; l.file = name; l.kind = "fill"; l.index = li++; l.fit = fit; o.loops.push_back(l); }
                     std::vector<std::pair<juce::File, Wav>> releases;
                     std::vector<FileRow> releaseRows;
                     for (const auto& rel : kept.releases)
                     {
-                        const auto rsample = toSample(rel.second, 0.5, kept.pitch);
+                        const auto rsample = toSample(rel.second, 1.0, kept.pitch);
                         auto rcopy = method == 3 ? makePitchShiftedCopy(*rsample, up, plan.releaseTiming, formant, plan.keepLoudness, baseHz, true)
                                                  : makeResampledPitchCopy(*rsample, up, plan.releaseLength, formant, plan.keepLoudness, baseHz, true,
                                                                           method >= 1 ? method : 1, plan.attackTiming, plan.releaseTiming);
                         if (rcopy == nullptr) continue;
                         Wav rbuilt;
-                        fromSample(*rcopy, 2.0, rel.second, rbuilt);
+                        fromSample(*rcopy, 1.0, rel.second, rbuilt);
                         rbuilt.loops.clear();
                         if (plan.releaseLevelMatch)
                         {
@@ -1170,7 +1241,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                         else rout = std::move(rbuilt);
                         rout.others.clear();
                         rout.cues.clear();
-                        rout.setPitch(pitch + (rel.second.hasSmpl ? rel.second.pitch() - kept.pitch : 0.0));
+                        rout.setPitch(chunkPitch + (rel.second.hasSmpl ? rel.second.pitch() - kept.pitch : 0.0));
                         FileRow rr;
                         rr.folder = rel.first.getParentDirectory().getFullPathName(); rr.file = name; rr.kind = "fill release"; rr.key = pipe;
                         rr.target = rout.pitch(); rr.shift = row.shift; rr.framesIn = rel.second.frames; rr.framesOut = rout.frames;
@@ -1216,7 +1287,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
         double worstCents = 0.0;
     };
     std::map<juce::String, FolderSum> sums;
-    juce::StringArray fileLines, loopLines, rounded, asked, lost, worse, repaired, withoutLoop, farMoved;
+    juce::StringArray fileLines, loopLines, rounded, asked, lost, worse, repaired, withoutLoop, farMoved, otherPitch, octaveChunks;
     fileLines.add("folder;file;kind;key;pitch in the smpl chunk;pitch taken;target;shift (cents);frames before;frames after;loops before;loops after;level repaired (dB);note");
     loopLines.add("folder;file;kind;loop;start before;end before;period measured (frames);start after;end after;how;pitch deviation inside (cents);seam before (dB);seam at the true period (dB);seam after (dB)");
     auto take = [&](UnitOut& o, const juce::String& folderOfRank)
@@ -1230,6 +1301,8 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                 + ";" + num(row.target, 5) + ";" + num(row.shift, 3) + ";" + juce::String(row.framesIn) + ";" + juce::String(row.framesOut) + ";" + juce::String(row.loopsIn)
                 + ";" + juce::String(row.loopsOut) + ";" + (row.repairedDb != 0.0 ? num(row.repairedDb, 2) : juce::String()) + ";" + csv(row.note));
             const bool left = std::isnan(row.shift);
+            if (row.kind == "attack" && !left && row.note.contains("smpl chunk")) otherPitch.add(row.folder + "\\" + row.file + ": " + row.note.upToFirstOccurrenceOf("; no loop", false, false));
+            if (row.kind == "fill" && row.note.contains("octave(s) LOWER")) octaveChunks.add(row.folder + "\\" + row.file + ": chunk " + num(row.target, 3) + " - " + row.note.fromFirstOccurrenceOf("; ", false, false));
             if (row.kind == "attack")
             {
                 if (left) { ++sum.left; ++result.skipped; notes.add("Left as it is: " + row.folder + "\\" + row.file + " - " + row.note); }
@@ -1331,6 +1404,8 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
         for (const auto& line : lines) text << "   " << line << "\n";
     };
     list("Files moved by more than 100 cents (a pipe that stands a semitone off its key, or a wrong smpl chunk)", farMoved);
+    list("Files whose pitch did not come plainly from their smpl chunk (each gets a new chunk that says what it sounds at now)", otherPitch);
+    list("Built pipes above MIDI note 127 (the chunk names their pitch an octave lower - whoever reads them must know)", octaveChunks);
     list("Files without a loop", withoutLoop);
     list("Loops rounded plainly (the exact length would have asked more than " + num(options.loopCents, 2) + " cent of the pitch inside the loop)", rounded);
     list("Loops whose whole length asks more than 0.05 cent of the pitch inside them (short loops, or loops lying over each other; the figure is the most any stretch of the loop stands off the file's pitch)", asked);

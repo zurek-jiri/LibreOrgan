@@ -1497,6 +1497,8 @@ public:
                                                 // 15 000 loops: 0.36 c at the most; at 0.05 c 75 loops were rounded, seams up to 16 dB worse)
         juce::StringArray plainStops;           // parts of stop or folder names: a celeste the program found there is NOT kept (a reed
                                                 // that merely stood sharp of the flues on the day is no celeste)
+        juce::StringArray leaveStops;           // parts of stop or folder names: these folders are left wholly as they are
+                                                // (the user works on them himself) - not retuned, not filled
     };
     struct RetuneResult
     {

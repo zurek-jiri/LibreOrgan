@@ -12,6 +12,34 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.169] - 2026-12-14
+
+### Fixed
+- **Filled pipes went over full scale and were cut off.** The copy built for a filled pipe carried a burst of a few
+  frames at its very end (and a release's copy at its start), up to 14 dB over the copy's own sound: the formant
+  filter's answer to a file that ends - or begins - in full sound. The copy "went over", was cut off at full scale,
+  and anything that looked at its peak took it for a loud pipe. Now the copy is faded to nothing over its last 5 ms
+  before the filter (only behind its last loop) and continued past its edges by its own mirror image; and a copy is
+  never cut off any more - when its loudness cannot be matched within full scale, it stays just under it. Copies in
+  the filled pipes cache keep their old form until the cache is emptied (Configuration Editor).
+- **A reed is never taken for a celeste.** Reeds stand off the flues by the day's temperature, one way and more in
+  the bass - exactly what the celeste test looks for; a Trumpet 16' and a Vox humana were played with an undulation
+  modelled on top when "Equal at 440 Hz" was on. Known by the stop's name (trumpet, posaune, fagot, oboe, krummhorn,
+  schalmey, vox humana, regal, dulcian ...).
+
+### Added
+- Voicing: the pipe on / off boxes of the per-key row can be switched by a **drag** - press a box and draw over its
+  neighbours, they all take the state of the first; the pipes are switched once, when the mouse is released.
+
+### Changed
+- Sample folders retuned on the disk (`--retune`): the pipes the organ fills are built at their full level (no over
+  to repair any more); a built pipe that sounds above MIDI note 127 (the top keys of a 1' rank) is written with its
+  smpl chunk an octave lower and listed; a file without a smpl chunk whose pitch cannot be measured from its sound
+  goes by what its nearest neighbours are moved by and gets a chunk; a file whose chunk names another octave than its
+  neighbours' is retuned in its own octave; a loop may ask up to half a cent of the pitch inside it for a whole
+  length (0.36 cent at the most on 15 000 loops - at 0.05 cent 75 of them had to be rounded, with seams up to 16 dB
+  worse); stops can be named plain (no celeste kept) or left out.
+
 ## [0.9.168] - 2026-12-14
 
 ### Added

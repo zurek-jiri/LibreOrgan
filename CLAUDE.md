@@ -5372,6 +5372,49 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   a base), cfg_disabled.py, cfg_stop.py, cfg_voicing.py}`. LESSONS: PowerShell's -match is case-INSENSITIVE ("CELESTE"
   matched every "no celeste" line); a background tool command ends at 10 minutes - a build chained with a test that
   backs up and restores the settings must fit, else restore %TEMP%\appdata_backup_0127_<tag> by hand.
+  0.9.169 (14 Dec 2026 afternoon, the user's answers to the dry run; LOCAL, not pushed): HIS RULES: "Jazyky nikdy
+  nejsou schwebung" (a reed is never a celeste); "Pokud program vytváří přebuzení ve filled pipes, je to bug! ...
+  oprav ve filled-pipes generování"; every retuned WAV gets a new smpl (unity + fraction = what it sounds at now);
+  Flageolet's top fills get the smpl an OCTAVE LOWER ("finta" - the Hauptwerk export will have to react); he renames
+  and reworks folders himself while I work (CornetNad / CornetFront: "kurva nepřelaďuj, to dělám teď já") - NEVER run
+  anything over his tree, not even a read-only dry run, while he says he is working on it; "dělej úsporně".
+  (1) THE "OVERS" OF BUILT PIPES WERE A BURST AT THE COPY'S END, MEASURED (ORGAN_COPY_DEBUG=1 logs start / body / end
+  peaks after every step of makeResampledPitchCopy; tail_of.py / env_of.py / rel_of.py in %TEMP%\retune_survey): the
+  formant filter (moveSpectralEnvelope -> applyStaticEq, gains -18..+12 dB) answers a file that ENDS in full sound
+  with a burst of ~20 frames (Carillon fill: body 0.21, end 0.99); keepLoudness then `jlimit(-1, 1)` CUT THE COPY OFF
+  (in the code since 0.8.49), and my 0.9.168 retune lowered the whole built pipe by up to 6.9 dB for it. Tried and
+  failed: point reflection past the edge (a step of 2 x the last value: worse), plain mirror alone (the slope's break
+  still bursts: body 0.25, end 0.66 - the filter RAISES bands). What works: the copy faded to nothing over its last
+  240 frames BEFORE the filter, only behind its last loop (`freeTail`), + the mirror past every edge (a release's
+  start: mirror alone); `scaleCopyWithinFullScale` (ceiling 0.985, never a clip) in both builders. After it: 0 overs
+  on the copy and on his whole tree, a Carillon fill's RMS = its source's (-12.3 dB). The cache key was NOT bumped
+  (old cached copies keep the burst until the cache is emptied). SEEN, NOT TOUCHED, told him: on COMPOUND stops
+  (Carillon, Cornet, mixtures) the formant filter takes the gaps between the ranks for formant valleys - it cuts
+  the ranks themselves (to -18 dB) and raises what lies between; "Formant share" 100 % on such stops = plain
+  transposition. UNEXPLAINED: two debug lines showed "end" over "body" after the filter for copies whose written
+  files are clean. (2) Reed rule: `reedName` in the celeste test of computeTuning440 (word list; Dulciana and
+  Tubalflöte excepted; a celeste word in the name wins). (3) EngineRetune: fills built at unity (the 0.5 / 2.0
+  headroom is gone), `chunkPitchOf` (a built pipe at MIDI >= 127.99: chunk whole octaves lower, listed), a file of
+  pitchSource 3 goes by `neighbourShift` (median of the 6 nearest known files within an octave), a faulty file whose
+  chunk is whole octaves off its neighbours' is retuned in its own octave (BW Mixtura 5x 089-F), lists "pitch did not
+  come plainly from the chunk" and "built pipes above MIDI 127", `RetuneOptions::leaveStops` (ORGAN_RETUNE_LEAVE).
+  (4) Voicing: the pipe on / off boxes switch by a DRAG (`pipeBoxPaintArmed`, `paintPipeBoxesTo`, `finishPipeBoxPaint`
+  - ticks only while the mouse is down, the pipes switched and the row laid out once at the release; hook
+  ORGAN_TEST_PIPE_BOXES="<division>|<stop prefix>|<first key>|<last key>"). THE REAL WRITE WAS DENIED BY THE TOOL
+  ("Destructive or Unwanted Actions") although he had said "Nyní to prostě normálně zpracuješ": it needs his explicit
+  yes to the question, or he runs `LibreOrgan_0.9.169.exe --retune-write "<json>"` himself (that command-line path
+  was never run - only the ORGAN_RETUNE hook). WHEN IT RUNS: back his configuration up first and compare the saved
+  file with it afterwards (the hook's instance saves the WHOLE configuration at the end - only treeFingerprints may
+  differ). His state at the last dry run (14:56): 74 folders (CornetFront added, CornetNad renumbered 48-77 with a
+  4' alias), 3845 attacks + 3845 releases, 432 fills, loops 15 109 (5 lost, all in built pipes of 1' / 1 1/2' ranks,
+  37 worse), 3 files without a loop (two of them flageolet fills at 14-16 kHz), 0 overs, 0 left, 0 failed.
+  NOT DONE (his order of the same message): ROMAN SOWA'S GEN. 2 DISPLAY MESSAGES - `F0 00 20 7A 7C <id 0-127> <text>
+  F7`, control bytes in the text: 1 n go to line n, 2 c text colour (0RRGGGBB), 3 clear, 4 n font size 1-5, 5 / 6
+  pixel x / y (2 data bytes, unused yet), 7 c background colour, 10 next line, 11 next line and fill it with the
+  background, 31 size pct a progress bar (size 1-127, 0-100 %, the big display only); gen. 1 must not be used; the
+  displays also answer the standard F0 7D 01 message. Plan read into the code: a display kind of its own in
+  MidiPanel.h (lines 1-8, font, drawn bars, per-line colour of the thing shown, each changed line sent as
+  [4 f][1 n][2 c] text [11]), the card's second header row in MidiPanelDialog.h, the mock's processSysEx.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit

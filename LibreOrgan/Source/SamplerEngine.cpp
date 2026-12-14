@@ -11397,8 +11397,10 @@ namespace
     // envelope of the mono sum of the source ('in', the source's frames); below
     // the source's fundamental nothing is corrected (the bass keeps its level),
     // the rule fades in over the octave above f0.
+    // cutAtStart: the sound does not begin in the sample - a release, cut out of a sounding tone.
+    // freeTail: the frames after the last loop's end (the whole sample when it has no loop; 0 = none to spare).
     void moveSpectralEnvelope(std::vector<std::vector<float>>& out, int outFrames, const std::vector<std::vector<float>>& in, int frames,
-        double sampleRate, double f0, double movedBy, double wantedShift)
+        double sampleRate, double f0, double movedBy, double wantedShift, bool cutAtStart = false, int freeTail = 0)
     {
         const int channels = (int)out.size();
         if (channels == 0 || frames < 2048 || std::abs(movedBy - wantedShift) < 1.0e-6) return;
@@ -11431,7 +11433,55 @@ namespace
             response[(size_t)b] = (float)std::pow(10.0, db / 20.0);
         }
         response[0] = response[1];
-        for (int ch = 0; ch < channels; ++ch) applyStaticEq(out[(size_t)ch].data(), outFrames, response, order);
+        // 0.9.169: a sample that ENDS in full sound (an attack file cut in its sustain) or BEGINS in it (a release)
+        // is, for the filter, a tone switched off or on at once - a step that holds every frequency. The filter
+        // lowers the tone's own partials (by up to 18 dB) and lets the step through: a burst of a few frames stood
+        // at the copy's end (and at a release's start), up to 14 dB over the copy's body (measured: a Carillon's
+        // filled pipes, body peak 0.21, the last 20 frames 0.99) - the copy "went over" and was clipped, although
+        // nothing of its sound was loud. The filter also RAISES bands (by up to 12 dB), so any break at the edge
+        // - the mirror image's change of slope too (measured: body 0.25, end 0.66) - comes out as a burst. So:
+        // an attack is faded to nothing over its last 5 ms BEFORE the filter (only behind its last loop: frames no
+        // loop ever plays; a held tone without loops ended in a click there anyway), and past every edge the
+        // sample is continued by its own mirror image, filtered, and cut back (a release's start cannot be faded:
+        // it must begin in full sound - there the mirror keeps the break small).
+        const int fade = cutAtStart ? 0 : juce::jmin(freeTail, 240, outFrames / 4);
+        if (fade >= 32)
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                float* d = out[(size_t)ch].data();
+                for (int i = 0; i < fade; ++i)
+                    d[outFrames - 1 - i] *= 0.5f - 0.5f * std::cos(juce::MathConstants<float>::pi * ((float)i + 0.5f) / (float)fade);
+            }
+        const int pad = juce::jmin(juce::jmax(0, outFrames - 2), 2048);
+        if (pad < 16) { for (int ch = 0; ch < channels; ++ch) applyStaticEq(out[(size_t)ch].data(), outFrames, response, order); return; }
+        const int before = cutAtStart ? pad : 0;
+        std::vector<float> work((size_t)(before + outFrames + pad));
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            float* d = out[(size_t)ch].data();
+            // (the plain mirror image: the same sound, the same level, no jump of the value. The point reflection
+            // 2 x[end] - x stands off by twice the last value - a step of its own, which made the burst larger.)
+            for (int i = 0; i < before; ++i) work[(size_t)(before - 1 - i)] = d[i + 1];
+            std::copy(d, d + outFrames, work.begin() + before);
+            for (int i = 0; i < pad; ++i) work[(size_t)(before + outFrames + i)] = d[outFrames - 2 - i];
+            applyStaticEq(work.data(), (int)work.size(), response, order);
+            std::copy(work.begin() + before, work.begin() + before + outFrames, d);
+        }
+    }
+
+    // The copy brought to the loudness of its source - as far as its peak allows: a copy is never clipped and never
+    // stands over full scale (0.9.169; it was cut off at full scale before). wantedGain: source RMS / copy RMS, or 1.
+    void scaleCopyWithinFullScale(std::vector<std::vector<float>>& out, int frames, double wantedGain)
+    {
+        float peak = 0.0f;
+        for (const auto& channel : out)
+            for (int i = 0; i < frames && i < (int)channel.size(); ++i) peak = juce::jmax(peak, std::abs(channel[(size_t)i]));
+        constexpr double ceiling = 0.985;
+        double gain = wantedGain;
+        if ((double)peak * gain > ceiling) gain = ceiling / (double)peak;
+        if (std::abs(gain - 1.0) < 1.0e-9) return;
+        for (auto& channel : out)
+            for (int i = 0; i < frames && i < (int)channel.size(); ++i) channel[(size_t)i] *= (float)gain;
     }
 
     // Time-scale modification of a quasi-periodic signal by overlap-add at
@@ -11560,6 +11610,21 @@ namespace
         }
         std::vector<std::vector<float>> out((size_t)channels, std::vector<float>((size_t)outFrames, 0.0f));
         for (int ch = 0; ch < channels; ++ch) resampleChannel(in[(size_t)ch].data(), frames, ratio, out[(size_t)ch].data(), outFrames);
+        // Dev: ORGAN_COPY_DEBUG=1 logs where a copy's peak sits after every step (its body against its last 64 frames).
+        static const bool copyDebug = std::getenv("ORGAN_COPY_DEBUG") != nullptr;
+        auto edges = [&](const std::vector<std::vector<float>>& x, int n)
+        {
+            float body = 0.0f, start = 0.0f, end = 0.0f;
+            for (const auto& c : x)
+                for (int i = 0; i < n && i < (int)c.size(); ++i)
+                {
+                    const float a = std::abs(c[(size_t)i]);
+                    if (i < 64) start = juce::jmax(start, a); else if (i >= n - 64) end = juce::jmax(end, a); else body = juce::jmax(body, a);
+                }
+            return "start " + juce::String(start, 3) + " body " + juce::String(body, 3) + " end " + juce::String(end, 3);
+        };
+        juce::String debugText;
+        if (copyDebug) debugText = juce::String(release ? "release" : "attack") + " " + juce::String(semitones) + " st, " + juce::String(frames) + " frames: in " + edges(in, frames) + " | resampled " + edges(out, outFrames);
 
         // The envelope correction: the resampling moved the source's envelope E(f)
         // to E(f / ratio); wanted is E(f / ratio^follow).
@@ -11567,8 +11632,11 @@ namespace
         {
             double f0 = baseHz;
             if (!std::isnan(source.smplPitch)) f0 = 440.0 * std::pow(2.0, ((double)source.smplPitch - 69.0) / 12.0);
-            moveSpectralEnvelope(out, outFrames, in, frames, source.sampleRate, f0, ratio, std::pow(ratio, (double)formantFollow));
+            int freeTail = outFrames;   // behind the last loop
+            for (const auto& loop : source.loops) freeTail = juce::jmin(freeTail, outFrames - 1 - (int)std::llround((double)loop.end / ratio));
+            moveSpectralEnvelope(out, outFrames, in, frames, source.sampleRate, f0, ratio, std::pow(ratio, (double)formantFollow), release, juce::jmax(0, freeTail));
         }
+        if (copyDebug) CrashHandler::note("Copy build: " + debugText + " | after the envelope filter " + edges(out, outFrames));
         // The pitch of the copy: the window sizes of the timing and the loop refinement.
         double sourceHz = baseHz;
         if (!std::isnan(source.smplPitch)) sourceHz = 440.0 * std::pow(2.0, ((double)source.smplPitch - 69.0) / 12.0);
@@ -11656,6 +11724,7 @@ namespace
                 }
             }
         }
+        double loudnessGain = 1.0;
         if (keepLoudness)
         {
             double inPower = 0.0, outPower = 0.0;
@@ -11666,13 +11735,9 @@ namespace
             }
             const double inRms = std::sqrt(inPower / juce::jmax(1.0, (double)frames * channels));
             const double outRms = std::sqrt(outPower / juce::jmax(1.0, (double)finalFrames * channels));
-            if (inRms > 1.0e-6 && outRms > 1.0e-6)
-            {
-                const float gain = (float)juce::jlimit(0.25, 4.0, inRms / outRms);
-                for (int ch = 0; ch < channels; ++ch)
-                    for (int i = 0; i < finalFrames; ++i) out[(size_t)ch][(size_t)i] = juce::jlimit(-1.0f, 1.0f, out[(size_t)ch][(size_t)i] * gain);
-            }
+            if (inRms > 1.0e-6 && outRms > 1.0e-6) loudnessGain = juce::jlimit(0.25, 4.0, inRms / outRms);
         }
+        scaleCopyWithinFullScale(out, finalFrames, loudnessGain);
         auto copy = std::make_unique<Sample>(channels, finalFrames, source.sampleRate, source.storesFloat);
         copy->smplPitch = source.smplPitch;
         for (int ch = 0; ch < channels; ++ch)
@@ -11755,7 +11820,11 @@ namespace
         const bool done = stretch.exact(inPtr.data(), frames, outPtr.data(), outFrames);
         const double timing1 = juce::Time::getMillisecondCounterHiRes();
         if (done && formantFollow > 0.001f && frames >= 2048)
-            moveSpectralEnvelope(out, outFrames, in, frames, source.sampleRate, sourceHz, 1.0, std::pow(ratio, (double)formantFollow));
+        {
+            int freeTail = outFrames;   // behind the last loop (the vocoder keeps the length and the loop points)
+            for (const auto& loop : source.loops) freeTail = juce::jmin(freeTail, outFrames - 1 - (int)loop.end);
+            moveSpectralEnvelope(out, outFrames, in, frames, source.sampleRate, sourceHz, 1.0, std::pow(ratio, (double)formantFollow), release, juce::jmax(0, freeTail));
+        }
         static const bool logTiming = std::getenv("ORGAN_BUILD_TIMING") != nullptr;   // development: where the time goes
         if (logTiming)
             CrashHandler::note("Vocoder copy: " + juce::String(frames) + " frames, block " + juce::String(blockSamples) + ", " + juce::String(semitones)
@@ -11789,13 +11858,9 @@ namespace
             }
             const double inRms = std::sqrt(inPower / juce::jmax(1.0, (double)frames * channels));
             const double outRms = std::sqrt(outPower / juce::jmax(1.0, (double)finalFrames * channels));
-            if (inRms > 1.0e-6 && outRms > 1.0e-6)
-            {
-                const float gain = (float)juce::jlimit(0.25, 4.0, inRms / outRms);
-                for (int ch = 0; ch < channels; ++ch)
-                    for (int i = 0; i < finalFrames; ++i) out[(size_t)ch][(size_t)i] = juce::jlimit(-1.0f, 1.0f, out[(size_t)ch][(size_t)i] * gain);
-            }
+            if (inRms > 1.0e-6 && outRms > 1.0e-6) scaleCopyWithinFullScale(out, finalFrames, juce::jlimit(0.25, 4.0, inRms / outRms));
         }
+        else if (done) scaleCopyWithinFullScale(out, finalFrames, 1.0);
         for (int ch = 0; ch < channels; ++ch)
         {
             if (source.storesFloat)
@@ -18126,9 +18191,29 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 return false;
             };
             const bool namedCeleste = celesteName(rank->name) || celesteName(rank->alias) || celesteName(rank->folder.getFileName());
+            // 0.9.169 (the user's rule: "Jazyky nikdy nejsou schwebung"): a REED is never a celeste. Reeds stand off
+            // the flues by the day's temperature - one-signed, and more in the bass - which is exactly what the trend
+            // test looks for (NijMegen: HW Trumpet 16 "0.55 beats/s", RW Vox humana "1.99 beats/s"; with "Equal at
+            // 440 Hz" they were played with that undulation modelled on top). Known by the name alone.
+            auto reedName = [](const juce::String& text)
+            {
+                const auto t = text.toLowerCase().removeCharacters(" _-.'");
+                if (t.contains("dulcian") && !t.contains("dulciana")) return true;   // Dulcian the reed, Dulciana the string
+                if (t.contains("tuba") && !t.contains("tubal")) return true;         // Tuba the reed, Tubalflöte the flute
+                for (const char* word : { "trumpet", "trompet", "trompe", "tromba", "trombon", "posaun", "bazuin", "bombard", "fagot", "basson", "bason",
+                                          "bassoon", "oboe", "hautbois", "hobo", "krummhorn", "krumhorn", "cromorne", "cremona", "schalme", "chalumeau",
+                                          "clairon", "clarion", "clarin", "klarin", "dulzian", "dulciaan", "regal", "voxhum", "voixhum", "vohhum", "ranket", "sordun",
+                                          "zink", "ophicl", "cornopean", "euphon", "physharm", "physarm", "chamade", "musette", "coranglais", "englishhorn",
+                                          "englischhorn", "kopftromp" })
+                    if (t.contains(word)) return true;
+                return false;
+            };
+            const bool reed = !namedCeleste && (reedName(rank->name) || reedName(rank->alias) || reedName(rank->folder.getFileName()));
+            if (oneSigned && reed && correlation < -0.3)
+                rank->celesteNote = "a reed by its name: never a celeste (it stands off the flues one way, more in the bass)";
             if (oneSigned && !(correlation < -0.3) && !namedCeleste)
                 rank->celesteNote = "one-signed offset without a treble trend and no celeste word in the name - not taken for a celeste";
-            if (oneSigned && (correlation < -0.3 || namedCeleste))
+            if (oneSigned && !reed && (correlation < -0.3 || namedCeleste))
             {
                 if (!(correlation < -0.3)) rank->celesteNote = "taken for a celeste by its name (no treble trend)";
                 double sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0;

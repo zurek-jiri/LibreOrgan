@@ -779,7 +779,8 @@ footage is measured: [How the footage of a stop is measured](#102-how-the-footag
 Two folding rows of per-key sliders (-9 to +9 dB; the treble is a high shelf
 above *Treble per key: shelf start frequency*). Under every note name a tick
 box switches the pipe on or off: an unticked pipe is silent and is never
-filled from a neighbour - a cornet keeps its compass. *Reset to 0 dB* beside
+filled from a neighbour - a cornet keeps its compass; press a box and drag
+over its neighbours to switch them all at once. *Reset to 0 dB* beside
 each header; dragging with the right mouse button paints one value across a
 row. The **All** slider before the first key (darker blue; in the *Attack per
 key* row too) moves every slider of its row by the same amount on top of what
@@ -3311,5 +3312,11 @@ The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder
   built from the retuned files with the method, formant share and timing of
   the configuration, and written as `<number>-<note><suffix>_fill.wav` with
   their releases. Their loops are their source's; a pipe whose source has no
-  loop has none and is listed.
+  loop has none and is listed. A built pipe that sounds above MIDI note 127
+  (the top keys of a 1' rank) is written with the pitch an octave lower in
+  its smpl chunk, and listed.
+- **Files without a usable smpl chunk.** A chunk that is off the sound, or
+  missing, is replaced by one that says what the file sounds at (the program
+  measures the pitch from the sound); a file whose pitch cannot be measured
+  goes by what its neighbours are moved by. All of them are listed.
 - The configuration is saved at the end, so that it knows its folders again.

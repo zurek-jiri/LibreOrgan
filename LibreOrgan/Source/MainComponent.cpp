@@ -19061,6 +19061,9 @@ void MainComponent::startRetune(bool write)
     // ORGAN_RETUNE_PLAIN="<part>;<part>": stops (by a part of their name or of their folder's name) whose pipes go to
     // the plain pitch although the program takes the rank for a celeste (a reed that stood sharp of the flues).
     if (const char* env = std::getenv("ORGAN_RETUNE_PLAIN")) options.plainStops = juce::StringArray::fromTokens(juce::String::fromUTF8(env), ";", "");
+    // ORGAN_RETUNE_LEAVE="<part>;<part>": stops (by a part of their name or of their folder's name) left wholly as
+    // they are - not retuned, not filled (the user works on them himself).
+    if (const char* env = std::getenv("ORGAN_RETUNE_LEAVE")) options.leaveStops = juce::StringArray::fromTokens(juce::String::fromUTF8(env), ";", "");
     int fills = 0;
     for (const auto& rank : plan.ranks) fills += (int)rank.fills.size();
     CrashHandler::note(juce::String("Retune: ") + (write ? "WRITING" : "dry run") + ", " + juce::String((int)plan.ranks.size()) + " rank(s) of " + currentConfigurationFile.getFullPathName()

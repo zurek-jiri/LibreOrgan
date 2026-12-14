@@ -789,7 +789,8 @@ static const char* const kManualText_part3 =
     "Two folding rows of per-key sliders (-9 to +9 dB; the treble is a high shelf\n"
     "above *Treble per key: shelf start frequency*). Under every note name a tick\n"
     "box switches the pipe on or off: an unticked pipe is silent and is never\n"
-    "filled from a neighbour - a cornet keeps its compass. *Reset to 0 dB* beside\n"
+    "filled from a neighbour - a cornet keeps its compass; press a box and drag\n"
+    "over its neighbours to switch them all at once. *Reset to 0 dB* beside\n"
     "each header; dragging with the right mouse button paints one value across a\n"
     "row. The **All** slider before the first key (darker blue; in the *Attack per\n"
     "key* row too) moves every slider of its row by the same amount on top of what\n"
@@ -807,9 +808,9 @@ static const char* const kManualText_part3 =
     "starts the sample that far into its attack with a fade-in\n"
     "([Attack cut fade-in](#attack-cut-fade-in), 20 ms by default), so a lazy\n"
     "pipe speaks promptly. *Randomize* (on by default): 30 to 100 % of the value at\n"
-    "every stroke, and a tone repeated within the delay comes sooner, as the global\n"
     ;
 static const char* const kManualText_part4 =
+    "every stroke, and a tone repeated within the delay comes sooner, as the global\n"
     "delay does; off = the value exactly. *Reset to 0 ms* beside the header; the\n"
     "right mouse button paints a value across the row. A transmission has the row\n"
     "too: its value is **added** to what the parent stop has for the pipe the key\n"
@@ -1009,9 +1010,9 @@ static const char* const kManualText_part4 =
     "divisions or into a stop folder reloads nothing. A stop with transmissions\n"
     "cannot be removed or renamed without a warning. Closing the window with\n"
     "changes not applied asks: *Apply and reload*, *Discard* or *Cancel*. What\n"
-    "the window shows while it loads: [The loading window](#the-loading-window).\n"
     ;
 static const char* const kManualText_part5 =
+    "the window shows while it loads: [The loading window](#the-loading-window).\n"
     "\n"
     "---\n"
     "\n"
@@ -1211,9 +1212,9 @@ static const char* const kManualText_part5 =
     "module set apart; it opens the row's [Effects](#53-effects), a right-click\n"
     "on it resets them to the default. The cables take the primary colours first\n"
     "(yellow, blue, red, then green, magenta, cyan, orange, white) in the order of\n"
-    "the perspectives; the auxiliary takes the next one. The header of\n"
     ;
 static const char* const kManualText_part6 =
+    "the perspectives; the auxiliary takes the next one. The header of\n"
     "the dialog carries the **Master volume** (the console's slider itself - one\n"
     "value, two places), the console's **audio meter** with its CLIP dot, and\n"
     "**Measure Polyphony**, the [polyphony measurement](#measure-the-maximum-polyphony).\n"
@@ -1413,9 +1414,9 @@ static const char* const kManualText_part6 =
     "\n"
     "LibreOrgan Sampler plays through **several sound cards at the same time**, every\n"
     "route on the device you choose, and can mix kinds of driver in one organ.\n"
-    "\n"
     ;
 static const char* const kManualText_part7 =
+    "\n"
     "### Audio on Windows\n"
     "\n"
     "- **ASIO**: the professional driver of an interface - the lowest latency, the\n"
@@ -1615,9 +1616,9 @@ static const char* const kManualText_part7 =
     "\n"
     "The mechanical sounds of the organ: the keys (press and release), the\n"
     "drawknobs, the couplers, a running tremulant, the blower, and the effects with\n"
-    "a button of their own (calcant bell, rossignol, zimbelstern, drum ...). A noise\n"
     ;
 static const char* const kManualText_part8 =
+    "a button of their own (calcant bell, rossignol, zimbelstern, drum ...). A noise\n"
     "is played as its file is - never tuned, never touched by the wind, the\n"
     "tremulant or the swell - through the route of its division and perspective, so\n"
     "every perspective has its own recording where the sample folders hold one.\n"
@@ -1817,9 +1818,9 @@ static const char* const kManualText_part8 =
     "  level and treble per semitone to sound like a pipe of its pitch.)\n"
     "- **Pitch shift**: a copy built in the background - resampled with the best\n"
     "  filter, the formants moved back by the stop's *Formants* value, loops on\n"
-    "  whole periods, loudness matched, the release's decay laid out to the\n"
     ;
 static const char* const kManualText_part9 =
+    "  whole periods, loudness matched, the release's decay laid out to the\n"
     "  source's duration. The attack still speaks at the resampled speed.\n"
     "- **Pitch shift + time stretch**: the same copy, the attack (downwards) and\n"
     "  the release stretched back towards the source's duration. Large shifts\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "\n"
     "-200 to +200 cents (default 0) on top of the temperament, for playing with\n"
     "instruments tuned elsewhere than a1 = 440 Hz.\n"
-    "\n"
     ;
 static const char* const kManualText_part10 =
+    "\n"
     "### Sustain fade-out on key release\n"
     "\n"
     "How long the sounding pipe fades when its key goes up and the release takes\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "as a faulty sample (default 200 cents). Beyond it the pipe is switched off\n"
     "and filled from its neighbours; its thumb turns green and the tooltip says\n"
     "so. Travels with the organ. A release or a velocity layer whose recorded\n"
-    "pitch lies further than this from its pipe's attack is not believed: it is\n"
     ;
 static const char* const kManualText_part11 =
+    "pitch lies further than this from its pipe's attack is not believed: it is\n"
     "tuned like the attack.\n"
     "\n"
     "### Release tuned to its attack by\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "crossfade, the perspective boxes, volume / treble / attack per key, the\n"
     "voicing of their recordings with a tremulant, and which rows of a stop folder\n"
     "are on - so one combination can change\n"
-    "the colour and the strength of the same stops, which no pipe organ can. A\n"
     ;
 static const char* const kManualText_part12 =
+    "the colour and the strength of the same stops, which no pipe organ can. A\n"
     "combination stored while this was off holds no voicing and changes none.\n"
     "\n"
     "### Combinations hold the top row's sliders\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "want to play by touch.\n"
     "\n"
     "### Bass octave layout\n"
-    "\n"
     ;
 static const char* const kManualText_part13 =
+    "\n"
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
     "\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "warnings and the polyphony report still come as boxes.\n"
     "\n"
     "## 9.2 The activity log\n"
-    "\n"
     ;
 static const char* const kManualText_part14 =
+    "\n"
     "Everything the program does at a coarse level - devices opened, divisions\n"
     "loaded, builds of the copies, the memory and disk figures of every load - is\n"
     "noted in `CrashLogs/activity.log` in the settings folder ([Where the files\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
-    "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
     ;
 static const char* const kManualText_part15 =
+    "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
     "noted as a sample location. An import report with everything the plan\n"
     "decided is written to `ImportReports` in the settings folder.\n"
     "\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
-    "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
     ;
 static const char* const kManualText_part16 =
+    "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
     "through a second reader (unarr) after the first fails, logged once. A\n"
     "configuration never names an archive: every path is a disk path, and a folder\n"
     "that is also on the disk wins over the archive unless your own lines of\n"
@@ -3347,7 +3348,13 @@ static const char* const kManualText_part16 =
     "  built from the retuned files with the method, formant share and timing of\n"
     "  the configuration, and written as `<number>-<note><suffix>_fill.wav` with\n"
     "  their releases. Their loops are their source's; a pipe whose source has no\n"
-    "  loop has none and is listed.\n"
+    "  loop has none and is listed. A built pipe that sounds above MIDI note 127\n"
+    "  (the top keys of a 1' rank) is written with the pitch an octave lower in\n"
+    "  its smpl chunk, and listed.\n"
+    "- **Files without a usable smpl chunk.** A chunk that is off the sound, or\n"
+    "  missing, is replaced by one that says what the file sounds at (the program\n"
+    "  measures the pitch from the sound); a file whose pitch cannot be measured\n"
+    "  goes by what its neighbours are moved by. All of them are listed.\n"
     "- The configuration is saved at the end, so that it knows its folders again.\n"
     "\n"
     ;

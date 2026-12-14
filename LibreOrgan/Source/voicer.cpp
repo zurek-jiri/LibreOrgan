@@ -1016,6 +1016,7 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
                 });
             }
         };
+        box->addMouseListener(this, false);   // 0.9.169: a drag over the boxes switches them all (mouseDown / mouseDrag / mouseUp)
         pipeBoxes.add(box);
         addAndMakeVisible(box);
 
@@ -1303,6 +1304,18 @@ void StopRow::mouseDown(const juce::MouseEvent& event)
         paintKeySlidersAt(event.getScreenPosition());
         return;
     }
+    // 0.9.169: a press on a pipe on/off box may become a drag over its neighbours (mouseDrag).
+    if (event.mods.isLeftButtonDown() && !event.mods.isPopupMenu())
+        for (int i = 0; i < pipeBoxes.size(); ++i)
+            if (event.eventComponent == pipeBoxes[i])
+            {
+                pipeBoxPaintArmed = pipeBoxes[i]->isEnabled();
+                pipeBoxPainting = false;
+                pipeBoxPaintStart = pipeBoxPaintLast = i;
+                pipeBoxPaintState = !pipeBoxes[i]->getToggleState();   // what the pressed box will take
+                pipeBoxPainted.clear();
+                return;
+            }
 
     if (event.mods.isPopupMenu() && midiLearnCallback && !isTransmission())
     {
@@ -1442,12 +1455,95 @@ void StopRow::mouseEnter(const juce::MouseEvent& event)
         applyStopState(stopSwipeEnable);
 }
 
+int StopRow::pipeBoxIndexAt(juce::Point<int> screenPosition) const
+{
+    // By the COLUMN the mouse is over: the hand need not stay on the small boxes, only near their line.
+    int best = -1, bestDistance = 1 << 30;
+    for (int i = 0; i < pipeBoxes.size(); ++i)
+    {
+        const auto* box = pipeBoxes[i];
+        if (box == nullptr || !box->isVisible()) continue;
+        const auto bounds = box->getScreenBounds();
+        if (std::abs(screenPosition.y - bounds.getCentreY()) > 70) return -1;
+        const int distance = std::abs(screenPosition.x - bounds.getCentreX());
+        if (distance < bestDistance) { bestDistance = distance; best = i; }
+    }
+    return best >= 0 && bestDistance <= juce::jmax(12, pipeBoxes[best]->getWidth()) ? best : -1;
+}
+
+void StopRow::paintPipeBoxesTo(int index)
+{
+    // every box between the last one reached and this one (a fast drag skips columns)
+    const int from = juce::jmin(pipeBoxPaintLast, index), to = juce::jmax(pipeBoxPaintLast, index);
+    for (int i = juce::jmax(0, from); i <= to && i < pipeBoxes.size(); ++i)
+    {
+        auto* box = pipeBoxes[i];
+        if (box == nullptr || !box->isEnabled() || box->getToggleState() == pipeBoxPaintState) continue;
+        box->setToggleState(pipeBoxPaintState, juce::dontSendNotification);
+        pipeBoxPainted.push_back(i);
+    }
+    pipeBoxPaintLast = index;
+}
+
+void StopRow::finishPipeBoxPaint()
+{
+    if (pipeBoxPainted.empty()) return;
+    int low = 128, high = -1;
+    for (const int i : pipeBoxPainted)
+    {
+        const int note = noteMin + i, pipe = pipeForKey(note);
+        low = juce::jmin(low, note); high = juce::jmax(high, note);
+        if (isTransmission()) engine.setTransmissionKeyEnabled(stop, transmissionIndex, note, pipeBoxPaintState);
+        else if (pipe >= 0 && pipe < 128) engine.setPipeEnabled(stop, pipe, pipeBoxPaintState);
+    }
+    CrashHandler::note("Voicing: " + juce::String((int)pipeBoxPainted.size()) + " key(s) of \"" + (stop != nullptr ? stop->name : juce::String()) + "\""
+        + (isTransmission() ? " (a transmission)" : "") + " switched " + (pipeBoxPaintState ? "ON" : "OFF") + " by a drag over their boxes, keys "
+        + juce::String(low) + " to " + juce::String(high));
+    pipeBoxPainted.clear();
+    if (stateChanged) stateChanged();
+    if (relayout)   // sliders, colours and fills of the row change: laid out again, once
+    {
+        juce::Component::SafePointer<StopRow> safeThis(this);
+        auto callback = relayout;
+        auto* target = stop;
+        juce::MessageManager::callAsync([safeThis, callback = std::move(callback), target]() mutable
+        {
+            if (safeThis != nullptr) callback(target);
+        });
+    }
+}
+
+void StopRow::scriptPaintPipeBoxes(int firstNote, int lastNote)
+{
+    const int first = firstNote - noteMin, last = lastNote - noteMin;
+    if (first < 0 || first >= pipeBoxes.size() || last < 0 || last >= pipeBoxes.size() || pipeBoxes[first] == nullptr) return;
+    pipeBoxPaintStart = pipeBoxPaintLast = first;
+    pipeBoxPaintState = !pipeBoxes[first]->getToggleState();
+    pipeBoxPainted.clear();
+    paintPipeBoxesTo(first);
+    paintPipeBoxesTo(last);
+    finishPipeBoxPaint();
+}
+
 void StopRow::mouseDrag(const juce::MouseEvent& event)
 {
     if (keySliderPaintActive)
     {
         if (event.mods.isRightButtonDown())
             paintKeySlidersAt(event.getScreenPosition());
+        return;
+    }
+    if (pipeBoxPaintArmed)
+    {
+        const int index = pipeBoxIndexAt(event.getScreenPosition());
+        if (!pipeBoxPainting && index >= 0 && index != pipeBoxPaintStart)
+        {
+            pipeBoxPainting = true;
+            // its own click at the release (when the mouse comes back to it) must not flip it again
+            if (auto* first = pipeBoxes[pipeBoxPaintStart]) first->setClickingTogglesState(false);
+            paintPipeBoxesTo(pipeBoxPaintStart);
+        }
+        if (pipeBoxPainting && index >= 0) paintPipeBoxesTo(index);
         return;
     }
     if (arrangeDragging)
@@ -1483,6 +1579,14 @@ void StopRow::mouseUp(const juce::MouseEvent& event)
     {
         keySliderPaintActive = false;
         lastPaintedKeySlider = -1;
+        return;
+    }
+    if (pipeBoxPaintArmed)
+    {
+        pipeBoxPaintArmed = false;
+        const bool painted = pipeBoxPainting;
+        pipeBoxPainting = false;
+        if (painted) finishPipeBoxPaint();   // a plain click is the box's own
         return;
     }
     if (tremmedPressed)
@@ -2682,6 +2786,36 @@ void Voicer::rebuildUI(juce::Component& container, juce::Viewport& viewport)
                         CrashHandler::note("ORGAN_TEST_ALL: " + r->getStop()->name + (trsm ? " (transmission)" : "") + " row " + juce::String(row) + " by "
                             + parts[3] + ": " + r->scriptMoveAll(row, parts[3].getDoubleValue()));
                         juce::Timer::callAfterDelay(400, [this] { if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport); });   // the picture with the moved row
+                    }
+                    break;
+                }
+            }
+            // ORGAN_TEST_PIPE_BOXES="<division>|<stop prefix>|<first key>|<last key>" (0.9.169): the voicing of that stop
+            // opened, its volume row unfolded, a drag over the pipe boxes of those keys done as the mouse does it.
+            static int boxSteps = 0;
+            if (const char* boxes = std::getenv("ORGAN_TEST_PIPE_BOXES"); boxes != nullptr && boxSteps < 6 && !compactCells.empty())
+            {
+                const auto parts = juce::StringArray::fromTokens(juce::String(boxes), "|", "");
+                for (auto* r : stopRows)
+                {
+                    if (parts.size() < 4 || r == nullptr || r->getStop() == nullptr || r->isTransmission()) continue;
+                    if (r->soundingManual() != parts[0].getIntValue() || !r->getStop()->name.startsWith(parts[1])) continue;
+                    ++boxSteps;
+                    if (!r->isExpanded())
+                    {
+                        r->getStop()->voicingExpanded = true;
+                        juce::Timer::callAfterDelay(50, [this] { if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport); });
+                    }
+                    else if (!r->keyRowShown(0)) r->openKeyRow(0);
+                    else
+                    {
+                        boxSteps = 6;
+                        juce::String before, after;
+                        auto* s = r->getStop();
+                        for (int k = parts[2].getIntValue() - 1; k <= parts[3].getIntValue() + 1; ++k) before << (k >= 0 && k < 128 && s->isPipeDisabled(k) ? "-" : "+");
+                        r->scriptPaintPipeBoxes(parts[2].getIntValue(), parts[3].getIntValue());
+                        for (int k = parts[2].getIntValue() - 1; k <= parts[3].getIntValue() + 1; ++k) after << (k >= 0 && k < 128 && s->isPipeDisabled(k) ? "-" : "+");
+                        CrashHandler::note("ORGAN_TEST_PIPE_BOXES: " + s->name + " keys " + parts[2] + " to " + parts[3] + " (one key before and after shown): " + before + " -> " + after);
                     }
                     break;
                 }
