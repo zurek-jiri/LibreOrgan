@@ -3275,3 +3275,41 @@ LEDs go first, then values, names, meters; of two messages for one thing
 waiting, the newer replaces the older. With *DIN cable speed* no more than
 3125 bytes a second are sent. A message that returns from the panel's own
 port is not acted on.
+
+## 10.15 Sample folders retuned on the disk
+
+For the maker of sample folders. The program can write the tuning it plays
+into the files themselves - **the files are replaced, keep a copy**. It is
+started from the command line, with no other LibreOrgan Sampler running:
+
+- `LibreOrgan.exe --retune "<configuration>"` - a dry run. The configuration
+  is loaded, everything is computed and reported, no file is touched.
+- `LibreOrgan.exe --retune-write "<configuration>"` - the files of the
+  folders the configuration uses are replaced. The program closes at the end.
+
+The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder
+`Retune` beside `settings.json`. Look at the dry run first.
+
+- **The target** of a file is what *Equal at 440 Hz* plays it at with the
+  temperament selected in *Temperaments*: the file's number in equal
+  temperament at a1 = 440 Hz, mutations pure above their key, a celeste with
+  its undulation - plus a tenth of a cent, because a smpl chunk whose fraction
+  is exactly 0 is garbled by some programs. A file beyond *Replace pipes off
+  by more than* is left as it is and listed.
+- **Resampling.** Every file is resampled by its own shift and keeps its
+  width and kind; a release takes the ratio of the attack of its name. An
+  over is repaired - the take and its releases lowered together - and listed.
+- **Loops** are not searched anew. Their points go along and their length is
+  made a whole number of frames again: the true period of each loop is
+  measured to a fraction of a frame, and the half frame a plain rounding
+  would leave is taken out by letting the ratio differ by hundredths of a
+  cent inside the loop (a few tenths for a short loop, listed). The seam of
+  every loop is measured before and after.
+  The period of a loop is its end less its start.
+- **Filled pipes.** The pipes the organ fills from their neighbours - the
+  division's compass; a pipe switched off in the voicing is not filled - are
+  built from the retuned files with the method, formant share and timing of
+  the configuration, and written as `<number>-<note><suffix>_fill.wav` with
+  their releases. Their loops are their source's; a pipe whose source has no
+  loop has none and is listed.
+- The configuration is saved at the end, so that it knows its folders again.

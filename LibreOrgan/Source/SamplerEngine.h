@@ -1445,6 +1445,69 @@ public:
     static const char* automaticKernelName() noexcept;         // what "auto" renders with (ORGAN_KERNEL counted)
     static void setKernelOverride(int kind) noexcept;          // -1 (or any unavailable kind) = automatic
     static int getKernelOverride() noexcept;
+    //==============================================================================
+    // 0.9.168: the sample folders of the loaded organ retuned ON THE DISK ("--retune", EngineRetune.h). Every file
+    // is resampled to the pitch "Equal at 440 Hz" plays it at with the selected temperament (mutations pure above
+    // their key, a celeste with its undulation), plus a tenth of a cent; its loops go along with whole lengths; a
+    // release takes its attack's ratio; the pipes the organ fills from their neighbours are written as files.
+    // makeRetunePlan reads the loaded organ (what the program believes of every file), runRetune reads and writes
+    // the files themselves - never the samples held in the memory (they may be stored at another rate or width).
+    struct RetunePlan
+    {
+        struct Sound
+        {
+            juce::String file;             // the file's name in the rank's folder
+            int note = -1;                 // the pipe (key) it is loaded on
+            double pitch = std::numeric_limits<double>::quiet_NaN();         // MIDI semitones the program takes it for
+            double pitchInFile = std::numeric_limits<double>::quiet_NaN();   // what its smpl chunk says
+            int pitchSource = 0;           // Sample::pitchSource
+            int layer = 0;                 // velocity layer (0 = the plain files)
+        };
+        struct Fill { int pipe = -1, source = -1, formantPct = 30; };
+        struct Rank
+        {
+            juce::String stop, perspective;
+            juce::File folder;
+            int manual = 0, sampleOffset = 0;
+            bool skip = false;
+            juce::String skipWhy;
+            double a1Hz = 0.0;
+            float celesteBeats = 0.0f;
+            float celesteLeftOut = 0.0f;        // the beats the program found and RetuneOptions::plainStops left out
+            std::array<double, 128> target{};   // per pipe: the pitch its files are brought to (MIDI semitones; NaN = none)
+            std::array<float, 128> extra{};     // per pipe: undulation + temperament in cents (a filled pipe against its source)
+            std::array<float, 128> undulation{};   // per pipe: the undulation's part of extra (cents)
+            std::bitset<128> faulty;            // beyond "Replace pipes off by more than": left as they are
+            std::vector<Sound> sounds;
+            std::vector<Fill> fills;
+        };
+        std::vector<Rank> ranks;
+        int method = 2;
+        double releaseLength = 1.0, attackTiming = 0.5, releaseTiming = 0.55;
+        bool keepLoudness = true, releaseLevelMatch = false;
+        juce::String organ, temperament;        // for the report (set by the caller)
+    };
+    struct RetuneOptions
+    {
+        bool write = false;                     // false: everything is computed and reported, no file is touched
+        juce::File reportFolder;
+        juce::File onlyUnder;                   // when set: a folder outside it is refused (tests)
+        double plusCents = 0.1;                 // a smpl fraction of exactly 0 is garbled by some programs
+        double loopCents = 0.5;                 // the most a loop may ask of the pitch inside it for a whole length (measured on
+                                                // 15 000 loops: 0.36 c at the most; at 0.05 c 75 loops were rounded, seams up to 16 dB worse)
+        juce::StringArray plainStops;           // parts of stop or folder names: a celeste the program found there is NOT kept (a reed
+                                                // that merely stood sharp of the flues on the day is no celeste)
+    };
+    struct RetuneResult
+    {
+        int folders = 0, attacks = 0, releases = 0, fills = 0, fillReleases = 0, unchanged = 0;
+        int loops = 0, loopsRounded = 0, loopsLost = 0, loopsWorse = 0, withoutLoop = 0;
+        int repaired = 0, skipped = 0, failed = 0;
+        bool cancelled = false;
+        juce::String text;                      // the summary (also retune.txt of the report folder)
+    };
+    RetunePlan makeRetunePlan();
+    RetuneResult runRetune(const RetunePlan& plan, const RetuneOptions& options, const std::function<bool(double, const juce::String&)>& progress);
     // Renders a synthetic signal through the scalar and every SIMD kernel of
     // this CPU, reports the largest difference, and benchmarks the kernel;
     // used by --selftest and --kerneltest.

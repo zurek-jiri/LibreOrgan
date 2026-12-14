@@ -12,6 +12,34 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.168] - 2026-12-14
+
+### Added
+- **Sample folders retuned on the disk.** `LibreOrgan.exe --retune "<configuration>"` loads the configuration and
+  works out, for every sample file of the folders it uses, what "Equal at 440 Hz" plays it at with the selected
+  temperament - the file's number in equal temperament at a1 = 440 Hz, mutations pure above their key, a celeste
+  with its undulation - plus a tenth of a cent (a smpl chunk with a fraction of exactly 0 is garbled by some
+  programs). That first form is a dry run: everything is computed and reported (`retune.txt`, `files.csv`,
+  `loops.csv`), no file is touched. `--retune-write "<configuration>"` replaces the files:
+  - every file is resampled by its own shift (a long windowed sinc in double precision; the width and kind of the
+    file are kept), a release by the ratio of the attack of its name, an over is repaired (the take and its releases
+    lowered together) and listed;
+  - the loops are not searched anew: their points go along and their length is made a whole number of frames again -
+    the true period of each loop is measured to a fraction of a frame and the half frame a plain rounding would leave
+    is taken out by letting the ratio differ by hundredths of a cent inside the loop (a few tenths for a short loop or
+    for loops lying over each other - listed with their figure). The seam of every loop is measured before and after
+    and reported;
+  - the pipes the organ fills from their neighbours (the division's compass; a pipe switched off in the voicing is not
+    filled) are built from the retuned files by the program's own copy builder - the method, the formant share and
+    the timing of the configuration - and written as `<number>-<note><suffix>_fill.wav` with their releases; their
+    loops are their source's;
+  - the configuration is saved at the end with the note of what its folders now hold.
+
+### Fixed
+- A rank whose files all say "unity note = the file's number, fraction 0" in their smpl chunks - a set tuned exactly
+  to 440 Hz - was taken for a rank without any tuning data (no footage, no temperament, no correction). It is a valid
+  tuning.
+
 ## [0.9.167] - 2026-12-12
 
 ### Fixed

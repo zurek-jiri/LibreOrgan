@@ -2268,7 +2268,8 @@ MainComponent::MainComponent()
     // (the Stop List opens empty), unless a development reload asks for them.
     // A file dropped on the program's icon (0.9.16, startupFile) takes the place of the last configuration.
     const bool startsWithFile = startupFile != juce::File() && SampleFiles::existsAsFile(startupFile);
-    const bool willLoadLastConfiguration = loadLastConfigurationAtStartup && currentConfigurationFile.existsAsFile() && !startsWithFile;
+    const bool willLoadLastConfiguration = loadLastConfigurationAtStartup && currentConfigurationFile.existsAsFile() && !startsWithFile
+        && std::getenv("ORGAN_RETUNE") == nullptr;   // 0.9.168: a retune run loads its own configuration alone
     if (startsWithFile)
     {
         juce::Component::SafePointer<MainComponent> safeThis(this);
@@ -2402,8 +2403,16 @@ MainComponent::MainComponent()
     }
     // With ORGAN_LOAD_CONFIGURATION=<file> set together with one of the two hooks
     // above, that configuration is loaded first (as "Load Configuration" would), 3 s after start.
+    // 0.9.168: ORGAN_RETUNE=dry|write (set by the command line's "--retune" / "--retune-write <configuration>"):
+    // the sample folders of that configuration retuned on the disk once it is loaded (startRetune, EngineRetune.h).
+    if (const char* retune = std::getenv("ORGAN_RETUNE"))
+    {
+        const bool write = juce::String(retune).trim().equalsIgnoreCase("write");
+        juce::Component::SafePointer<MainComponent> safeThis(this);
+        runWhenLoaded([safeThis, write] { if (safeThis != nullptr) safeThis->startRetune(write); });
+    }
     if (std::getenv("ORGAN_LOAD_CONFIGURATION") != nullptr
-        && (std::getenv("ORGAN_SAVE_PORTABLE") != nullptr || std::getenv("ORGAN_DUMP_STOPLIST") != nullptr))
+        && (std::getenv("ORGAN_SAVE_PORTABLE") != nullptr || std::getenv("ORGAN_DUMP_STOPLIST") != nullptr || std::getenv("ORGAN_RETUNE") != nullptr))
     {
         juce::Component::SafePointer<MainComponent> safeThis(this);
         juce::Timer::callAfterDelay(3000, [safeThis] { if (safeThis != nullptr) safeThis->launchConfigurationLoadChooser(); });
@@ -19017,6 +19026,117 @@ void MainComponent::runWhenLoaded(std::function<void()> action)
         juce::Timer::callAfterDelay(5000, [poll, next = loading ? 0 : quiet + 1] { if (*poll) (*poll)(next); });
     };
     juce::Timer::callAfterDelay(5000, [poll] { if (*poll) (*poll)(0); });
+}
+
+// 0.9.168: the sample folders of the loaded organ retuned ON THE DISK (EngineRetune.h; the user, 14 Dec 2026).
+// Started through ORGAN_RETUNE=dry|write once the organ is loaded - the command line's
+//     LibreOrgan.exe --retune "<configuration>"          everything computed and reported, no file touched
+//     LibreOrgan.exe --retune-write "<configuration>"    the files replaced
+// sets it (Main.cpp). The report (retune.txt, files.csv, loops.csv) goes to ORGAN_RETUNE_REPORT=<folder>, else to
+// <settings folder>/Retune/<organ>-<time>. ORGAN_RETUNE_ONLY_UNDER=<folder> refuses every sample folder outside it
+// (tests on a copy); ORGAN_RETUNE_QUIT=1 ends the program without the closing box.
+// A written run: the configuration's note of what its folders hold (count, names and sizes of the files -
+// "treeFingerprints") would refuse the retuned folders at the next load, so it is taken out of the file before the
+// first sample is written and made anew by the program's own save at the end. The organ in the memory is the old
+// one afterwards: the program ends.
+void MainComponent::startRetune(bool write)
+{
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    if (engine.pendingBackgroundWorkers() > 0 || activeFolderLoader != nullptr)
+    {
+        juce::Timer::callAfterDelay(1000, [safeThis, write] { if (safeThis != nullptr) safeThis->startRetune(write); });
+        return;
+    }
+    auto plan = engine.makeRetunePlan();
+    plan.organ = currentConfigurationName + "  (" + currentConfigurationFile.getFullPathName() + ")";
+    plan.temperament = selectedTemperamentName;
+    SamplerEngine::RetuneOptions options;
+    options.write = write;
+    if (const char* env = std::getenv("ORGAN_RETUNE_REPORT")) options.reportFolder = juce::File(juce::String::fromUTF8(env));
+    else options.reportFolder = settingsFile.getParentDirectory().getChildFile("Retune")
+        .getChildFile(juce::File::createLegalFileName(currentConfigurationName) + juce::Time::getCurrentTime().formatted("-%Y%m%d-%H%M%S"));
+    if (const char* env = std::getenv("ORGAN_RETUNE_ONLY_UNDER")) options.onlyUnder = juce::File(juce::String::fromUTF8(env));
+    // ORGAN_RETUNE_LOOP_CENTS=<cents>: how much a loop may ask of the pitch inside it for a whole length (0.5).
+    if (const char* env = std::getenv("ORGAN_RETUNE_LOOP_CENTS")) options.loopCents = juce::jlimit(0.0, 1.0, juce::String(env).getDoubleValue());
+    // ORGAN_RETUNE_PLAIN="<part>;<part>": stops (by a part of their name or of their folder's name) whose pipes go to
+    // the plain pitch although the program takes the rank for a celeste (a reed that stood sharp of the flues).
+    if (const char* env = std::getenv("ORGAN_RETUNE_PLAIN")) options.plainStops = juce::StringArray::fromTokens(juce::String::fromUTF8(env), ";", "");
+    int fills = 0;
+    for (const auto& rank : plan.ranks) fills += (int)rank.fills.size();
+    CrashHandler::note(juce::String("Retune: ") + (write ? "WRITING" : "dry run") + ", " + juce::String((int)plan.ranks.size()) + " rank(s) of " + currentConfigurationFile.getFullPathName()
+        + ", " + juce::String(fills) + " pipe(s) to fill, temperament " + selectedTemperamentName + ", the report goes to " + options.reportFolder.getFullPathName()
+        + (options.onlyUnder != juce::File() ? ", only under " + options.onlyUnder.getFullPathName() : juce::String()));
+    bool midi = false;
+    if (currentConfigurationFile.existsAsFile())
+    {
+        auto parsed = juce::JSON::parse(currentConfigurationFile.loadFileAsString());
+        midi = (bool)parsed.getProperty("containsMidiMappings", false);
+        if (auto* object = parsed.getDynamicObject(); write && object != nullptr && object->hasProperty("treeFingerprints"))
+        {
+            options.reportFolder.createDirectory();
+            currentConfigurationFile.copyFileTo(options.reportFolder.getChildFile("configuration-before.json"));
+            object->removeProperty("treeFingerprints");
+            currentConfigurationFile.replaceWithText(juce::JSON::toString(parsed));
+            CrashHandler::note("Retune: the folders' fingerprints taken out of the configuration (its copy is configuration-before.json of the report folder) - written anew at the end");
+        }
+    }
+    struct Job final : public juce::ThreadWithProgressWindow
+    {
+        Job(SamplerEngine& e, SamplerEngine::RetunePlan p, SamplerEngine::RetuneOptions o, juce::Component* over)
+            : juce::ThreadWithProgressWindow(o.write ? "Retuning the sample folders" : "Retuning the sample folders - dry run, no file is touched", true, true, 60000, "Cancel", over),
+              engine(e), plan(std::move(p)), options(std::move(o)) {}
+        void run() override
+        {
+            setStatusMessage("Reading the files ...");
+            result = engine.runRetune(plan, options, [this](double done, const juce::String& what)
+            {
+                setProgress(done);
+                setStatusMessage(juce::String(juce::roundToInt(done * 100.0)) + " %   " + what.substring(0, 44));
+                return !threadShouldExit();
+            });
+        }
+        SamplerEngine& engine;
+        SamplerEngine::RetunePlan plan;
+        SamplerEngine::RetuneOptions options;
+        SamplerEngine::RetuneResult result;
+    };
+    const double startedMs = juce::Time::getMillisecondCounterHiRes();
+    auto job = std::make_shared<Job>(engine, std::move(plan), options, this);
+    job->launchThread();
+    auto poll = std::make_shared<std::function<void()>>();
+    *poll = [safeThis, job, poll, write, midi, startedMs]
+    {
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
+        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call, not while it runs
+        if (safeThis == nullptr) return;
+        const auto& result = job->result;
+        const auto report = job->options.reportFolder;
+        juce::String summary;
+        summary << (write ? "Written: " : "Dry run (no file touched): ") << result.attacks << " attack file(s) and " << result.releases << " release(s) resampled, " << result.unchanged
+                << " at their pitch already, " << result.fills << " file(s) of filled pipes with " << result.fillReleases << " release(s); loops " << result.loops << " ("
+                << result.loopsRounded << " rounded, " << result.loopsLost << " lost, " << result.loopsWorse << " worse), " << result.withoutLoop << " file(s) without a loop, "
+                << result.repaired << " over(s) repaired, " << result.skipped << " left as they are, " << result.failed << " FAILED"
+                << (result.cancelled ? " - CANCELLED before the end" : "") << "; " << juce::String((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 1) << " s";
+        CrashHandler::note("Retune: " + summary + "; report in " + report.getFullPathName());
+        if (write && safeThis->currentConfigurationFile.existsAsFile())
+        {
+            // The program's own save: the fingerprints of the folders as they are on the disk now.
+            safeThis->savePortableConfiguration(safeThis->currentConfigurationFile, midi);
+            CrashHandler::note("Retune: configuration saved with the folders' new fingerprints: " + safeThis->currentConfigurationFile.getFullPathName());
+        }
+        if (std::getenv("ORGAN_RETUNE_QUIT") != nullptr)
+        {
+            juce::Timer::callAfterDelay(1500, [] { juce::JUCEApplicationBase::quit(); });
+            return;
+        }
+        report.startAsProcess();
+        queueNotice(juce::MessageBoxIconType::InfoIcon, write ? "Sample folders retuned" : "Retune - dry run",
+            summary + ".\n\nThe report (retune.txt, files.csv, loops.csv) is in\n" + report.getFullPathName()
+                + (write ? "\n\nThe organ in the memory is the one from before the retuning. The program closes now; start it again to hear the new files."
+                         : "\n\nNo file was touched. The program closes now."),
+            "Close", safeThis.getComponent(), juce::ModalCallbackFunction::create([](int) { juce::JUCEApplicationBase::quit(); }));
+    };
+    juce::Timer::callAfterDelay(200, [poll] { (*poll)(); });
 }
 
 juce::String MainComponent::configurationReadme(const juce::var& configuration, const juce::File& file) const

@@ -336,6 +336,26 @@ public:
             quit();
             return;
         }
+        // 0.9.168: LibreOrgan.exe --retune "<configuration>" (a dry run: everything computed and reported, no file
+        // touched) or --retune-write "<configuration>": the program starts as ever, loads that configuration
+        // without its questions and retunes the sample folders it uses on the disk (MainComponent::startRetune).
+        if (commandLine.contains("--retune"))
+        {
+            const bool write = commandLine.contains("--retune-write");
+            const auto path = commandLine.fromFirstOccurrenceOf(write ? "--retune-write" : "--retune", false, false).trim().unquoted().trim();
+            if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile())
+            {
+               #if JUCE_WINDOWS
+                _putenv_s("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8());
+                _putenv_s("ORGAN_RETUNE", write ? "write" : "dry");
+               #else
+                setenv("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8(), 1);
+                setenv("ORGAN_RETUNE", write ? "write" : "dry", 1);
+               #endif
+                CrashHandler::note(juce::String("--retune: ") + (write ? "WRITING" : "dry run") + " for " + path);
+            }
+            else CrashHandler::note("--retune: configuration not found: " + path);
+        }
         // The interface size before any window exists: the saved percentage, or
         // the screen's estimate at the first start (MainComponent reads the same
         // key and saves the estimate, see UIScale.h).

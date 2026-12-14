@@ -17985,18 +17985,18 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             // stop measures what its samples are, not where they were put.
             if (count > 0) rd.notes.push_back({ note, sum / count - (note + rank->sampleOffset) });
         }
-        // Usable only when the chunks carry measured pitches: enough notes, not
-        // all "unity = key, fraction 0", and not one constant unity note.
+        // Usable only when the chunks carry pitches: enough notes, and not one
+        // constant unity note on every file. 0.9.168 (the user: "pokud tam je v smpl MIDI tón a k němu 0, tak to
+        // je validní údaj o ladění"): "unity = the file's number, fraction 0" on every file is a VALID tuning -
+        // a set tuned exactly to 440 Hz - and no longer taken for chunks nobody filled (such a rank was left
+        // without any tuning data: no footage, no temperament, no correction).
         if (rd.notes.size() >= 3)
         {
-            bool allZero = true, allSameAbsolute = true;
+            bool allSameAbsolute = true;
             const double firstAbsolute = rd.notes[0].raw + rd.notes[0].note;
             for (const auto& n : rd.notes)
-            {
-                if (std::abs(n.raw) > 1.0e-6) allZero = false;
                 if (std::abs(n.raw + n.note - firstAbsolute) > 1.0e-6) allSameAbsolute = false;
-            }
-            rd.valid = !allZero && !allSameAbsolute;
+            rd.valid = !allSameAbsolute;
         }
         data.push_back(std::move(rd));
     }
@@ -18463,3 +18463,6 @@ void SamplerEngine::setUndulationBeatRatio(float ratio)
     for (auto* stop : stops)
         if (std::abs(stop->undulationBeats) > 1.0e-3f) setStopUndulation(stop, stop->undulationBeats);
 }
+
+// 0.9.168: the sample folders retuned on the disk (makeRetunePlan, runRetune) - here, after everything it uses.
+#include "EngineRetune.h"

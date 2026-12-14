@@ -5230,9 +5230,154 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   FALSE FRIENDS of a word match: "cimbel" (a mixture stop), "nachthorn", "glockenton", "(tremmed)" ranks, "gross...".
   THE PROGRAM'S OWN IMPORT: does HauptwerkOdf.cpp read the lower-case uncompacted files? NOT CHECKED.
 ## Pending for the next session (delete when done)
+- OFFLINE RETUNE OF SAMPLE FOLDERS - A DESIGN WAS ASKED FOR AND GIVEN (14 Dec 2026; NOTHING coded, NOTHING written to
+  his files - wait for his answers and his go). HIS ORDER: retune destructively every sample of the folders used by
+  `Documents\LibreOrgan\LibreOrgans\Pridavky_Suche_Nijm_Kev_Poll_Kobrle.json` (tree F:\Suchy_rejstrik\
+  Davka2026_12_samply, backup "Davka2026_12_samply - kopie" beside it) to equal temperament at 440 Hz + 0.1 cent (an
+  exact fraction 0 in the smpl chunk gets garbled by some DAW), with LibreOrgan's own mechanisms, small shifts by plain
+  resampling "as in the py script", the missing pipes written into the folders as files, OLD LOOPS DELETED AND NEW ONES
+  FOUND; his scripts: D:\rr\pythonScripts\Automaticky_Cutt_Files_accordingToSuchy (ZZ4_generate_retunePerWavFile7.py =
+  per-file cents against a reference folder with PURE intervals for mutations, ZZ5_doretune.py = scipy.signal.resample
+  of the whole file + loops scaled + peak brought to 0.99) and D:\rr\pythonScripts\Suche_samply_cyklus (CTI_ME.txt;
+  9_Smycky01.py + findloops091 + smycky_rychle_jadro = the loop finder: env PIPELINE_ONLY_DEST, SMYCKY_FAZE,
+  SMYCKY_BEZ_RESYNTEZY=1; it replaces the smpl chunk alone, KEEPS unity note + fraction of the old chunk, skips
+  folders named rel / trem / chiff, knows a changed file by size + mtime, and with >= 3 acceptable old loops it does
+  NOT search - so the loops must be cleared first; a tone with 0 loops goes to Matlab resynthesis unless switched off).
+  FACTS MEASURED (%TEMP%\retune_survey\{cfg_folders.py, survey.py, cfg.txt, survey.txt}; Python39 -I): 151 stop folders
+  in the tree, 74 used by the configuration (73 on the disk; "novavwes\subbass16-261022_0155" is named and missing);
+  every file 48 kHz / 24-bit / MONO PCM with a "junk" chunk, no cue chunks; every used folder has "rel99999" with the
+  same file names (0.1-0.9 s, no loops, the attack's smpl); 1-5 loops a file; several takes a key (suffixes _a _b _bis
+  _instable _kaz _review _Check_release; the engine plays them round robin: Stop::pickRoundRobin, and tunes a key by
+  the MEAN smpl of its takes); 1 file without smpl (02-suchy_HW_Octava8_Upraveno); a1 by the smpl chunks: NijMegen
+  422.7 Hz (+69 c to do), KevelarIV 436.1 (+15), PollingSuch 433.9 (+24), novavwes ~431 (+35); no transmissions;
+  compass pedal 36-67, manuals 36-96, files: NijMegen 36-89 (pedal 36-62), Kevelaer 36-95, Polling 36-91, novavwes
+  36-89, single holes, short stops Voxcoel 48-, Piffaro 48-, Carillons 60-. THE CODE READ: computeTuning440
+  (SamplerEngine.cpp ~17710): "Equal at 440" tunes a pipe to file number + a PURE harmonic offset 12 log2(m) + 12 k,
+  m in 1 3 5 7 9 (a Terz stays pure, 13.7 c under the tempered third), per break segment of a mixture; a rank whose
+  chunks are all "unity = key, fraction 0" counts as WITHOUT pitch data (rd.valid, ~17990) - our own reason for the
+  0.1 c; a recognised celeste is pulled straight and gets the modelled curve `undulationCents` (computeUndulationTable)
+  on top; log of 11-12 Dec: Voxcoel celeste +3.6 beats/s (trend r = -0.31, the limit is -0.3), Piffaro -3.7 beats/s,
+  "PE VoxAngelika" (2', +6..10 c one-signed) NOT taken for a celeste. makeResampledPitchCopy (~11520): whole
+  semitones, anti-alias low-pass, formant share, method 2 = timing kept by WSOLA (attack, downwards only), keepLoudness,
+  loops scaled and settled by refineLoopsForPeriod; refillStopPipes (~13158): the needed pipes = the division's compass
+  (+ transmissions). The configuration carries "treeFingerprints" (WAV count | names hash | sizes hash of 3 folders a
+  tree): after the retune the load would REFUSE the trees - the tool must rewrite them. The base temperament is voted
+  from the samples at every load (applies itself). PROPOSED: a headless `LibreOrgan.exe --retune <json> [--dry]` (dry
+  report first; per FILE shift = what "Equal at 440" gives + 0.1 c, releases by their attack's ratio, long windowed
+  sinc in double, 24-bit out, no peak normalising, smpl with 0 loops), his loop finder over the result (no Matlab),
+  then the fill from the retuned looped sources by the engine's copy build, loops for the new files, fingerprints,
+  a verifying load. OPEN FOR HIS WORD: mutations pure (my default), celestes baked as the modelled curve (Voxcoel,
+  Piffaro) and VoxAngelika plain, fill range (holes + top; no invented bass under Voxcoel / Piffaro / Carillon), a
+  mark on generated files, fallback when the finder finds no loop.
+  HIS ANSWERS (14 Dec, second round; still a design, he asked "Lepší návrh?" for the loops): MY LOOP PROPOSAL WAS
+  "blbost" - a retuned file keeps its loops with start / end adjusted, NO new search ("nově generované soubory" in
+  his first text meant the FILLED pipes; I had read it as every file); mutations pure; celestes retuned AS celestes
+  with the detune baked; VoxAngelika is a plain stop; releases = their attack's ratio; an over is ALWAYS repaired,
+  never left; fill range = the division's compass; the Carillons' basses are switched off in the voicing = not
+  filled (the engine's rule already: refillStopPipes skips pipeDisabled); Piffaro / Voxcoel: he switches their basses
+  off in the voicing himself - NEVER decide by myself to leave something out; a tone without a loop stays without
+  and is LISTED; the output temperament should be selectable (anything of Temperaments, not only Equal); AND A BUG TO
+  FIX IN THAT BUILD: "unity note + fraction 0 on every file" is a VALID tuning (computeTuning440 ~17996: rd.valid =
+  !allZero && !allSameAbsolute - drop allZero; allSameAbsolute stays), the 0.1 c is wanted for the DAWs alone.
+  LOOPS MEASURED (%TEMP%\retune_survey\loop_seam.py <folders>: seam error = RMS(x[s+j] - x[s+j+d]) / RMS, j +-2048,
+  d around end - start, parabola for the fractional optimum; six folders, ~1100 loops): (1) the period that fits is
+  END - START (k = 0 for 60-75 % of the loops), i.e. his files' loop end is EXCLUSIVE (x[end] = x[start]); LibreOrgan
+  reads them so (finaliseLoops: length = end - start) and crossfades every splice over 50 ms (crossfadeFrames), so a
+  sample of error is not heard in LibreOrgan - in a player that splices hard it is; a player reading dwEnd inclusive
+  (the WAV text) plays every loop one sample long: median seam -13.8 dB instead of -23.4 (Trumpet 8), -9.9 / -20.1
+  (Flageolet 1), -10.1 / -18.8 (Mixtura) - how Hauptwerk reads it is NOT known to me; (2) the true period's
+  fractional part is uniform (median |x| 0.28-0.33 sample, 90 % under 0.48): today's loops are whole-sample snaps;
+  (3) half a sample of length costs +9 dB of seam error on Trumpet 8 and Flageolet 1, +11 on the mixture, +4 Octava 8,
+  +1 Gedakt 8, +0.2 Subbas 16; at the best FRACTIONAL length the seams would be -28.1 (Trumpet, now -23.4), -27.0
+  (Flageolet, -20.1), -27.8 (Mixtura, -18.8), -32.6 (Octava, -28.0). THE LOOP DESIGN GIVEN: no search; per loop the
+  true (fractional) period measured, new length N = round(period / ratio), and the half sample that is left taken
+  out by letting the ratio differ by c / N inside the loop (0.01-0.03 c; several loops: the corrections spread over
+  the stretches between loop points by least squares; over 0.05 c -> that loop plainly rounded and listed); start =
+  round(start / ratio), end = start + N (his convention); every new seam measured against the old one in the report.
+  FILLED PIPES THE SAME WAY (their sustain is the source's sustain resampled by 2^(n/12); the formant EQ is a static
+  filter, the timing step moves the attack alone and shifts loops by whole frames) - no finder, no Python, no pipe
+  without a loop unless its source has none (the finder would have had half the room in an octave-up copy).
+  0.9.168 = THE IMPLEMENTATION ("udělej to", 14 Dec 2026; LOCAL, not pushed - his word): `Source/EngineRetune.h`
+  (included at the END of SamplerEngine.cpp: it calls makeResampledPitchCopy / makePitchShiftedCopy / noteHeldTone /
+  parallelFor of that file's anonymous namespaces; header-only, no jucer entry). API in SamplerEngine.h:
+  `RetunePlan` (per rank: folder, sampleOffset, `target[note]` = mean smplPitch of the key's takes +
+  rawTuningCents/100 + `extra` (undulationCents + impl->temperamentSelected[key % 12]) /100, `faulty`, `sounds` =
+  every loaded file with the pitch the program BELIEVES (Sample::smplPitch, the 0.9.70 sound measurement counted),
+  `fills` = isFilled && fillOffset != 0 with formantFollowForPipe; method / timings / keepLoudness / level match),
+  `makeRetunePlan()` (under controlLock; skipped ranks: unloaded, recorded tremulant, folder not on the disk, no
+  tuningInfo), `runRetune(plan, options, progress)` = reads the FILES itself (own RIFF reader / writer `retune::Wav`:
+  PCM 8-32 and float, smpl head kept, other chunks carried, "junk" dropped, cue points moved; written through
+  "<name>.retune-tmp" + replaceFileIn), never the samples in the memory. Unit of work = an attack file + the release
+  files of its name in every "rel*" subfolder (a release without an attack of its name goes with the first attack
+  of its number). `retune::valueAt` = sinc of 128 zero crossings a side, Kaiser beta 13, double, exact position,
+  pass band 0.9677 x min(1, 1/ratio); `fitLoop` (seam error over +-2048 frames at whole lags +-K, K = 0.45 pipe
+  periods in 3..16, then the fraction by sinc; another whole lag only with >= 1 dB gain), `buildMap` (knots at the
+  loops' points, G = frames two loops share, least-norm slopes; EVERY loop may take the whole number below or above
+  its length - all 2^n choices tried (n <= 10), the one with the smallest worst slope taken; over 0.05 c the loop
+  asking most is rounded plainly), `warp`, `retuneWav`; fills: `toSample(wav, 0.5)` -> the engine's copy builder ->
+  `fromSample(x 2)` (headroom: its loudness match clips at full scale) -> retuneWav with ratio 2^(extra difference /
+  1200) = the loops made exact -> "<number>-<note><suffix>_fill.wav" (+ its releases under the same name in the
+  rel folders; `fillName`); overs: > 0.99999 -> the take and its releases x (0.9886 / peak). Report: retune.txt,
+  files.csv, loops.csv. MainComponent::startRetune(write) (hook ORGAN_RETUNE=dry|write through runWhenLoaded; waits
+  for the copy builds; ORGAN_RETUNE_REPORT=<folder> else <settings>/Retune/<organ>-<time>; ORGAN_RETUNE_ONLY_UNDER=
+  <folder> refuses folders outside it; ORGAN_RETUNE_QUIT=1 quits without the closing box; a WRITE run first takes
+  "treeFingerprints" out of the configuration file (copy in the report folder) and saves the configuration by
+  savePortableConfiguration at the end; the program closes after either kind of run). Main.cpp: `--retune <json>` /
+  `--retune-write <json>` set ORGAN_LOAD_CONFIGURATION + ORGAN_RETUNE for the process (_putenv_s / setenv); with
+  ORGAN_RETUNE the last configuration is not loaded at start. The allZero rule of computeTuning440 is gone.
+  TEST COPY: %TEMP%\retune_survey\make_test.py <real tree> F:\temp\retune_test <his json> F:\temp\retune_test\RT.json
+  (15 stop folders under trees RT_Kev / RT_Nij / RT_Pol - names that exist nowhere else, so a lookup cannot land on
+  his real tree; ALWAYS with ORGAN_RETUNE_ONLY_UNDER=F:\temp\retune_test), run by test_0127b.ps1 -Odf
+  F:\temp\retune_test\RT.json -Env "ORGAN_RETUNE=dry;ORGAN_RETUNE_QUIT=1;ORGAN_RETUNE_REPORT=...;ORGAN_RETUNE_ONLY_UNDER=
+  F:\temp\retune_test"; verify.py <real tree> F:\temp\retune_test "RT_Kev=KevelarIV,RT_Nij=NijMegen,RT_Pol=PollingSuch"
+  (after a written run: format, loops count, seams before / after, the shift measured from the sound against the
+  wanted one, fills). LESSON OF THE FIRST DRY RUN: the celeste test of computeTuning440 is relative to the diapason of
+  the ranks analysed TOGETHER - a test tree with one or two ranks recognises no celeste (Voxcoel and Piffaro came out
+  plain); the copy needs several ranks of each organ.
+  0.9.168, WHAT THE TESTS CHANGED (14 Dec 2026, the same day; still LOCAL, nothing written to his tree): (1) buildMap
+  tries every floor / ceil choice of the loops' whole lengths (2^n, n <= 10) and takes the smallest worst slope (plain
+  nearest rounding let overlapping loops pull against each other: 48 of 1801 rounded). (2) `RetuneOptions::loopCents`
+  default 0.5 (was 0.05): MEASURED on his 14 999 loops - at 0.05 c 75 loops were rounded plainly with seams up to 16 dB
+  worse; with the limit lifted every loop gets a whole length and the most any stretch of a loop stands off the file's
+  pitch is 0.355 c (203 loops over 0.05 c, 42 over 0.1, 15 over 0.2, 4 over 0.3), seams of the 75: e.g. -17.8 -> -31.5,
+  -6.0 -> -22.3 dB; the report lists every loop asking more than 0.05 c with its figure. ORGAN_RETUNE_LOOP_CENTS is
+  clamped to 0..1. (3) A celeste's file within 3 c of the modelled curve is not touched (the curve depends on the
+  rank's compass, which grows by the filled pipes: Piffaro -1.85..+2.33 c at a second run) - a second run over a
+  retuned tree resamples nothing (idempotent: verified on the copy). (4) A fill that would sound at MIDI 127.99 or above
+  (1' ranks' top keys) is not written (no smpl chunk can name its pitch; the program fills it at the load as before).
+  (5) A built pipe's loop whose seam is above -6 dB is dropped (listed as lost); `fitLoop` reach widened for 12 kHz
+  pipes. (6) `RetuneOptions::plainStops` (env ORGAN_RETUNE_PLAIN="<part>;<part>", parts of a stop's or its folder's
+  name): what the program took for a celeste there is left out (`Rank::undulation`, `celesteLeftOut`; the report says
+  "PLAIN by order") - made because THE REAL DRY RUN SHOWED FALSE CELESTES: HW Trumpet 16 (0.55 beats/s) and RW Voxhum 8
+  (both folders, 1.99 beats/s) pass the trend rule of computeTuning440 (reeds that stood sharp of the flues, shrinking
+  towards the treble); with "Equal at 440 Hz" on (it IS on in his file) the program plays them with that modelled
+  undulation today. The detection rule itself was NOT touched. THE REAL DRY RUN (his configuration, read only, 124 s,
+  report F:\temp\preladeni_zkouska_final): 73 folders, 3814 attack files + 3814 releases to resample (median shift:
+  NijMegen +68.0 c, novavwes +37.9, PollingSuch +22.5, KevelarIV +15.8), 433 filled pipes with their releases, loops
+  14 999: every one a whole length but 2 lost (built QuintFlete 1 1/2 pipes 92 and 96), 40 seams more than 1 dB worse
+  (8 over 3 dB, the worst 9 dB at -33.6), the seam median of the original files -25.5 -> -30.4 dB, 1 file
+  without a loop (HW Octava 8 045-A_instable_Check_release), 0 failed; tree (14 988 files, 10 421 499 056 bytes) and
+  configuration verified unchanged after every run. FOUND IN HIS FILES: "retuneLimitCents": 810 in this configuration;
+  disabledPipes (the voicing key of switched-off pipes): Voxcoel and Piffaro 36-47, both Carillons 36-59 - none of
+  them filled; RW Flageolet 1 084-C / 086-D / 087-D# really SOUND 145 / 189 / 147 c under their keys (75-118 c under
+  their neighbours; chunk = sound within 0.1 c) and would be resampled by that much; BW Mixtura 5x 089-F: a
+  resynthesised file whose partials are 12 x, 16 x and 23 x of 336.40 Hz - the 23 x is a rank 74 c under its pure place
+  (6 x of the key's 8'), so the chunk names two octaves below (64.35) and the program takes the pipe for faulty (2465 c)
+  and replaces it from 088 at every load: left as it is; BW CornetNad has files 36-65 only - keys 66-96 (31 pipes) are
+  built one to 2.6 octaves up (the worst loops of the run; what he hears today from the program's own copies); ALL 20
+  OVERS ARE IN BUILT PIPES (both Carillons 89-96, CornetNad, HW Mixtura): the copy builder's loudness match pushes them
+  up to 6.9 dB over full scale (in the memory, float storage, they play that hot today) - the file is lowered to
+  -0.1 dB with its releases, so those pipes come out up to 6.9 dB quieter than the program's in-memory copies.
+  `%TEMP%\retune_survey\{loops_cmp.py (two loops.csv compared), peaks_vs_base.py (a file's partials against multiples of
+  a base), cfg_disabled.py, cfg_stop.py, cfg_voicing.py}`. LESSONS: PowerShell's -match is case-INSENSITIVE ("CELESTE"
+  matched every "no celeste" line); a background tool command ends at 10 minutes - a build chained with a test that
+  backs up and restores the settings must fit, else restore %TEMP%\appdata_backup_0127_<tag> by hand.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
-  Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; LOCAL COMMIT, NOT pushed - his word).
+  Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
+  2f48976, tag v0.9.167, CI green on all five at the first attempt, five archives, Intel mac "late symbols: 0";
+  the reply for the reporter is a draft in F:\temp\issue367_reply.md - he posts it: taught buttons light now,
+  everything beyond that goes through MIDI panels, manual 6.7).
   THE CAUSE, from the log: the reporter taught his stops by the classic MIDI LEARN (monitor effect "stop:3:Rec:
   Quintaton 16 on" = a learned binding, not a panel position) as one does in Hauptwerk, and a learned binding only
   LISTENED - nothing was ever sent back (the Launchpad support of 0.9.163 lives in the MIDI panels alone; my tests and
