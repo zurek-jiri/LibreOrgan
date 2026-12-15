@@ -3407,6 +3407,18 @@ namespace
                 if (spanFrames + 2 > (uint64_t)kPackedSpanFrames)
                     span = (int)juce::jmax<uint64_t>(1, ((uint64_t)kPackedSpanFrames << 32) / (uint64_t)maxInc);
             }
+            // 0.9.173 (the user's cue markers in a recording: 5.8 ms after a flageolet's first sound the crest of
+            // the wave jumped by a third within four frames): the fine kernel needs its frames BEHIND the position,
+            // so a span that begins in the first frames of a sample is played by the plain kernel - and a span
+            // runs to the end of the block, so the WHOLE first block of every such voice was linear (a pipe of
+            // 10 kHz comes out of that a fifth to a quarter weaker and with its images) and the second block
+            // was not. The plain span now ends where the fine kernel can begin (a few frames).
+            if ((v.fullKernel || (lowRate && v.pos < sincEndF)) && !v.cubic && sampleChans <= 2)
+            {
+                const uint64_t sincStartF = (uint64_t)(PlaySincTable::before + 1) << 32;
+                if (v.pos < sincStartF)
+                    span = (int)std::max<uint64_t>(1, std::min<uint64_t>((uint64_t)span, (sincStartF - v.pos + (uint64_t)maxInc - 1) / (uint64_t)maxInc));
+            }
 
             // --- envelope values at span start/end
             float e0 = 1.0f, e1 = 1.0f;

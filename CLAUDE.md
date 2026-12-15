@@ -5545,8 +5545,9 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   "- retuned" file, the real tree (his to run), the loop seams BY EAR, Linux / macOS.
   0.9.173 (15 Dec 2026, his list on 0.9.172: "zapeče se taky Zkrácení - prodloužení ataku per key? To musí!", the
   undertones gone, a click at tone starts ("zlom nastává až potom ... Attack je nespojitý se susteinem") and at the
-  key's release ("flageolet 88"), "možná to bylo i ve staré verzi"; LOCAL, not pushed): (1) THE START IS IN HIS FILE,
-  MEASURED: his own recording of 10:58 (LibreRecordings; %TEMP%\retune_survey\rec_read.py -> rec.npy, rec_notes.py =
+  key's release ("flageolet 88"), "možná to bylo i ve staré verzi"; LOCAL, not pushed): (1) "THE START IS IN HIS FILE" - WRONG,
+  see 0.9.174 below (I compared envelopes averaged over 0.5 ms and missed a step; he was right and furious). What I
+  had: his own recording of 10:58 (LibreRecordings; %TEMP%\retune_survey\rec_read.py -> rec.npy, rec_notes.py =
   per note the envelope per 0.5 ms from the first sound and the last 120 ms, src_start.py = the same of a source
   file) note 9955 Hz: 181 198 199 196 191 181 170 152 131 106 74 45 39 49 56 % of the sustain; the file 087-D#.wav
   itself: 178 196 200 197 194 186 177 165 147 128 103 74 47 38 47 54 - the same overshoot to 200 %, fall to 38 % and
@@ -5592,6 +5593,27 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   copies) - by design; told him, offered "Empty the cache" + rebuild of the loaded organ's copies, not coded.
   LESSON: the self-test render plays through a transmission AND an auxiliary copy - a test of crossfades / tails reads
   "voices N" of the RENDER line first; and a recording of his is the first evidence to open (LibreRecordings).
+  0.9.174 (15 Dec 2026, the same hour; he: "ty hajzle! Není nic v mých wav souborech! Dokaž to! ... vlna je stále
+  spojitá. Jen v nahrávce je pak nespojitost. Označím ji cue markerem" - six cue markers in his recording, read by
+  %TEMP%\retune_survey\cues.py; cue_look.py prints samples and crest per frame around one): the crest 233 234 235 241
+  248 247 244 252 273 304 332 343 336 - a step of x 1.37 within four frames, ~279 frames after the note's first
+  sound. THE CAUSE (renderVoiceSpans): `sinc = ... && (v.pos >> 32) >= sincFrom` is asked once per SPAN and a span
+  runs to the block's end (or the next event), so the whole FIRST BLOCK of every fullKernel voice (and of a
+  half-rate release's head) was played by the LINEAR kernel - a 10 kHz pipe that is retuned at all comes out
+  weaker and wobbling - and the second block by the fine one. In the code since 0.8.164 (the condition was >= 4,
+  0.9.172 made it >= 8). Fix: before the envelope values, a span of such a voice that begins before `sincStartF`
+  is cut to the frames that reach it (<= 8 frames stay linear). PROOF (the only test that showed it): a synthetic
+  tree F:\temp\sine_test\flageolet1 (make_sine.py: a steady 10 548 Hz sine, smpl unity 124, files 086 / 088 / 090),
+  render_key.ps1 -Tree F:\temp\sine_test -Opts "pitch=24|pure|sinc=0", sine_look.py: 0.9.173 the first 256 frames
+  at 73-86 % of the steady level then 93-94 %; 0.9.174 102-103 % from the first frame. WHY MY OTHER TESTS SHOWED
+  NOTHING: "pitch=69" goes into the retune BUS and leaves the voice at ratio 1.000 - a linear kernel at ratio 1
+  reads the samples exactly; a voice-level retune needs pitch under 25 c (or real tuneTo440); and his 088 file is
+  still at 3 % of its level when the first block ends. RULES: when he says "the recording has X, the file has
+  not", believe the recording and find X at the frame he names before answering; a kernel test of the start needs
+  a sample that is at full level from frame 0 and a retune that stays in the voice. NOT measured: the x 1.37 of his
+  recording against the sine's ~x 1.2 (his voices also pass the bus and are pulled by 92-146 c: the wobble is
+  faster and deeper there); the slow level drift of the first 40 ms seen in both sine renders (93 -> 100 % old,
+  103 -> 100 % new; smooth, cause not looked at).
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit

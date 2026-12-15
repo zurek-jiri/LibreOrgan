@@ -12,6 +12,20 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.174] - 2026-12-15
+
+### Fixed
+- **A jump of the wave a few milliseconds after a high pipe begins to speak** (seen by the user in a recording and
+  marked there: 5.8 ms after a flageolet's first sound the crest of the wave grew by a third within four frames;
+  the source file is smooth). The fine playback kernel needs frames behind its position, so a stretch that begins
+  in the first frames of a sample was played by the plain (linear) kernel - and a stretch runs to the end of the
+  audio block, so the WHOLE first block of every such voice was linear and the second was not. A pipe near 10 kHz
+  comes out of the linear kernel weaker and wobbling whenever it is retuned at all. Measured with a steady sine of
+  10.5 kHz as the sample, pulled by 24 cents: before, the first 256 frames stood at 73-86 % of the level and jumped
+  to 93 % at the block's end; now the level is even from the first frame. The plain stretch ends after the few
+  frames the fine kernel needs. It concerned every voice of the fine kernel since 0.8.164 (pipes from "Full kernel
+  from" up, and the first block of releases stored at half the rate).
+
 ## [0.9.173] - 2026-12-15
 
 ### Fixed
