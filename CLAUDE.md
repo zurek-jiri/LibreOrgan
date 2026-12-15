@@ -5645,7 +5645,10 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   51 55 84 89 (no overshoot), keep 1 = 7 28 47 135 114 71 95 (the chiff's peak is there), uncut 0 38 139 75 80 114;
   bake (RT5.json, Octava 8 key 52 at -60): 404831 -> 401919 frames = 2912 = 20 periods, loops -2912, the first 5 ms
   31 90 141 218 x 1e-3 (was 1 11 33 49). NOT run: a key released during the beginning, Randomize with it, a
-  transmission's own cut, a real mouse on the Editor row, by ear, Linux / macOS.
+  transmission's own cut, a real mouse on the Editor row, by ear, Linux / macOS. RELEASED on his word ("to celé
+  zpracuj hned a dej na gitHub"): commit 4bec906, tag v0.9.175, CI green on all five at the first attempt, five
+  archives, Intel mac "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.175.exe is the LOCAL build; the Editor row
+  pictured (right after "Attack cut fade-in").
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
