@@ -1876,7 +1876,7 @@ The threads rendering now and the kernel in use. Information.
 ### Full kernel from (sounding pitch)
 
 Pipes whose sounding fundamental lies at or above this frequency play through
-the finer (8-tap sinc) kernel for their whole length, which keeps a retuned
+the finer (16-tap sinc) kernel for their whole length, which keeps a retuned
 high tone free of the foreign tone the plain kernel leaves under it. Default
 3000 Hz on a processor with AVX2 (a few per cent of extra work), 20000 Hz
 (off) without it, where the finer kernel doubles the cost of every voice it
@@ -3145,7 +3145,7 @@ resampled once with a proper sinc filter into the route's output, so the
 pipes keep their recorded speed and the images of the cheap kernel stay
 away. Up to three buses per route, joined within 6 cents. The cents that
 stay in the pipes themselves (temperament, detune) play through the linear
-kernel, or through the 8-tap sinc with phase interpolation above *Full
+kernel, or through the 16-tap sinc with phase interpolation above *Full
 kernel from (sounding pitch)*; the sinc also serves the first 1.3 s of a
 half-rate release and the loop splices of the high pipes. 32 or 36 kHz
 storage is no retune: its images stay.
@@ -3292,9 +3292,19 @@ started from the command line, with no other LibreOrgan Sampler running:
   is loaded, everything is computed and reported, no file is touched.
 - `LibreOrgan.exe --retune-write "<configuration>"` - the files of the
   folders the configuration uses are replaced. The program closes at the end.
+- `LibreOrgan.exe --retune-bake "<configuration>"` - the same, and the
+  voicing goes into the files: the stop's volume, volume and treble per key,
+  attack gain and time (a filled pipe takes its own key's). For files that
+  are to sound right outside LibreOrgan Sampler.
 
 The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder
 `Retune` beside `settings.json`. Look at the dry run first.
+
+**The configuration you name is never written to.** The organ of the new
+files is saved beside it as `<name> - retuned.json` (`<name> - retuned,
+voicing in the files.json` after `--retune-bake`, with the baked values at
+zero). The configuration you named belongs to the files from before - your
+copy - and will not take the retuned folders.
 
 - **The target** of a file is what *Equal at 440 Hz* plays it at with the
   temperament selected in *Temperaments*: the file's number in equal

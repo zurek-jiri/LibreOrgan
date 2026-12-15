@@ -694,6 +694,40 @@ namespace retune
         for (const auto& l : s.loops) { Loop loop; loop.start = l.start; loop.end = l.end; loop.id = id++; w.loops.push_back(loop); }
     }
 
+    // 0.9.172 The voicing of a pipe put into its file, as the engine applies it when it plays: the level (stop volume
+    // + volume per key), the treble shelf of its key (the engine's own filter), and - an attack file only - the
+    // attack gain held for its time and faded back to the plain level. Returns whether anything was changed.
+    bool bakeVoicing(Wav& w, const SamplerEngine::RetunePlan::Rank& r, int pipe, bool attack)
+    {
+        if (pipe < 0 || pipe > 127 || w.frames <= 0) return false;
+        bool changed = false;
+        const double db = (double)r.voicingDb[(size_t)pipe];
+        if (std::abs(db) > 0.005) { w.scale(std::pow(10.0, db / 20.0)); changed = true; }
+        const float tone = r.toneDb[(size_t)pipe];
+        if (std::abs(tone) > 0.005f && w.frames < (int64_t)std::numeric_limits<int>::max())
+        {
+            juce::AudioBuffer<float> buffer(w.channels, (int)w.frames);
+            for (int ch = 0; ch < w.channels; ++ch)
+                for (int64_t i = 0; i < w.frames; ++i) buffer.setSample(ch, (int)i, (float)w.x[(size_t)ch][(size_t)i]);
+            SamplerEngine::applyToneShelf(buffer, w.sampleRate, tone, r.toneStartHz[(size_t)pipe] > 1.0f ? r.toneStartHz[(size_t)pipe] : 1800.0f);
+            for (int ch = 0; ch < w.channels; ++ch)
+                for (int64_t i = 0; i < w.frames; ++i) w.x[(size_t)ch][(size_t)i] = (double)buffer.getSample(ch, (int)i);
+            changed = true;
+        }
+        if (attack && std::abs(r.attackGainDb) > 0.005f && (r.attackHoldMs > 0.0f || r.attackFadeMs > 0.0f))
+        {
+            const double boost = std::pow(10.0, (double)r.attackGainDb / 20.0);
+            const int64_t hold = (int64_t)(std::max(0.0f, r.attackHoldMs) * 0.001 * w.sampleRate), fade = (int64_t)(std::max(0.0f, r.attackFadeMs) * 0.001 * w.sampleRate);
+            for (int64_t i = 0; i < std::min(w.frames, hold + fade); ++i)
+            {
+                const double gain = i < hold ? boost : boost + (1.0 - boost) * (double)(i - hold) / (double)std::max<int64_t>(1, fade);
+                for (auto& channel : w.x) channel[(size_t)i] *= gain;
+            }
+            changed = true;
+        }
+        return changed;
+    }
+
     double rmsOf(const Wav& w, int64_t from, int64_t to)
     {
         from = juce::jlimit<int64_t>(0, w.frames, from);
@@ -754,6 +788,7 @@ namespace retune
         int64_t framesIn = 0, framesOut = 0;
         int loopsIn = 0, loopsOut = 0;
         bool moved = false;              // the sound was resampled
+        bool baked = false;              // the voicing went into the file (0.9.172)
     };
     struct Kept { Wav attack; std::vector<std::pair<juce::File, Wav>> releases; double pitch = nanValue(); };
 }
@@ -794,8 +829,13 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
             else if (stop->tremmedManual >= 0) { r.skip = true; r.skipWhy = "a recording with a tremulant: left as it is"; }
             else if (!rank->folder.isDirectory()) { r.skip = true; r.skipWhy = "its folder is no folder of the disk (an archive?)"; }
             else if (!rank->tuningInfoAvailable) { r.skip = true; r.skipWhy = "its files carry no usable pitch (smpl chunks)"; }
+            r.ownerStop = stop->name;
+            r.attackGainDb = stop->gainDb; r.attackHoldMs = stop->attackMs; r.attackFadeMs = stop->attackFadeoutMs;
             for (int note = 0; note < 128; ++note)
             {
+                r.voicingDb[(size_t)note] = stop->db + stop->getNoteDb(note);
+                r.toneDb[(size_t)note] = stop->getNoteToneDb(note);
+                r.toneStartHz[(size_t)note] = toneStartHzFor(rank, note, toneStartHz.load(std::memory_order_relaxed));
                 r.undulation[(size_t)note] = rank->undulationCents[(size_t)note];
                 r.extra[(size_t)note] = rank->undulationCents[(size_t)note] + temperament[(size_t)(note % 12)];
                 double sum = 0.0;
@@ -1100,9 +1140,33 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                 releases.emplace_back(file, std::move(rout));
                 releaseRows.push_back(rr);
             }
+            // 0.9.172 The voicing into the files. The filled pipes are built from the PLAIN retuned sound (and take the
+            // voicing of their own key), so that is kept aside first.
+            bool baked = false;
+            if (options.bake)
+            {
+                if (u.keep)
+                {
+                    o.kept = std::make_shared<Kept>();
+                    o.kept->attack = out;
+                    o.kept->releases = releases;
+                    o.kept->pitch = moves ? target : pitchTaken;
+                }
+                baked = bakeVoicing(out, r, u.note, true);
+                for (auto& rel : releases) baked = bakeVoicing(rel.second, r, u.note, false) || baked;
+                if (baked)
+                {
+                    row.baked = true;
+                    for (auto& rr : releaseRows) rr.baked = true;
+                    if (row.note.startsWith("at its pitch already")) row.note = "at its pitch already";
+                    row.note = (row.note.isEmpty() ? juce::String() : row.note + "; ") + "voicing baked in (" + num((double)r.voicingDb[(size_t)juce::jlimit(0, 127, u.note)], 1) + " dB"
+                        + (std::abs(r.toneDb[(size_t)juce::jlimit(0, 127, u.note)]) > 0.005f ? ", treble " + num((double)r.toneDb[(size_t)juce::jlimit(0, 127, u.note)], 1) + " dB" : juce::String())
+                        + (std::abs(r.attackGainDb) > 0.005f ? ", attack gain " + num((double)r.attackGainDb, 1) + " dB" : juce::String()) + ")";
+                }
+            }
             double peak = out.peak();
             for (const auto& rel : releases) peak = std::max(peak, rel.second.peak());
-            if (moves && peak > overs)
+            if ((moves || baked) && peak > overs)
             {
                 const double gain = repairedPeak / peak;
                 out.scale(gain);
@@ -1110,7 +1174,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                 row.repairedDb = toDb(gain);
                 for (auto& rr : releaseRows) rr.repairedDb = row.repairedDb;
             }
-            if (options.write && moves)
+            if (options.write && (moves || baked))
             {
                 if (!writeWav(u.attack, out, error)) { o.error = error; report(row.file); return; }
                 for (const auto& rel : releases)
@@ -1125,7 +1189,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
             }
             o.files.push_back(row);
             for (const auto& rr : releaseRows) o.files.push_back(rr);
-            if (u.keep)
+            if (u.keep && o.kept == nullptr)
             {
                 o.kept = std::make_shared<Kept>();
                 o.kept->attack = std::move(out);
@@ -1249,6 +1313,17 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                         releases.emplace_back(rel.first.getParentDirectory().getChildFile(name), std::move(rout));
                         releaseRows.push_back(rr);
                     }
+                    if (options.bake)   // 0.9.172: a filled pipe takes the voicing of its OWN key
+                    {
+                        bool baked = bakeVoicing(out, r, pipe, true);
+                        for (auto& rel : releases) baked = bakeVoicing(rel.second, r, pipe, false) || baked;
+                        if (baked)
+                        {
+                            row.baked = true;
+                            for (auto& rr : releaseRows) rr.baked = true;
+                            row.note << "; voicing of its key baked in (" << num((double)r.voicingDb[(size_t)juce::jlimit(0, 127, pipe)], 1) << " dB)";
+                        }
+                    }
                     double peak = out.peak();
                     for (const auto& rel : releases) peak = std::max(peak, rel.second.peak());
                     if (peak > overs)
@@ -1303,6 +1378,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
             const bool left = std::isnan(row.shift);
             if (row.kind == "attack" && !left && row.note.contains("smpl chunk")) otherPitch.add(row.folder + "\\" + row.file + ": " + row.note.upToFirstOccurrenceOf("; no loop", false, false));
             if (row.kind == "fill" && row.note.contains("octave(s) LOWER")) octaveChunks.add(row.folder + "\\" + row.file + ": chunk " + num(row.target, 3) + " - " + row.note.fromFirstOccurrenceOf("; ", false, false));
+            if (row.baked) ++result.baked;
             if (row.kind == "attack")
             {
                 if (left) { ++sum.left; ++result.skipped; notes.add("Left as it is: " + row.folder + "\\" + row.file + " - " + row.note); }
@@ -1375,7 +1451,11 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
          << " at their pitch already; " << result.fills << " file(s) of filled pipes with " << result.fillReleases << " release(s) built.\n"
          << "Loops carried over: " << result.loops << " - " << (result.loops - result.loopsRounded - result.loopsLost) << " with a whole length to the frame, "
          << result.loopsRounded << " rounded plainly, " << result.loopsLost << " lost; " << result.loopsWorse << " with a seam more than 1 dB worse than before.\n"
-         << "Files without any loop: " << result.withoutLoop << ". Overs repaired: " << result.repaired << ". Left as they are: " << result.skipped << ". Failed: " << result.failed << ".\n\n";
+         << "Files without any loop: " << result.withoutLoop << ". Overs repaired: " << result.repaired << ". Left as they are: " << result.skipped << ". Failed: " << result.failed << ".\n";
+    if (options.bake)
+        text << "VOICING BAKED INTO THE FILES: " << result.baked << " file(s) - the stop's volume, volume and treble per key, attack gain and time (a filled pipe: its own key's).\n"
+             << "The configuration that was loaded keeps those values and is NOT for these files any more: use the new one written beside it (its values are at zero).\n";
+    text << "\n";
     for (const auto& folder : folders)
     {
         const auto& r = plan.ranks[(size_t)folder.rank];

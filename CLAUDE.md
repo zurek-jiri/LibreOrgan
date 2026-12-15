@@ -5499,6 +5499,50 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   ARE his hiss (the 2 s render ends before the first loop wrap). (c) VOICING BAKED INTO WRITTEN FILES: proposed
   (stop volume, volume / treble per key by the engine's own toneShelfCoefficients, then those values zeroed in the
   configuration; never: random tuning, wind, tremulant, attack delays) - his word.
+  0.9.172 (15 Dec 2026, his word: "ano, zapéct i attack gain/time. nevynulovávej nic, nesmíš přepsat mou původní
+  konfiguraci. Nanejvýš smíš udělat novou s trochu jiným jménem. Udělej to." - HIS RULE FOR EVER: a tool never
+  writes to the configuration it was given; LOCAL, not pushed): (1) THE UNDERTONES' REAL CAUSE - my first answer
+  ("eight taps are too few") was only a third of it and the 16-tap build ALONE changed nothing (key 84: 6176 Hz
+  still -58 dB). Found by simulating the kernel in Python (%TEMP%\retune_survey\kernel_sim2.py: the table built as
+  the C++ builds it, a tone resampled, the five worst foreign lines): PlaySincTable had `phases` rows and every
+  reader took fraction x (phases - 1) - the read position crept back by up to 1/128 frame within every frame and
+  jumped: a sawtooth, -52..-58 dB with 8 AND with 16 taps; phases + 1 rows read at fraction x phases: -80..-83 dB
+  (Kaiser 7.5), -92..-96 dB (Kaiser 9, cutoff 0.47 - taken), 24 taps -97..-116. In the code since 0.8.164 (its
+  note "the nearest row alone steps the position by 1/256" was half the truth). Now: `PlaySincTable` taps 16,
+  before 7, h[phases + 1][taps], Kaiser 9 / 0.47; sincAt / avx2SincCoeffs (struct Avx2SincCoeffs lo, hi +
+  avx2SincDot) / lane4SincCoeffs (struct Lane4SincCoeffs c[4]) read `fp = frac * phases`, q clamped to phases - 1,
+  rows q and q + 1; the sinc is taken from frame 8 of a sample on (`sincFrom`), a packed window is decoded from
+  posFrame - 8; the retune bus: kBusPhases + 1 rows, Kaiser 9, the reader blends two rows (it took the nearest).
+  MEASURED through the engine (same renders as above): keys 84 / 86 / 92 / 96 - NO foreign line within 60 dB of
+  the tone (were -51..-58). The carrier's frequency differs by +-12 Hz between two renders of the same key (8031 /
+  8043 without the bus, 8345 / 8358 / 8370 with it) whatever the kernel: something random per start, NOT looked
+  into - never read a pitch change out of two such renders. Kerneltest: the sinc kernel 4.0 ns per voice and frame
+  (AVX2) against 0.53 for the linear one. (2) EXACT LOOPS IN THE COPY BUILDER:
+  `makeCopyLoopsExact(out, frames, loops, sampleRate, pitchHz)` (declared before refineLoopsForPeriod, defined
+  after the include of EngineRetune.h at the end of SamplerEngine.cpp: retune::retuneWav at ratio 1, loopCents
+  0.5; the copy stays as built when the map cannot carry every loop or a seam comes out 3 dB worse), called in
+  makeResampledPitchCopy after refineLoopsForPeriod (NOT in the phase vocoder's makePitchShiftedCopy);
+  copyParametersKey "v7". MEASURED (182 loops of the 52 built pipes of retune_test2, loops.csv "seam before" of
+  the fills = the copy as built): median -14.1 -> -31.7 dB, loops above -20 dB 120 -> 19; RW Carillon 092
+  -17 / -11 / -14 / -9 -> -19.6 / -18.4 / -19.0 / -19.7 (its source 085 is no better); BW Carillon 095 keeps three
+  loops at -5 dB (no lag within +-15 frames fits both ranks: not solved). (3) BAKE: `RetuneOptions::bake`,
+  `RetunePlan::Rank::ownerStop / voicingDb[128] (stop->db + key) / toneDb / toneStartHz / attackGainDb /
+  attackHoldMs / attackFadeMs`, `retune::bakeVoicing(wav, rank, pipe, attack)` (level; SamplerEngine::
+  applyToneShelf; attack gain held and faded linearly, attack files only), in runRetune on the files (the PLAIN
+  retuned sound kept aside first for the fills) and on every fill with its OWN key's values, `FileRow::baked`,
+  `RetuneResult::baked`; Main.cpp `--retune-bake "<configuration>"` (ORGAN_RETUNE=write + ORGAN_RETUNE_BAKE=1).
+  startRetune: the loaded configuration is no longer stripped of its fingerprints nor saved; after a write the
+  organ is saved as "<name> - retuned.json" / "<name> - retuned, voicing in the files.json" beside it (a file
+  with that ending is written again in place), for a bake the baked stops get db / gainDb / per-key volume and
+  treble = 0 in the engine first (so the save writes zeros in voicingSettings AND registrationStops); the loaded
+  file's text is compared afterwards and put back if anything wrote to it. TEST LESSON: a configuration's
+  `registrationStops[].db / gainDb` OVERRIDE voicingSettings' globalDb / gainDb at the load - a crafted test file
+  needs both (the first bake run "baked" only the per-key values). RUN (RT3.json = RT2 with HW Octava 8: stop
+  -3 dB, attack gain +4 dB, key 60 +2 dB and treble -6 dB, key 91 +1 dB; %TEMP%\retune_survey\bake_check.py):
+  048-C sustain -3.00 dB, first 60 ms +1.00; 060-C -1.00 dB, 2.5-6 kHz -4.72, 6-12 kHz -6.92, attack +2.99, its
+  release -1.00; fill 091 -2.0 dB; RT3.json byte for byte as before; the new file with zeros and 5 fingerprints.
+  NOT run: --retune-bake / --retune-write from the real command line, the closing box, a second run over the
+  "- retuned" file, the real tree (his to run), the loop seams BY EAR, Linux / macOS.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit

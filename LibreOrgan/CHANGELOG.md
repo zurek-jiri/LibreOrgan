@@ -12,6 +12,34 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.172] - 2026-12-15
+
+### Fixed
+- **Foreign tones under high pipes that are retuned while they play.** A pipe of 8-17 kHz pulled by 76-190 cents at
+  play (a 1' rank with "Equal at 440 Hz" whose files stand off their rank) carried a comb of lines 52-58 dB under
+  the tone, thousands of hertz away from it - in the band the ear hears best, under a tone it hardly hears. Three
+  causes, all in the finer playback kernel and the retune bus: the kernel's table was read at fraction x 127 instead
+  of x 128, so the read position crept back by up to 1/128 frame within every frame and jumped (the main cause:
+  simulated outside the program, 8 and 16 taps alike gave -52..-58 dB with it, 16 taps without it -92 dB); the
+  retune bus took the nearest of its 128 rows without blending them; and eight taps were too few for tones so close
+  to half the rate. Now: sixteen taps (Kaiser 9), the rows blended at their true fraction in the kernel and in the
+  bus.
+- **Loops of filled pipes.** A built copy's loop was its source's loop divided by the pitch ratio and rounded to whole
+  frames - half a frame of error, 30-60 degrees of phase for a partial of 8-13 kHz, a seam of -5 to -17 dB at every
+  pass of the loop (a Carillon's filled pipes). The copy is now laid out once more so that every loop is a whole
+  number of frames to a fraction of a frame, as the retune tool does for a written file. The filled pipes cache is
+  built anew by itself.
+
+### Added
+- **`--retune-bake "<configuration>"`**: the retune with the voicing put into the files - the stop's volume, volume
+  and treble per key (the engine's own treble filter), attack gain and time; a filled pipe takes its own key's. For
+  files that are to sound right outside the program.
+
+### Changed
+- **A retune never writes to the configuration it was given.** The organ of the new files is saved beside it as
+  "<name> - retuned.json" ("<name> - retuned, voicing in the files.json" after a bake, the baked values at zero).
+  Until now the configuration's fingerprints were taken out before the run and the file saved anew after it.
+
 ## [0.9.171] - 2026-12-15
 
 ### Changed

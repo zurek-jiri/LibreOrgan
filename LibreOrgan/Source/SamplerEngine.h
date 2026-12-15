@@ -1474,6 +1474,12 @@ public:
             double a1Hz = 0.0;
             float celesteBeats = 0.0f;
             float celesteLeftOut = 0.0f;        // the beats the program found and RetuneOptions::plainStops left out
+            // 0.9.172 the voicing a written file can carry (RetuneOptions::bake), per pipe (key): the stop's volume +
+            // its volume per key; its treble per key with the frequency that shelf starts at; and the stop's attack
+            // gain with its two times (held, then faded back)
+            juce::String ownerStop;             // the name of the stop the rank belongs to (the voicing is the stop's)
+            std::array<float, 128> voicingDb{}, toneDb{}, toneStartHz{};
+            float attackGainDb = 0.0f, attackHoldMs = 0.0f, attackFadeMs = 0.0f;
             std::array<double, 128> target{};   // per pipe: the pitch its files are brought to (MIDI semitones; NaN = none)
             std::array<float, 128> extra{};     // per pipe: undulation + temperament in cents (a filled pipe against its source)
             std::array<float, 128> undulation{};   // per pipe: the undulation's part of extra (cents)
@@ -1490,6 +1496,9 @@ public:
     struct RetuneOptions
     {
         bool write = false;                     // false: everything is computed and reported, no file is touched
+        bool bake = false;                      // 0.9.172 the voicing goes INTO the files: stop volume, volume and treble per key,
+                                                // attack gain and time (a filled pipe: its own key's). The caller saves the organ under
+                                                // another name with those values at zero - the configuration it loaded is never touched.
         juce::File reportFolder;
         juce::File onlyUnder;                   // when set: a folder outside it is refused (tests)
         double plusCents = 0.1;                 // a smpl fraction of exactly 0 is garbled by some programs
@@ -1505,6 +1514,7 @@ public:
         int folders = 0, attacks = 0, releases = 0, fills = 0, fillReleases = 0, unchanged = 0;
         int loops = 0, loopsRounded = 0, loopsLost = 0, loopsWorse = 0, withoutLoop = 0;
         int repaired = 0, skipped = 0, failed = 0;
+        int baked = 0;                          // files (attacks, releases, filled pipes) that took the voicing in (0.9.172)
         bool cancelled = false;
         juce::String text;                      // the summary (also retune.txt of the report folder)
     };

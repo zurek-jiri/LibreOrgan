@@ -2102,23 +2102,33 @@ namespace
     // reed's release). Eight taps of a Kaiser-windowed sinc put them 40-50 dB
     // down. Used for the first 1.3 s of such a sample (where the treble lives),
     // linear after. 128 phases, taps at idx - 3 .. idx + 4.
+    // 0.9.172: SIXTEEN taps (idx - 7 .. idx + 8), Kaiser 7.5. With eight (Kaiser 6: the pass band ended at 0.21 of
+    // the rate, the stop band began at 0.69) a pipe of 8-17 kHz pulled by 76-190 cents at play ("Equal at 440 Hz" on a
+    // 1' rank whose files stand off their rank) left its mirror images 51-58 dB under the tone and thousands of Hz
+    // away from it (measured: key 84 of a Flageolet 1', 8358 Hz: lines at 6192 and 1463 Hz) - where the ear hears
+    // best, under a tone it hardly hears. Sixteen taps: flat to 0.31 of the rate, 77 dB down from 0.61.
     struct PlaySincTable
     {
-        static constexpr int phases = 128, taps = 8;
-        float h[phases][taps];
+        // THE ROWS: phases + 1 of them, row q for the fraction q / phases, the last one a whole frame on. The readers
+        // blend rows q and q + 1 at fraction x phases. Until 0.9.172 there were `phases` rows and the readers took
+        // fraction x (phases - 1): the position crept behind by up to 1/128 frame over every frame and jumped back -
+        // a sawtooth, and THAT was the comb of lines 52-58 dB under every pulled high pipe (simulated outside the
+        // program: 8 taps and 16 taps alike -52..-58 dB with that mapping; 16 taps with the right one -92 dB).
+        static constexpr int phases = 128, taps = 16, before = taps / 2 - 1;
+        float h[phases + 1][taps];
         PlaySincTable()
         {
-            constexpr double beta = 6.0, cutoff = 0.45;   // cycles per input frame: a little under the file's Nyquist
+            constexpr double beta = 9.0, cutoff = 0.47;   // cycles per input frame: a little under the file's Nyquist
             auto besselI0 = [](double x) { double sum = 1.0, term = 1.0; for (int k = 1; k < 60; ++k) { const double f = x / (2.0 * k); term *= f * f; sum += term; if (term < 1.0e-12 * sum) break; } return sum; };
             const double i0Beta = besselI0(beta);
-            for (int q = 0; q < phases; ++q)
+            for (int q = 0; q <= phases; ++q)
             {
                 const double frac = (double)q / (double)phases;
                 double sum = 0.0;
                 for (int k = 0; k < taps; ++k)
                 {
-                    const double t = (double)(k - 3) - frac;
-                    const double x = t / 4.0;
+                    const double t = (double)(k - before) - frac;
+                    const double x = t / (double)(taps / 2);
                     const double window = std::abs(x) < 1.0 ? besselI0(beta * std::sqrt(1.0 - x * x)) / i0Beta : 0.0;
                     const double arg = 2.0 * cutoff * t;
                     const double sinc = std::abs(arg) < 1.0e-12 ? 1.0 : std::sin(juce::MathConstants<double>::pi * arg) / (juce::MathConstants<double>::pi * arg);
@@ -2138,12 +2148,12 @@ namespace
     template <typename T>
     inline float sincAt(const float (*table)[PlaySincTable::taps], const T* s, uint32_t idx, float frac) noexcept
     {
-        const float fp = frac * (float)(PlaySincTable::phases - 1);
-        const int q = (int)fp;
+        const float fp = frac * (float)PlaySincTable::phases;
+        const int q = juce::jmin((int)fp, PlaySincTable::phases - 1);   // (a fraction that rounds to 1 stays in the last pair of rows)
         const float w = fp - (float)q;
         const float* h = table[q];
-        const float* h2 = table[q + 1 < PlaySincTable::phases ? q + 1 : q];
-        const T* p = s + idx - 3;
+        const float* h2 = table[q + 1];
+        const T* p = s + idx - PlaySincTable::before;
         float acc = 0.0f;
         for (int k = 0; k < PlaySincTable::taps; ++k) acc += (float)p[k] * (h[k] + (h2[k] - h[k]) * w);
         return acc;
@@ -2841,14 +2851,26 @@ namespace
         s = _mm_add_ss(s, _mm_shuffle_ps(s, s, 1));
         return _mm_cvtss_f32(s);
     }
-    // The eight coefficients of a position: the two nearest phase rows blended (see sincAt).
-    ENGINE_AVX2_FN inline __m256 avx2SincCoeffs(const float (*table)[PlaySincTable::taps], uint64_t p) noexcept
+    // The sixteen coefficients of a position, two vectors of eight: the two nearest phase rows blended (see sincAt).
+    struct Avx2SincCoeffs { __m256 lo, hi; };
+    ENGINE_AVX2_FN inline Avx2SincCoeffs avx2SincCoeffs(const float (*table)[PlaySincTable::taps], uint64_t p) noexcept
     {
-        const float fp = fracOf(p) * (float)(PlaySincTable::phases - 1);
-        const int q = (int)fp;
-        const __m256 h = _mm256_loadu_ps(table[q]);
-        const __m256 h2 = _mm256_loadu_ps(table[q + 1 < PlaySincTable::phases ? q + 1 : q]);
-        return _mm256_add_ps(h, _mm256_mul_ps(_mm256_sub_ps(h2, h), _mm256_set1_ps(fp - (float)q)));
+        const float fp = fracOf(p) * (float)PlaySincTable::phases;
+        const int q = juce::jmin((int)fp, PlaySincTable::phases - 1);
+        const float* a = table[q];
+        const float* b = table[q + 1];
+        const __m256 w = _mm256_set1_ps(fp - (float)q);
+        const __m256 a0 = _mm256_loadu_ps(a), a1 = _mm256_loadu_ps(a + 8);
+        Avx2SincCoeffs c;
+        c.lo = _mm256_add_ps(a0, _mm256_mul_ps(_mm256_sub_ps(_mm256_loadu_ps(b), a0), w));
+        c.hi = _mm256_add_ps(a1, _mm256_mul_ps(_mm256_sub_ps(_mm256_loadu_ps(b + 8), a1), w));
+        return c;
+    }
+    // sixteen taps from p (= the sample at idx - before) times the coefficients, summed
+    template <typename T>
+    ENGINE_AVX2_FN inline float avx2SincDot(const T* p, const Avx2SincCoeffs& c) noexcept
+    {
+        return avx2Sum8(_mm256_add_ps(_mm256_mul_ps(avx2SincTaps(p), c.lo), _mm256_mul_ps(avx2SincTaps(p + 8), c.hi)));
     }
     template <typename T>
     ENGINE_AVX2_FN inline void kernelMonoSincAvx2(const T* s, float* out, int n, uint64_t& pos, int64_t& inc, int64_t incStep, float g, float gStep) noexcept
@@ -2857,7 +2879,7 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             const uint32_t idx = (uint32_t)(pos >> 32);
-            out[i] += avx2Sum8(_mm256_mul_ps(avx2SincTaps(s + idx - 3), avx2SincCoeffs(table, pos))) * g;
+            out[i] += avx2SincDot(s + idx - PlaySincTable::before, avx2SincCoeffs(table, pos)) * g;
             g += gStep;
             pos += (uint64_t)inc;
             inc += incStep;
@@ -2872,9 +2894,9 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             const uint32_t idx = (uint32_t)(pos >> 32);
-            const __m256 h = avx2SincCoeffs(table, pos);
-            out0[i] += avx2Sum8(_mm256_mul_ps(avx2SincTaps(s0 + idx - 3), h)) * g;
-            out1[i] += avx2Sum8(_mm256_mul_ps(avx2SincTaps(s1 + idx - 3), h)) * g;
+            const Avx2SincCoeffs h = avx2SincCoeffs(table, pos);
+            out0[i] += avx2SincDot(s0 + idx - PlaySincTable::before, h) * g;
+            out1[i] += avx2SincDot(s1 + idx - PlaySincTable::before, h) * g;
             g += gStep;
             pos += (uint64_t)inc;
             inc += incStep;
@@ -2902,22 +2924,27 @@ namespace
         return vaddvq_f32(v);
        #endif
     }
-    // The eight coefficients of a position as two lanes of four (the two nearest phase rows blended, see sincAt).
-    inline void lane4SincCoeffs(const float (*table)[PlaySincTable::taps], uint64_t p, Lane4::F& lo, Lane4::F& hi) noexcept
+    // The sixteen coefficients of a position as four lanes of four (the two nearest phase rows blended, see sincAt).
+    struct Lane4SincCoeffs { Lane4::F c[4]; };
+    inline void lane4SincCoeffs(const float (*table)[PlaySincTable::taps], uint64_t p, Lane4SincCoeffs& out) noexcept
     {
-        const float fp = fracOf(p) * (float)(PlaySincTable::phases - 1);
-        const int q = (int)fp;
+        const float fp = fracOf(p) * (float)PlaySincTable::phases;
+        const int q = juce::jmin((int)fp, PlaySincTable::phases - 1);
         const float* h = table[q];
-        const float* h2 = table[q + 1 < PlaySincTable::phases ? q + 1 : q];
+        const float* h2 = table[q + 1];
         const Lane4::F w = Lane4::splat(fp - (float)q);
-        const Lane4::F a = Lane4::loadF(h), b = Lane4::loadF(h + 4);
-        lo = Lane4::add(a, Lane4::mul(Lane4::sub(Lane4::loadF(h2), a), w));
-        hi = Lane4::add(b, Lane4::mul(Lane4::sub(Lane4::loadF(h2 + 4), b), w));
+        for (int k = 0; k < 4; ++k)
+        {
+            const Lane4::F a = Lane4::loadF(h + 4 * k);
+            out.c[k] = Lane4::add(a, Lane4::mul(Lane4::sub(Lane4::loadF(h2 + 4 * k), a), w));
+        }
     }
+    // sixteen taps from p (= the sample at idx - before) times the coefficients, summed
     template <typename T>
-    inline float lane4SincAt(Lane4::F lo, Lane4::F hi, const T* p) noexcept
+    inline float lane4SincAt(const Lane4SincCoeffs& h, const T* p) noexcept
     {
-        return lane4Sum(Lane4::add(Lane4::mul(lane4SincTaps(p), lo), Lane4::mul(lane4SincTaps(p + 4), hi)));
+        return lane4Sum(Lane4::add(Lane4::add(Lane4::mul(lane4SincTaps(p), h.c[0]), Lane4::mul(lane4SincTaps(p + 4), h.c[1])),
+                                   Lane4::add(Lane4::mul(lane4SincTaps(p + 8), h.c[2]), Lane4::mul(lane4SincTaps(p + 12), h.c[3]))));
     }
     template <typename T>
     inline void kernelMonoSincLane4(const T* s, float* out, int n, uint64_t& pos, int64_t& inc, int64_t incStep, float g, float gStep) noexcept
@@ -2926,9 +2953,9 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             const uint32_t idx = (uint32_t)(pos >> 32);
-            Lane4::F lo, hi;
-            lane4SincCoeffs(table, pos, lo, hi);
-            out[i] += lane4SincAt(lo, hi, s + idx - 3) * g;
+            Lane4SincCoeffs h;
+            lane4SincCoeffs(table, pos, h);
+            out[i] += lane4SincAt(h, s + idx - PlaySincTable::before) * g;
             g += gStep;
             pos += (uint64_t)inc;
             inc += incStep;
@@ -2942,10 +2969,10 @@ namespace
         for (int i = 0; i < n; ++i)
         {
             const uint32_t idx = (uint32_t)(pos >> 32);
-            Lane4::F lo, hi;
-            lane4SincCoeffs(table, pos, lo, hi);
-            out0[i] += lane4SincAt(lo, hi, s0 + idx - 3) * g;
-            out1[i] += lane4SincAt(lo, hi, s1 + idx - 3) * g;
+            Lane4SincCoeffs h;
+            lane4SincCoeffs(table, pos, h);
+            out0[i] += lane4SincAt(h, s0 + idx - PlaySincTable::before) * g;
+            out1[i] += lane4SincAt(h, s1 + idx - PlaySincTable::before) * g;
             g += gStep;
             pos += (uint64_t)inc;
             inc += incStep;
@@ -3000,7 +3027,7 @@ namespace
     template <typename T>
     ENGINE_AVX2_FN inline float avx2SincAt(const float (*table)[PlaySincTable::taps], const T* s, uint64_t p) noexcept
     {
-        return avx2Sum8(_mm256_mul_ps(avx2SincTaps(s + (uint32_t)(p >> 32) - 3), avx2SincCoeffs(table, p)));
+        return avx2SincDot(s + (uint32_t)(p >> 32) - PlaySincTable::before, avx2SincCoeffs(table, p));
     }
     template <typename T>
     ENGINE_AVX2_FN inline void kernelMonoXfSincAvx2(const T* s, float* out, int n, uint64_t& pos, int64_t& inc,
@@ -3044,9 +3071,9 @@ namespace
     template <typename T>
     inline float lane4SincAtPos(const float (*table)[PlaySincTable::taps], const T* s, uint64_t p) noexcept
     {
-        Lane4::F lo, hi;
-        lane4SincCoeffs(table, p, lo, hi);
-        return lane4SincAt(lo, hi, s + (uint32_t)(p >> 32) - 3);
+        Lane4SincCoeffs h;
+        lane4SincCoeffs(table, p, h);
+        return lane4SincAt(h, s + (uint32_t)(p >> 32) - PlaySincTable::before);
     }
     template <typename T>
     inline void kernelMonoXfSincLane4(const T* s, float* out, int n, uint64_t& pos, int64_t& inc,
@@ -3450,7 +3477,7 @@ namespace
                     const int64_t posFrame = (int64_t)(v.pos >> 32);
                     const int64_t spanFrames = (int64_t)(((uint64_t)span * (uint64_t)maxInc) >> 32) + 2;
                     const int64_t blockFrames = (int64_t)(((uint64_t)remaining * (uint64_t)maxInc) >> 32) + 2;
-                    const int64_t from = posFrame - 4;
+                    const int64_t from = posFrame - 8;   // the sinc's taps reach seven frames back
                     const int64_t toSpan = posFrame + spanFrames + kPackedGuard;
                     const int64_t toBlock = posFrame + blockFrames + kPackedGuard;
                     const int64_t to = toBlock - from <= kPackedWindow ? toBlock : juce::jmin(toSpan, from + kPackedWindow);
@@ -3490,10 +3517,11 @@ namespace
             // The sinc: the head of a low-rate sample (0.8.147), or the whole of a high
             // pipe's (0.8.164, fullKernel); the taps reach idx - 3 .. idx + 4 (the guard
             // frames of every sample cover the end).
-            const bool sinc = ((lowRate && v.pos < sincEndF) || v.fullKernel) && !blend && !v.cubic && sampleChans <= 2 && (v.pos >> 32) >= 4;
-            // A high pipe's loop splice through the sinc too (both reads need 3 frames before them).
-            const bool sincXf = blend && v.fullKernel && !v.cubic && sampleChans <= 2 && (v.pos >> 32) >= 4
-                && ((v.pos + (uint64_t)headOffset) >> 32) >= 4;
+            constexpr uint64_t sincFrom = (uint64_t)PlaySincTable::before + 1;   // the taps reach `before` frames back
+            const bool sinc = ((lowRate && v.pos < sincEndF) || v.fullKernel) && !blend && !v.cubic && sampleChans <= 2 && (v.pos >> 32) >= sincFrom;
+            // A high pipe's loop splice through the sinc too (both reads need the frames before them).
+            const bool sincXf = blend && v.fullKernel && !v.cubic && sampleChans <= 2 && (v.pos >> 32) >= sincFrom
+                && ((v.pos + (uint64_t)headOffset) >> 32) >= sincFrom;
             const bool viaTmp = shelfActive && (blend || v.cubic || sinc);
             float* o0 = out0 + produced;
             float* o1 = out1 + produced;
@@ -3555,7 +3583,7 @@ namespace
                             // More than two channels (rare): the window of this channel decoded
                             // on the spot, the shared window cache left invalid.
                             const int64_t posFrame = (int64_t)(v.pos >> 32);
-                            const int64_t from = posFrame - 4;
+                            const int64_t from = posFrame - 8;   // the sinc's taps reach seven frames back
                             const int64_t to = juce::jmin(from + (int64_t)kPackedWindow, posFrame + (int64_t)(((uint64_t)span * (uint64_t)maxInc) >> 32) + 2 + kPackedGuard);
                             auto& win = tlPackedWindow;
                             win.sample = nullptr; win.headValid = false;
@@ -5092,8 +5120,15 @@ struct SamplerEngine::Impl
         // Windowed sinc, 16 taps, 128 phases: the cutoff a little under the lower
         // of the two Nyquists (reading faster than 1 folds the input's top).
         const double cutoff = 0.5 * juce::jmin(1.0, 1.0 / juce::jmax(1.0e-6, bus.ratio)) * 0.92;   // cycles per input frame
-        bus.table.assign((size_t)kBusPhases * kBusTaps, 0.0f);
-        for (int p = 0; p < kBusPhases; ++p)
+        // 0.9.172: kBusPhases + 1 rows (the last one = a whole frame on) so that the reader can blend the two rows
+        // around its position, and a Kaiser window (7.5, as the voices' kernel: 77 dB) in place of the Blackman.
+        // The reader took the NEAREST of the 128 rows: the position stepped by up to 1/128 frame, a sawtooth that
+        // put a comb of lines 55 dB under an 8-17 kHz tone, all over the band (the Flageolet 1' again).
+        constexpr double beta = 9.0;
+        auto besselI0 = [](double x) { double sum = 1.0, term = 1.0; for (int k = 1; k < 60; ++k) { const double f = x / (2.0 * k); term *= f * f; sum += term; if (term < 1.0e-12 * sum) break; } return sum; };
+        const double i0Beta = besselI0(beta);
+        bus.table.assign((size_t)(kBusPhases + 1) * kBusTaps, 0.0f);
+        for (int p = 0; p <= kBusPhases; ++p)
         {
             const double frac = (double)p / (double)kBusPhases;
             double sum = 0.0;
@@ -5103,10 +5138,9 @@ struct SamplerEngine::Impl
                 const double d = (double)(t - (kBusTaps / 2 - 1)) - frac;   // distance of tap t from the output position
                 const double x = 2.0 * juce::MathConstants<double>::pi * cutoff * d;
                 const double sinc = std::abs(x) < 1.0e-9 ? 1.0 : std::sin(x) / x;
-                const double w = (double)t + 1.0 - frac;   // Blackman over the 16 + 1 taps around the centre
-                const double window = 0.42 - 0.5 * std::cos(2.0 * juce::MathConstants<double>::pi * w / (kBusTaps + 1))
-                    + 0.08 * std::cos(4.0 * juce::MathConstants<double>::pi * w / (kBusTaps + 1));
-                h[t] = (float)(sinc * juce::jmax(0.0, window));
+                const double u = d / (double)(kBusTaps / 2);
+                const double window = std::abs(u) < 1.0 ? besselI0(beta * std::sqrt(1.0 - u * u)) / i0Beta : 0.0;
+                h[t] = (float)(sinc * window);
                 sum += h[t];
             }
             for (int t = 0; t < kBusTaps; ++t) h[t] = (float)(h[t] / juce::jmax(1.0e-9, sum));   // unity at DC
@@ -5237,11 +5271,14 @@ struct SamplerEngine::Impl
             {
                 const int idx = (int)pos;
                 if (idx + half >= bus.fill || idx < half - 1) break;
-                const int phase = juce::jmin(kBusPhases - 1, (int)((pos - (double)idx) * kBusPhases));
+                const float fp = (float)((pos - (double)idx) * kBusPhases);
+                const int phase = juce::jlimit(0, kBusPhases - 1, (int)fp);
+                const float blend = fp - (float)phase;
                 const float* h = bus.table.data() + (size_t)phase * kBusTaps;
+                const float* h2 = h + kBusTaps;   // the next row (the table has one beyond the last phase)
                 const float* x = f + idx - (half - 1);
                 float acc = 0.0f;
-                for (int t = 0; t < kBusTaps; ++t) acc += x[t] * h[t];
+                for (int t = 0; t < kBusTaps; ++t) acc += x[t] * (h[t] + (h2[t] - h[t]) * blend);
                 o[i] += acc;
             }
         }
@@ -10960,6 +10997,10 @@ namespace
     // copy's periods and is then refined within half a period to the position
     // where the frames before it match the frames before the start best (that is
     // what the splice blends), on every channel.
+    // 0.9.172 (defined at the file's end, with the retune tool it uses): a built copy laid out once more so that
+    // every loop is a whole number of frames long to a fraction of a frame; `out`, `frames` and `loops` are replaced.
+    void makeCopyLoopsExact(std::vector<std::vector<float>>& out, int& frames, std::vector<LoopPoints>& loops, double sampleRate, double pitchHz);
+
     std::vector<LoopPoints> refineLoopsForPeriod(const std::vector<std::vector<float>>& out, int frames,
         const std::vector<LoopPoints>& loops, double period)
     {
@@ -11823,6 +11864,16 @@ namespace
             if (inRms > 1.0e-6 && outRms > 1.0e-6) loudnessGain = juce::jlimit(0.25, 4.0, inRms / outRms);
         }
         scaleCopyWithinFullScale(out, finalFrames, loudnessGain);
+        // The loops (scaled above, shifted by the timing when the attack changed) are
+        // settled to whole periods of the copy's pitch.
+        for (auto& loop : scaled) { loop.start = juce::jlimit<int64_t>(0, juce::jmax<int64_t>(0, finalFrames - 2), loop.start); loop.end = juce::jlimit<int64_t>(loop.start + 1, juce::jmax<int64_t>(loop.start + 1, finalFrames - 1), loop.end); }
+        if (copyHz > 1.0 && !scaled.empty()) scaled = refineLoopsForPeriod(out, finalFrames, scaled, source.sampleRate / copyHz);
+        // 0.9.172: ... and then made EXACT. A loop's true length in the copy is the source's divided by the ratio -
+        // no whole number of frames - and the rounding above left half a frame of error: 30-60 degrees of phase for a
+        // partial of 8-13 kHz, a seam of -5 to -17 dB at every pass of the loop (measured on a Carillon's filled
+        // pipes; the retune tool's exact fit brought the same copies to -28..-37 dB). The copy is laid out once more
+        // by the tool's own map: every loop a whole number of frames long, to a fraction of a frame.
+        if (copyHz > 1.0 && !scaled.empty()) makeCopyLoopsExact(out, finalFrames, scaled, source.sampleRate, copyHz);
         auto copy = std::make_unique<Sample>(channels, finalFrames, source.sampleRate, source.storesFloat);
         copy->smplPitch = source.smplPitch;
         for (int ch = 0; ch < channels; ++ch)
@@ -11830,11 +11881,7 @@ namespace
             if (source.storesFloat) { float* d = copy->writable32(ch); for (int i = 0; i < finalFrames; ++i) d[i] = out[(size_t)ch][(size_t)i]; }
             else { int16_t* d = copy->writable16(ch); for (int i = 0; i < finalFrames; ++i) d[i] = (int16_t)juce::jlimit(-32768.0f, 32767.0f, std::round(out[(size_t)ch][(size_t)i] * 32768.0f)); }
         }
-        // The loops (scaled above, shifted by the timing when the attack changed) are
-        // settled to whole periods of the copy's pitch.
-        for (auto& loop : scaled) { loop.start = juce::jlimit<int64_t>(0, juce::jmax<int64_t>(0, finalFrames - 2), loop.start); loop.end = juce::jlimit<int64_t>(loop.start + 1, juce::jmax<int64_t>(loop.start + 1, finalFrames - 1), loop.end); }
-        if (copyHz > 1.0 && !scaled.empty()) copy->finaliseLoops(refineLoopsForPeriod(out, finalFrames, scaled, source.sampleRate / copyHz));
-        else copy->finaliseLoops(std::move(scaled));
+        copy->finaliseLoops(std::move(scaled));
         return copy;
     }
 
@@ -12672,7 +12719,8 @@ juce::String SamplerEngine::copyParametersKey() const
     // length replaces the shortening rule.
     // v6 (0.9.170): the formant filter's envelope no longer falls into the gaps between the partials, and a copy's
     // end no longer bursts (0.9.169) - every copy cached before is built anew.
-    juce::String key = "v6;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v7 (0.9.172): the copies' loops are exact to a fraction of a frame.
+    juce::String key = "v7;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);
@@ -18638,3 +18686,34 @@ void SamplerEngine::setUndulationBeatRatio(float ratio)
 
 // 0.9.168: the sample folders retuned on the disk (makeRetunePlan, runRetune) - here, after everything it uses.
 #include "EngineRetune.h"
+
+namespace
+{
+    // 0.9.172: declared before the copy builders. The retune tool's own way for a written file, at ratio 1: the
+    // loops' true lengths measured to a fraction of a frame, the copy laid out again along the map that makes each
+    // a whole number of frames. The copy stays as it was when the map cannot carry every loop, or when a seam came
+    // out more than 3 dB worse than it stood.
+    void makeCopyLoopsExact(std::vector<std::vector<float>>& out, int& frames, std::vector<LoopPoints>& loops, double sampleRate, double pitchHz)
+    {
+        if (frames < 4096 || loops.empty() || out.empty()) return;
+        retune::Wav in, fitted;
+        in.sampleRate = sampleRate; in.channels = (int)out.size(); in.frames = frames;
+        in.x.assign(out.size(), std::vector<double>((size_t)frames));
+        for (size_t ch = 0; ch < out.size(); ++ch)
+            for (int i = 0; i < frames && i < (int)out[ch].size(); ++i) in.x[ch][(size_t)i] = (double)out[ch][(size_t)i];
+        uint32_t id = 0;
+        for (const auto& l : loops) { retune::Loop loop; loop.start = l.start; loop.end = l.end; loop.id = id++; in.loops.push_back(loop); }
+        std::vector<retune::Fit> fits;
+        retune::retuneWav(in, 1.0, pitchHz, true, fitted, fits, 0.5);
+        if (fitted.loops.size() != loops.size() || fitted.frames < 2 || fitted.frames > (int64_t)std::numeric_limits<int>::max() || fitted.x.size() != out.size()) return;
+        for (const auto& f : fits)
+            if (f.lost || (!std::isnan(f.seamBefore) && !std::isnan(f.seamAfter) && f.seamAfter > f.seamBefore + 3.0)) return;
+        frames = (int)fitted.frames;
+        for (size_t ch = 0; ch < out.size(); ++ch)
+        {
+            out[ch].assign((size_t)frames, 0.0f);
+            for (int i = 0; i < frames; ++i) out[ch][(size_t)i] = (float)fitted.x[ch][(size_t)i];
+        }
+        for (size_t i = 0; i < loops.size(); ++i) { loops[i].start = fitted.loops[i].start; loops[i].end = fitted.loops[i].end; }
+    }
+}

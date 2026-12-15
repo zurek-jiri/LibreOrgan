@@ -19032,13 +19032,15 @@ void MainComponent::runWhenLoaded(std::function<void()> action)
 // Started through ORGAN_RETUNE=dry|write once the organ is loaded - the command line's
 //     LibreOrgan.exe --retune "<configuration>"          everything computed and reported, no file touched
 //     LibreOrgan.exe --retune-write "<configuration>"    the files replaced
-// sets it (Main.cpp). The report (retune.txt, files.csv, loops.csv) goes to ORGAN_RETUNE_REPORT=<folder>, else to
-// <settings folder>/Retune/<organ>-<time>. ORGAN_RETUNE_ONLY_UNDER=<folder> refuses every sample folder outside it
-// (tests on a copy); ORGAN_RETUNE_QUIT=1 ends the program without the closing box.
-// A written run: the configuration's note of what its folders hold (count, names and sizes of the files -
-// "treeFingerprints") would refuse the retuned folders at the next load, so it is taken out of the file before the
-// first sample is written and made anew by the program's own save at the end. The organ in the memory is the old
-// one afterwards: the program ends.
+//     LibreOrgan.exe --retune-bake "<configuration>"     the files replaced, the voicing put into them (0.9.172)
+// sets it (Main.cpp; ORGAN_RETUNE_BAKE=1 beside ORGAN_RETUNE=write). The report (retune.txt, files.csv, loops.csv)
+// goes to ORGAN_RETUNE_REPORT=<folder>, else to <settings folder>/Retune/<organ>-<time>. ORGAN_RETUNE_ONLY_UNDER=
+// <folder> refuses every sample folder outside it (tests on a copy); ORGAN_RETUNE_QUIT=1 ends the program without
+// the closing box.
+// A written run (0.9.172): the configuration that was loaded is never written to. The organ is saved beside it as
+// "<name> - retuned.json" ("<name> - retuned, voicing in the files.json" when baked) with the fingerprints of the
+// folders as they are now; the loaded file, with its old fingerprints, would refuse the retuned folders - it belongs
+// to the files from before. The organ in the memory is the old one afterwards: the program ends.
 void MainComponent::startRetune(bool write)
 {
     juce::Component::SafePointer<MainComponent> safeThis(this);
@@ -19069,20 +19071,18 @@ void MainComponent::startRetune(bool write)
     CrashHandler::note(juce::String("Retune: ") + (write ? "WRITING" : "dry run") + ", " + juce::String((int)plan.ranks.size()) + " rank(s) of " + currentConfigurationFile.getFullPathName()
         + ", " + juce::String(fills) + " pipe(s) to fill, temperament " + selectedTemperamentName + ", the report goes to " + options.reportFolder.getFullPathName()
         + (options.onlyUnder != juce::File() ? ", only under " + options.onlyUnder.getFullPathName() : juce::String()));
+    // 0.9.172 THE USER'S RULE: the configuration that was loaded is NEVER written to ("nesmíš přepsat mou původní
+    // konfiguraci. Nanejvýš smíš udělat novou s trochu jiným jménem"). Until now its fingerprints were taken out
+    // before the run and the whole file saved anew after it. A write run saves the organ beside it under another
+    // name (below); the loaded file stays byte for byte what it was - and, with its old fingerprints, it is the
+    // configuration of the files from BEFORE the run (the backup), no longer of the folders written here.
+    options.bake = write && std::getenv("ORGAN_RETUNE_BAKE") != nullptr;
     bool midi = false;
     if (currentConfigurationFile.existsAsFile())
-    {
-        auto parsed = juce::JSON::parse(currentConfigurationFile.loadFileAsString());
-        midi = (bool)parsed.getProperty("containsMidiMappings", false);
-        if (auto* object = parsed.getDynamicObject(); write && object != nullptr && object->hasProperty("treeFingerprints"))
-        {
-            options.reportFolder.createDirectory();
-            currentConfigurationFile.copyFileTo(options.reportFolder.getChildFile("configuration-before.json"));
-            object->removeProperty("treeFingerprints");
-            currentConfigurationFile.replaceWithText(juce::JSON::toString(parsed));
-            CrashHandler::note("Retune: the folders' fingerprints taken out of the configuration (its copy is configuration-before.json of the report folder) - written anew at the end");
-        }
-    }
+        midi = (bool)juce::JSON::parse(currentConfigurationFile.loadFileAsString()).getProperty("containsMidiMappings", false);
+    const juce::File loadedConfiguration = currentConfigurationFile;
+    const juce::String loadedText = loadedConfiguration.existsAsFile() ? loadedConfiguration.loadFileAsString() : juce::String();
+    if (options.bake) CrashHandler::note("Retune: the voicing goes INTO the files (stop volume, volume and treble per key, attack gain and time)");
     struct Job final : public juce::ThreadWithProgressWindow
     {
         Job(SamplerEngine& e, SamplerEngine::RetunePlan p, SamplerEngine::RetuneOptions o, juce::Component* over)
@@ -19107,7 +19107,7 @@ void MainComponent::startRetune(bool write)
     auto job = std::make_shared<Job>(engine, std::move(plan), options, this);
     job->launchThread();
     auto poll = std::make_shared<std::function<void()>>();
-    *poll = [safeThis, job, poll, write, midi, startedMs]
+    *poll = [safeThis, job, poll, write, midi, startedMs, loadedConfiguration, loadedText]
     {
         if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
         juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call, not while it runs
@@ -19121,11 +19121,53 @@ void MainComponent::startRetune(bool write)
                 << result.repaired << " over(s) repaired, " << result.skipped << " left as they are, " << result.failed << " FAILED"
                 << (result.cancelled ? " - CANCELLED before the end" : "") << "; " << juce::String((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 1) << " s";
         CrashHandler::note("Retune: " + summary + "; report in " + report.getFullPathName());
-        if (write && safeThis->currentConfigurationFile.existsAsFile())
+        juce::String savedAs;
+        if (write && !result.cancelled && loadedConfiguration.existsAsFile())
         {
-            // The program's own save: the fingerprints of the folders as they are on the disk now.
-            safeThis->savePortableConfiguration(safeThis->currentConfigurationFile, midi);
-            CrashHandler::note("Retune: configuration saved with the folders' new fingerprints: " + safeThis->currentConfigurationFile.getFullPathName());
+            // The organ saved under ANOTHER name beside the configuration that was loaded: the fingerprints of the
+            // folders as they are on the disk now and, when the voicing went into the files, those values at zero
+            // (else it would be applied twice). A configuration this function wrote before (its name ends so
+            // already) is its own to write again.
+            const bool baked = job->options.bake;
+            const juce::String mark = baked ? " - retuned, voicing in the files" : " - retuned";
+            const auto stem = loadedConfiguration.getFileNameWithoutExtension();
+            const juce::File target = stem.endsWith(mark) ? loadedConfiguration : loadedConfiguration.getSiblingFile(stem + mark + ".json");
+            if (baked)
+            {
+                int stops = 0;
+                for (auto* stop : safeThis->engine.getStops())
+                {
+                    bool was = false;
+                    for (const auto& r : job->plan.ranks)
+                        if (!r.skip && r.manual == stop->primaryManual && r.ownerStop == stop->name)
+                        {
+                            was = true;
+                            for (const auto& part : job->options.leaveStops)
+                                if (part.isNotEmpty() && (r.stop.containsIgnoreCase(part) || r.folder.getFileName().containsIgnoreCase(part))) was = false;
+                            break;
+                        }
+                    if (!was) continue;
+                    stop->db = 0.0f;
+                    stop->gainDb = 0.0f;
+                    stop->resetNoteDb();
+                    stop->resetNoteTone();
+                    ++stops;
+                }
+                CrashHandler::note("Retune: " + juce::String(stops) + " stop(s) have their volume, volume and treble per key and attack gain at zero for the new configuration - those are in the files now");
+            }
+            safeThis->savePortableConfiguration(target, midi);
+            savedAs = target.getFullPathName();
+            CrashHandler::note("Retune: the organ saved as " + savedAs + " (the folders' new fingerprints" + (baked ? ", the baked voicing at zero" : "") + ")");
+            if (target != loadedConfiguration)
+            {
+                // nothing of the save may have reached the loaded file
+                if (loadedConfiguration.loadFileAsString() != loadedText)
+                {
+                    loadedConfiguration.replaceWithText(loadedText);
+                    CrashHandler::note("Retune: the loaded configuration had been written to by the save - put back as it was: " + loadedConfiguration.getFullPathName());
+                }
+                else CrashHandler::note("Retune: the loaded configuration is untouched: " + loadedConfiguration.getFullPathName());
+            }
         }
         if (std::getenv("ORGAN_RETUNE_QUIT") != nullptr)
         {
@@ -19135,6 +19177,7 @@ void MainComponent::startRetune(bool write)
         report.startAsProcess();
         queueNotice(juce::MessageBoxIconType::InfoIcon, write ? "Sample folders retuned" : "Retune - dry run",
             summary + ".\n\nThe report (retune.txt, files.csv, loops.csv) is in\n" + report.getFullPathName()
+                + (savedAs.isNotEmpty() ? "\n\nThe organ of the new files is saved as\n" + savedAs + "\nThe configuration that was loaded is untouched - it belongs to the files from before." : juce::String())
                 + (write ? "\n\nThe organ in the memory is the one from before the retuning. The program closes now; start it again to hear the new files."
                          : "\n\nNo file was touched. The program closes now."),
             "Close", safeThis.getComponent(), juce::ModalCallbackFunction::create([](int) { juce::JUCEApplicationBase::quit(); }));

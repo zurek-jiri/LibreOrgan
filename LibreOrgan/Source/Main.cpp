@@ -341,18 +341,24 @@ public:
         // without its questions and retunes the sample folders it uses on the disk (MainComponent::startRetune).
         if (commandLine.contains("--retune"))
         {
-            const bool write = commandLine.contains("--retune-write");
-            const auto path = commandLine.fromFirstOccurrenceOf(write ? "--retune-write" : "--retune", false, false).trim().unquoted().trim();
+            // 0.9.172: --retune-bake "<configuration>" = --retune-write with the voicing put into the files (stop volume,
+            // volume and treble per key, attack gain and time). The configuration named is never written to: the
+            // organ is saved beside it under another name.
+            const bool bake = commandLine.contains("--retune-bake");
+            const bool write = bake || commandLine.contains("--retune-write");
+            const auto path = commandLine.fromFirstOccurrenceOf(bake ? "--retune-bake" : (write ? "--retune-write" : "--retune"), false, false).trim().unquoted().trim();
             if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile())
             {
                #if JUCE_WINDOWS
                 _putenv_s("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8());
                 _putenv_s("ORGAN_RETUNE", write ? "write" : "dry");
+                if (bake) _putenv_s("ORGAN_RETUNE_BAKE", "1");
                #else
                 setenv("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8(), 1);
                 setenv("ORGAN_RETUNE", write ? "write" : "dry", 1);
+                if (bake) setenv("ORGAN_RETUNE_BAKE", "1", 1);
                #endif
-                CrashHandler::note(juce::String("--retune: ") + (write ? "WRITING" : "dry run") + " for " + path);
+                CrashHandler::note(juce::String("--retune: ") + (write ? (bake ? "WRITING, the voicing baked in" : "WRITING") : "dry run") + " for " + path);
             }
             else CrashHandler::note("--retune: configuration not found: " + path);
         }
