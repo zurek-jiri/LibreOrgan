@@ -5674,7 +5674,9 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   +10 before, by the code); without 440: -30.00 / -10.00 as recorded; C with 440: held 0.00, after the release 0.00;
   C without: -30.00 / -30.00 (the -10 c release file follows the sounding take; 0.9.175 gives the same in THIS case,
   its fault needs the second take sounding - the hook plays one stroke: NOT tested). NOT done: a release is still
-  picked in turn, not the one recorded with the sounding take (offered to him: pairing by file name).
+  picked in turn, not the one recorded with the sounding take (offered to him: pairing by file name). RELEASED on
+  his word ("ano, github."): commit 066e171, tag v0.9.176, CI green on all five at the first attempt, five
+  archives, Intel mac "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.176.exe is the LOCAL build.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
