@@ -12,6 +12,36 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.173] - 2026-12-15
+
+### Fixed
+- **A click or a gap when a key of a high, nearly pure pipe is released.** The sustaining sample and its release
+  sample are two recordings of one tone that start their crossfade at unrelated phases; a pipe that is little more
+  than one sine (the top of a 1' rank: its second partial lies above what a file holds) cancels itself in the middle
+  of the crossfade when the two happen to stand in opposite phase - measured in a recording of the program, the
+  level fell to 8 % of the sustain within 5 ms and came back to 74 % (a rich pipe only loses a few partials for a
+  moment). The option *Release starts in the phase of its attack* existed for this and did nothing there: it refused
+  every pipe above 6 kHz (two periods were fewer than its 16 frames), read the sounding sample's position without
+  its fraction (at 10 kHz a frame is a fifth of a period: up to 78 degrees off) and took the first sounding voice of
+  the pipe as the partner, which may be another route's. Now the phase is read over whole periods (two at least, 48
+  frames at least) at the exact position, the partner is the voice on the release's own route (the auxiliary route's
+  copy follows the attack's copy there), and the option is **on by default** (a key of its own, `releaseInPhase`: the
+  old key was saved as "off" into every configuration while the option could not work). Rendered through the engine,
+  flageolet 1' key 88, seven key releases: off - the level dips to 14-23 % in the crossfade; on - it stays within
+  97-107 % until the release sample's own decay. What it may read is limited (a route: 32 768 frames a block; the
+  control thread: 4 million frames a second), so a release of thousands of pipes at once costs no dropout - the pipes
+  beyond the limit start as before.
+- **Short releases on the auxiliary route.** The shortened crossfade of a dry set's release (0.9.164) shortened the
+  fade-out of the first sounding voice of the pipe alone: the auxiliary route's copy (and a second route's voice)
+  went on fading over the long global time while its release came in over the short one - a bump or a gap, and the
+  old tone hanging on for a tenth of a second there. Every sounding voice of the pipe is shortened now.
+
+### Added
+- **`--retune-bake` also puts "Attack per key" into the files:** a cut attack begins that far into the sound with the
+  *Attack cut fade-in*, a delayed one has silence before it (loops and markers move with the sound), a filled pipe by
+  its own key's value; the new configuration has those values at zero. The value is baked as set - the random share
+  of it (*Randomize*) and the rules for repeated strokes cannot be in a file.
+
 ## [0.9.172] - 2026-12-15
 
 ### Fixed

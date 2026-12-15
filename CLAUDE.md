@@ -5543,6 +5543,55 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   release -1.00; fill 091 -2.0 dB; RT3.json byte for byte as before; the new file with zeros and 5 fingerprints.
   NOT run: --retune-bake / --retune-write from the real command line, the closing box, a second run over the
   "- retuned" file, the real tree (his to run), the loop seams BY EAR, Linux / macOS.
+  0.9.173 (15 Dec 2026, his list on 0.9.172: "zapeče se taky Zkrácení - prodloužení ataku per key? To musí!", the
+  undertones gone, a click at tone starts ("zlom nastává až potom ... Attack je nespojitý se susteinem") and at the
+  key's release ("flageolet 88"), "možná to bylo i ve staré verzi"; LOCAL, not pushed): (1) THE START IS IN HIS FILE,
+  MEASURED: his own recording of 10:58 (LibreRecordings; %TEMP%\retune_survey\rec_read.py -> rec.npy, rec_notes.py =
+  per note the envelope per 0.5 ms from the first sound and the last 120 ms, src_start.py = the same of a source
+  file) note 9955 Hz: 181 198 199 196 191 181 170 152 131 106 74 45 39 49 56 % of the sustain; the file 087-D#.wav
+  itself: 178 196 200 197 194 186 177 165 147 128 103 74 47 38 47 54 - the same overshoot to 200 %, fall to 38 % and
+  ringing every 12 ms with the pitch swinging +-180 Hz (088-E the same shape). The engine plays the file; nothing
+  changed there. Told him with the figures - if he hears it as a fault, it is the cutter's / the pipe's speech.
+  (2) THE RELEASE CLICK = PHASE CANCELLATION in the 10 ms crossfade of a dry set's release (0.9.164 cap): his
+  recording 95 81 60 40 22 8 16 36 55 50 55 74 % (the dip in the middle, depth random per note: 8 / 46 / 56 %); a
+  pipe that is one sine cancels wholly. `fundamentalPhaseAt` (the 0.9.150 option's reader) returned false for a
+  window under 16 frames = every pipe above 6 kHz, took the partner's position WITHOUT its fraction, and the partner
+  was the first sounding voice of the pipe (may be the auxiliary's copy: refused at the take). NOW: `at` is a double,
+  the window = whole periods (>= 2, >= 48 frames, <= 4096), cyclesPerFrame <= 0.45; the partner = the sounding voice
+  on the release's own route; `duplicateVoiceToAux(..., releaseAlignStart)` gives the auxiliary copy the release's
+  start frame and its own partner on the auxiliary route; budgets `alignTokens` (control thread: 4 000 frames per ms,
+  burst 200 000) and `kAlignFramesPerBlock` 32 768 per route and block (beyond them a voice starts unaligned);
+  THE OPTION IS ON BY DEFAULT under a NEW key "releaseInPhase" (engine atomic, MainComponent member, loadSettings;
+  the old key "releasePhaseAlign" is no longer read: every saved file carries it as false) - my decision against his
+  0.9.150 "default off", made because he called the click a major bug; told him. (3) THE 0.9.164 CAP shortened the
+  fade-out of the FIRST sounding voice of the pipe alone (`attackVoice`): the auxiliary route's copy faded over the
+  long global time against its release's short fade-in - every match of releasePitches is capped now (found because
+  the self-test render has an auxiliary copy: "voices 2", a tail at 40 % for 100 ms). MEASURED (render_key.ps1 -Exe
+  -Out -Key -Phase 0|1 = the self-test render of F:\temp\ff_test with ORGAN_RELEASE_PHASE; rel_env2.py = % of the
+  sustain per ms around the key-up at frame 96000): off x 3: 22 / 14 / 23 % at the dip; on x 4: 96-107 % through the
+  crossfade, then the release file's own decay (87 70 50 63 60 53 35 ...; the file itself: rel_file.py). Self-test
+  81 / 35 OK / 0 WRONG; its line "Release overlap ... more than while held for 45 ms, silence 117 ms" was 105 / 139
+  (the auxiliary copies end sooner: Rural's releases are short) - compare against %TEMP%\retune_survey\
+  selftest_0173.txt from now on; kerneltest 0 MISMATCH; control tick of the tutti 1.1-1.4 ms as before. NOT run: his
+  GUI by ear, a wet set (long crossfades: the release now starts up to one period later everywhere), polyphony on a
+  big organ, a release burst that exhausts the budget, the tremulant swap path (same reader), Linux / macOS.
+  (4) BAKE: `RetunePlan::Rank::attackKeyMs[128]` + `attackCutFadeMs`; `retune::bakeVoicing`: a negative value = the
+  file's first -ms cut away (half of the file at most) + linear fade-in of the "Attack cut fade-in", BEFORE level /
+  treble / attack gain; a positive value = silence put before the sound AFTER them; loops and cue markers moved
+  (`moveMarks`; a loop that would begin before the file is dropped); the value as set (no random share, no repetition
+  rules); startRetune zeroes `stop->attackKeyMs` of the baked stops for the new file. RUN (RT4.json = "RT3 - retuned,
+  voicing in the files.json" + perNoteAttackMs {48: -30, 60: 40} on Octava 8; att_check.py): 048-C 359372 -> 357932
+  frames, loops -1440; 060-C +1920 frames, first sound 45 -> 1965, loops +1920; the new file has no perNoteAttackMs;
+  nothing written under F:\Suchy_rejstrik. SEEN, NOT TOUCHED: that run's log says "Save configuration: the library
+  root on this computer is F:\Suchy_rejstrik\Davka2026_12" for a test tree in F:\temp\retune_test2 (the root voted
+  from treeRelativePaths of the copied configuration); the auxiliary copy of a voice does not take "Release played
+  from" / an attack cut's start position unless the release is aligned (`w.pos` is copied only then and in swapMode);
+  `attackVoice` in startReleaseSamples is set and no longer used. (5) HIS QUESTION on the cache: `clearCopyCache`
+  deletes the .ospc files only (BuildPause around it); the loaded organ keeps its copies in the memory and plays
+  them, a new build comes with the next load of the stop (restart, Load Configuration, a setting that rebuilds the
+  copies) - by design; told him, offered "Empty the cache" + rebuild of the loaded organ's copies, not coded.
+  LESSON: the self-test render plays through a transmission AND an auxiliary copy - a test of crossfades / tails reads
+  "voices N" of the RENDER line first; and a recording of his is the first evidence to open (LibreRecordings).
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit

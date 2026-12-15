@@ -1480,6 +1480,8 @@ public:
             juce::String ownerStop;             // the name of the stop the rank belongs to (the voicing is the stop's)
             std::array<float, 128> voicingDb{}, toneDb{}, toneStartHz{};
             float attackGainDb = 0.0f, attackHoldMs = 0.0f, attackFadeMs = 0.0f;
+            std::array<float, 128> attackKeyMs{};   // 0.9.173 "Attack per key": < 0 the attack cut, > 0 the pipe speaks later
+            float attackCutFadeMs = 20.0f;
             std::array<double, 128> target{};   // per pipe: the pitch its files are brought to (MIDI semitones; NaN = none)
             std::array<float, 128> extra{};     // per pipe: undulation + temperament in cents (a filled pipe against its source)
             std::array<float, 128> undulation{};   // per pipe: the undulation's part of extra (cents)
@@ -2097,7 +2099,7 @@ private:
     std::atomic<float> tremulantSwapMs{ 180.0f };     // 0.9.150
     std::atomic<float> tremulantSwapCurve{ 1.0f };    // the exponent of that crossfade's gains (setTremulantSwapCurve)
     std::atomic<float> tremmedReleaseModelPercent{ 40.0f };
-    std::atomic<bool> releasePhaseAlign{ false };
+    std::atomic<bool> releasePhaseAlign{ true };   // 0.9.173: on by default
     std::atomic<bool> shortReleaseCrossfade{ true };   // 0.9.164
     std::atomic<float> windMaxEffect{ 1.0f };    // wind model strength 0..1
     std::atomic<int> fillGroupSize{ 12 };

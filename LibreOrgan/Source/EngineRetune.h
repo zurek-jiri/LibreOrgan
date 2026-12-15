@@ -701,6 +701,37 @@ namespace retune
     {
         if (pipe < 0 || pipe > 127 || w.frames <= 0) return false;
         bool changed = false;
+        // 0.9.173 "Attack per key" of the key, the value as set (the engine's random share of it and its repetition
+        // rules cannot be in a file). Below zero the attack is CUT: the file begins that far in (never beyond its
+        // half) with the "Attack cut fade-in" - first, so that the attack gain counts from the new beginning as it
+        // does when the engine plays; loops and markers move with the sound.
+        const auto moveMarks = [&w](int64_t by)
+        {
+            std::vector<Loop> kept;
+            for (auto loop : w.loops) { loop.start += by; loop.end += by; if (loop.start >= 0 && loop.end <= w.frames) kept.push_back(loop); }
+            w.loops = kept;
+            for (auto& cue : w.cues)
+            {
+                const auto moved = (uint32_t)juce::jlimit<int64_t>(0, juce::jmax<int64_t>(0, w.frames - 1), (int64_t)cue[5] + by);
+                if (cue[1] == cue[5]) cue[1] = moved;
+                cue[5] = moved;
+            }
+        };
+        const double attackMs = attack ? (double)r.attackKeyMs[(size_t)pipe] : 0.0;
+        if (attackMs < -0.005)
+        {
+            const int64_t cut = std::min(w.frames / 2, (int64_t)(-attackMs * 0.001 * w.sampleRate));
+            if (cut >= 1)
+            {
+                for (auto& channel : w.x) channel.erase(channel.begin(), channel.begin() + (std::ptrdiff_t)cut);
+                w.frames -= cut;
+                moveMarks(-cut);
+                const int64_t fade = std::min(w.frames, (int64_t)std::max(1.0, (double)r.attackCutFadeMs * 0.001 * w.sampleRate));
+                for (int64_t i = 0; i < fade; ++i)
+                    for (auto& channel : w.x) channel[(size_t)i] *= (double)i / (double)fade;
+                changed = true;
+            }
+        }
         const double db = (double)r.voicingDb[(size_t)pipe];
         if (std::abs(db) > 0.005) { w.scale(std::pow(10.0, db / 20.0)); changed = true; }
         const float tone = r.toneDb[(size_t)pipe];
@@ -724,6 +755,18 @@ namespace retune
                 for (auto& channel : w.x) channel[(size_t)i] *= gain;
             }
             changed = true;
+        }
+        // 0.9.173 "Attack per key" above zero: the pipe speaks that much later - silence before the sound.
+        if (attackMs > 0.005)
+        {
+            const int64_t wait = (int64_t)(attackMs * 0.001 * w.sampleRate);
+            if (wait >= 1)
+            {
+                for (auto& channel : w.x) channel.insert(channel.begin(), (size_t)wait, 0.0);
+                w.frames += wait;
+                moveMarks(wait);
+                changed = true;
+            }
         }
         return changed;
     }
@@ -831,6 +874,8 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
             else if (!rank->tuningInfoAvailable) { r.skip = true; r.skipWhy = "its files carry no usable pitch (smpl chunks)"; }
             r.ownerStop = stop->name;
             r.attackGainDb = stop->gainDb; r.attackHoldMs = stop->attackMs; r.attackFadeMs = stop->attackFadeoutMs;
+            r.attackKeyMs = stop->attackKeyMs;
+            r.attackCutFadeMs = attackCutFadeMs.load(std::memory_order_relaxed);
             for (int note = 0; note < 128; ++note)
             {
                 r.voicingDb[(size_t)note] = stop->db + stop->getNoteDb(note);
@@ -1157,11 +1202,14 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                 if (baked)
                 {
                     row.baked = true;
+                    row.framesOut = out.frames;   // 0.9.173: a cut or a delayed attack has another length
                     for (auto& rr : releaseRows) rr.baked = true;
                     if (row.note.startsWith("at its pitch already")) row.note = "at its pitch already";
                     row.note = (row.note.isEmpty() ? juce::String() : row.note + "; ") + "voicing baked in (" + num((double)r.voicingDb[(size_t)juce::jlimit(0, 127, u.note)], 1) + " dB"
                         + (std::abs(r.toneDb[(size_t)juce::jlimit(0, 127, u.note)]) > 0.005f ? ", treble " + num((double)r.toneDb[(size_t)juce::jlimit(0, 127, u.note)], 1) + " dB" : juce::String())
-                        + (std::abs(r.attackGainDb) > 0.005f ? ", attack gain " + num((double)r.attackGainDb, 1) + " dB" : juce::String()) + ")";
+                        + (std::abs(r.attackGainDb) > 0.005f ? ", attack gain " + num((double)r.attackGainDb, 1) + " dB" : juce::String())
+                        + (r.attackKeyMs[(size_t)juce::jlimit(0, 127, u.note)] < -0.005f ? ", attack cut by " + num(-(double)r.attackKeyMs[(size_t)juce::jlimit(0, 127, u.note)], 0) + " ms"
+                            : r.attackKeyMs[(size_t)juce::jlimit(0, 127, u.note)] > 0.005f ? ", speaks " + num((double)r.attackKeyMs[(size_t)juce::jlimit(0, 127, u.note)], 0) + " ms later" : juce::String()) + ")";
                 }
             }
             double peak = out.peak();
@@ -1320,6 +1368,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
                         if (baked)
                         {
                             row.baked = true;
+                            row.framesOut = out.frames;
                             for (auto& rr : releaseRows) rr.baked = true;
                             row.note << "; voicing of its key baked in (" << num((double)r.voicingDb[(size_t)juce::jlimit(0, 127, pipe)], 1) << " dB)";
                         }
@@ -1453,7 +1502,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
          << result.loopsRounded << " rounded plainly, " << result.loopsLost << " lost; " << result.loopsWorse << " with a seam more than 1 dB worse than before.\n"
          << "Files without any loop: " << result.withoutLoop << ". Overs repaired: " << result.repaired << ". Left as they are: " << result.skipped << ". Failed: " << result.failed << ".\n";
     if (options.bake)
-        text << "VOICING BAKED INTO THE FILES: " << result.baked << " file(s) - the stop's volume, volume and treble per key, attack gain and time (a filled pipe: its own key's).\n"
+        text << "VOICING BAKED INTO THE FILES: " << result.baked << " file(s) - the stop's volume, volume and treble per key, attack gain and time, attack per key (the cut or the delay as set; a filled pipe: its own key's).\n"
              << "The configuration that was loaded keeps those values and is NOT for these files any more: use the new one written beside it (its values are at zero).\n";
     text << "\n";
     for (const auto& folder : folders)

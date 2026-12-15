@@ -5345,7 +5345,9 @@ struct SamplerEngine::Impl
 
     // Publishes a copy of a just-prepared voice into the auxiliary route; the
     // sample-count fields follow the auxiliary device's rate.
-    void duplicateVoiceToAux(const Voice& v, int manual, double mainRate, double now, float busCents = 0.0f)
+    // 'releaseAlignStart' >= 0 (0.9.173): 'v' is a release that is put in phase with its attack and starts at that
+    // frame - the copy starts there too and follows the attack's own copy on the auxiliary route.
+    void duplicateVoiceToAux(const Voice& v, int manual, double mainRate, double now, float busCents = 0.0f, int64_t releaseAlignStart = -1)
     {
         const int mainIndex = v.routeIndex;
         Route* aux = auxRouteFor(manual, mainIndex, now);
@@ -5388,6 +5390,17 @@ struct SamplerEngine::Impl
         w.frozenExprRequested.store(v.frozenExprRequested.load(std::memory_order_relaxed), std::memory_order_relaxed);
         w.ctlReleasing = v.ctlReleasing;
         if (swapMode) w.pos = v.pos;   // 0.9.150: a voice started in its sustain at a tremulant switch - the copy too
+        if (releaseAlignStart >= 0)
+        {
+            w.pos = v.pos;
+            for (const auto& sounding : releasePitches)
+                if (sounding.stop == v.stop && sounding.rank == v.rank && sounding.note == v.note
+                    && sounding.voice < (uint32_t)poolSize && voices[(size_t)sounding.voice].routeIndex == w.routeIndex)
+                {
+                    prepareAlignment(w, sounding.voice, releaseAlignStart);
+                    break;
+                }
+        }
         if (v.fadingOut)   // release cutting already started on the original
         {
             w.fadingOut = true;
@@ -7897,6 +7910,7 @@ struct SamplerEngine::Impl
             v.rank = rank;
             v.routeIndex = routeIndex;
             v.bus = (uint8_t)bus;
+            int64_t alignStart = -1;   // 0.9.173: the frame the release starts at when it is to be put in phase (the auxiliary copy too)
             {
                 // The release starts at "Release played from" (above); a filled pipe's
                 // release copy at the trimmed milliseconds of its own setting at least (up
@@ -7912,8 +7926,19 @@ struct SamplerEngine::Impl
                 // 0.9.150, the option "Release starts in the phase of its attack" (off by default): the release
                 // begins up to one period of its fundamental later, where it is in phase with the attack it fades
                 // into (set when the route takes the voice).
+                // 0.9.173: on by default; the partner is the sounding voice of this pipe on THIS route (the first one
+                // found may be the auxiliary's copy or another route's - it was refused at the take).
                 if (attackFound && owner.releasePhaseAlign.load(std::memory_order_relaxed))
-                    prepareAlignment(v, attackVoice, (int64_t)skip);
+                {
+                    alignStart = (int64_t)skip;
+                    for (const auto& sounding : releasePitches)
+                        if (sounding.stop == stop && sounding.rank == rank && (int)sounding.note == pipe
+                            && sounding.voice < (uint32_t)poolSize && voices[(size_t)sounding.voice].routeIndex == routeIndex)
+                        {
+                            prepareAlignment(v, sounding.voice, alignStart);
+                            break;
+                        }
+                }
             }
             v.recordedTrem = stop->tremmedOfPtr != nullptr;   // 0.9.150: the model's share on the release of a recording
             v.sourceKey = (int16_t)sourceKey;
@@ -7971,11 +7996,15 @@ struct SamplerEngine::Impl
             {
                 const float cap = juce::jmax(8.0f, releaseSample->releaseDecayMs * 0.5f);
                 fadeInMs = juce::jmin(fadeInMs, (double)cap);
-                if (attackVoice != 0xffffffffu)
-                {
-                    auto& fadeOut = voices[(size_t)attackVoice].releaseFadeMsRequested;   // the sustain it replaces (asked for a moment ago)
-                    if (fadeOut.load(std::memory_order_relaxed) > cap) fadeOut.store(cap, std::memory_order_relaxed);
-                }
+                // The sustain it replaces (asked for a moment ago). 0.9.173: EVERY sounding voice of this pipe - the
+                // first alone left the auxiliary's copy (and a second route's voice) fading over the long time
+                // while its release came in over the short one: a bump or a gap there.
+                for (const auto& sounding : releasePitches)
+                    if (sounding.stop == stop && sounding.rank == rank && (int)sounding.note == pipe && sounding.voice < (uint32_t)poolSize)
+                    {
+                        auto& fadeOut = voices[(size_t)sounding.voice].releaseFadeMsRequested;
+                        if (fadeOut.load(std::memory_order_relaxed) > cap) fadeOut.store(cap, std::memory_order_relaxed);
+                    }
             }
             v.fadeInTotal = (uint32_t)juce::jmax(0.0, fadeInMs * 0.001 * rate);
             v.fadeInRemaining = v.fadeInTotal;
@@ -7999,7 +8028,7 @@ struct SamplerEngine::Impl
                 const double lengthMs = 1000.0 * (double)releaseSample->numFrames / releaseSample->sampleRate;
                 startFade(v, (float)(lengthMs * cutPercent / 100.0), rate, false);
             }
-            duplicateVoiceToAux(v, expressionManual, rate, now, busCents);
+            duplicateVoiceToAux(v, expressionManual, rate, now, busCents, alignStart);
             publishVoice(idx, route);
         };
         releaseRank(stop, 0);
@@ -8029,14 +8058,19 @@ struct SamplerEngine::Impl
     // The phase (radians) of the component at 'cyclesPerFrame' as it stands at frame 'at' of the sample's first
     // channel, read from two periods there (one for the deepest pipes); false when it cannot be told. Real-time
     // safe: stack buffers, decode16 / decode32 (packed samples alike).
-    static bool fundamentalPhaseAt(const Sample& s, int64_t at, double cyclesPerFrame, float& phaseOut) noexcept
+    // 0.9.173: 'at' is a position WITH its fraction (at 10 kHz a frame is a fifth of a period - the whole frame
+    // alone was up to 78 degrees off), the window is whole periods, two at least and 48 frames at least (two
+    // periods of a pipe above 6 kHz were fewer than 16 frames and the phase was refused: the top of a 1' stop was
+    // never aligned), pitches up to 0.45 of the sample's rate. 'framesRead' = what it cost (the callers' budget).
+    static bool fundamentalPhaseAt(const Sample& s, double at, double cyclesPerFrame, float& phaseOut, int* framesRead = nullptr) noexcept
     {
-        if (!(cyclesPerFrame > 1.0e-5) || cyclesPerFrame > 0.25 || s.numChannels <= 0) return false;
+        if (!(cyclesPerFrame > 1.0e-5) || cyclesPerFrame > 0.45 || s.numChannels <= 0 || !(at >= 0.0)) return false;
         constexpr int kMax = 4096;
-        int window = (int)std::llround(2.0 / cyclesPerFrame);
+        int window = (int)std::llround(juce::jmax(2.0, std::ceil(48.0 * cyclesPerFrame)) / cyclesPerFrame);
         if (window > kMax) window = (int)std::llround(1.0 / cyclesPerFrame);
-        if (window > kMax || window < 16 || s.numFrames < (int64_t)window) return false;
-        const int64_t from = juce::jlimit((int64_t)0, s.numFrames - (int64_t)window, at);
+        if (window > kMax || window < 8 || s.numFrames < (int64_t)window) return false;
+        if (framesRead != nullptr) *framesRead = window;
+        const int64_t from = juce::jlimit((int64_t)0, s.numFrames - (int64_t)window, (int64_t)at);
         float x[kMax];
         if (s.storesFloat) s.decode32(0, from, from + window, x);
         else
@@ -8058,9 +8092,14 @@ struct SamplerEngine::Impl
         }
         if (re * re + im * im < 1.0e-12) return false;
         // x[n] ~ A cos(w n + phi) counted from 'from': phi = atan2(im, re); at 'at' it has advanced by w (at - from).
-        phaseOut = (float)std::fmod(std::atan2(im, re) + w * (double)(at - from), juce::MathConstants<double>::twoPi);
+        phaseOut = (float)std::fmod(std::atan2(im, re) + w * (at - (double)from), juce::MathConstants<double>::twoPi);
         return true;
     }
+    // 0.9.173: what the alignments may read - a release of thousands of pipes at once must not hold the control
+    // thread or a device callback. Control thread: frames a second (a burst of 200 000 at most); a route: frames
+    // a block. A voice beyond it starts as it always did (in such a crowd nobody hears one pipe's crossfade).
+    double alignTokens = 200000.0, alignTokensAtMs = 0.0;
+    static constexpr int kAlignFramesPerBlock = 32768;
 
     // Control thread: 'v' (not published yet, starting at 'startFrame' of its sample) is to follow the sounding
     // voice 'partnerIndex' in phase. Nothing is set when a pitch is unknown.
@@ -8071,8 +8110,15 @@ struct SamplerEngine::Impl
         if (p.sample == nullptr || v.sample == nullptr) return;
         const double hzA = fundamentalHz(*p.sample), hzB = fundamentalHz(*v.sample);
         if (hzA <= 0.0 || hzB <= 0.0) return;
+        const double now = nowMs();
+        alignTokens = juce::jmin(200000.0, alignTokens + juce::jmax(0.0, now - alignTokensAtMs) * 4000.0);
+        alignTokensAtMs = now;
+        if (alignTokens <= 0.0) return;
         float phase = 0.0f;
-        if (!fundamentalPhaseAt(*v.sample, startFrame, hzB / v.sample->sampleRate, phase)) return;
+        int framesRead = 0;
+        const bool known = fundamentalPhaseAt(*v.sample, (double)startFrame, hzB / v.sample->sampleRate, phase, &framesRead);
+        alignTokens -= (double)framesRead;
+        if (!known) return;
         v.alignPartner = partnerIndex;
         v.alignPartnerOrder = p.creationOrder;
         v.alignPhase = phase;
@@ -8083,16 +8129,19 @@ struct SamplerEngine::Impl
     // The route's render thread, when it takes a new voice (no voice of this route is being rendered then, so the
     // partner stands still): the new voice starts up to one period later, where its fundamental has the partner's
     // phase - the two fade into each other without cancelling.
-    void alignAtTake(Voice& v) noexcept
+    void alignAtTake(Voice& v, int& budgetFrames) noexcept
     {
         const uint32_t index = v.alignPartner;
         v.alignPartner = 0xffffffffu;
-        if (index >= (uint32_t)poolSize || v.sample == nullptr) return;
+        if (index >= (uint32_t)poolSize || v.sample == nullptr || budgetFrames <= 0) return;
         const Voice& p = voices[index];
         if (p.state.load(std::memory_order_acquire) != VoiceActive || p.creationOrder != v.alignPartnerOrder
             || p.sample == nullptr || p.routeIndex != v.routeIndex) return;
         float phaseA = 0.0f;
-        if (!fundamentalPhaseAt(*p.sample, (int64_t)(p.pos >> 32), (double)v.alignFreqA, phaseA)) return;
+        int framesRead = 0;
+        const bool known = fundamentalPhaseAt(*p.sample, (double)p.pos / 4294967296.0, (double)v.alignFreqA, phaseA, &framesRead);
+        budgetFrames -= framesRead;
+        if (!known) return;
         double turns = ((double)phaseA - (double)v.alignPhase) / juce::MathConstants<double>::twoPi;
         turns -= std::floor(turns);
         const double skip = turns * (double)v.alignPeriod;
@@ -8626,6 +8675,7 @@ struct SamplerEngine::Impl
 
         // Take newly published voices.
         int added = 0;   // voices taken in this block (the discontinuity detector's debug line)
+        int alignBudget = kAlignFramesPerBlock;   // 0.9.173
         {
             uint32_t head = route.addHead.load(std::memory_order_relaxed);
             const uint32_t tail = route.addTail.load(std::memory_order_acquire);
@@ -8636,7 +8686,7 @@ struct SamplerEngine::Impl
                 ++head;
                 if (idx < (uint32_t)poolSize && route.active.size() < route.active.capacity())
                 {
-                    if (voices[idx].alignPartner != 0xffffffffu) alignAtTake(voices[idx]);   // 0.9.150: it takes over from a sounding voice - in its phase
+                    if (voices[idx].alignPartner != 0xffffffffu) alignAtTake(voices[idx], alignBudget);   // 0.9.150: it takes over from a sounding voice - in its phase
                     voices[idx].state.store(VoiceActive, std::memory_order_release);
                     route.active.push_back(idx);
                     ++added;

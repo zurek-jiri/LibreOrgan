@@ -19151,9 +19151,10 @@ void MainComponent::startRetune(bool write)
                     stop->gainDb = 0.0f;
                     stop->resetNoteDb();
                     stop->resetNoteTone();
+                    stop->attackKeyMs.fill(0.0f);   // 0.9.173: the cut / the delay of every key is in its file
                     ++stops;
                 }
-                CrashHandler::note("Retune: " + juce::String(stops) + " stop(s) have their volume, volume and treble per key and attack gain at zero for the new configuration - those are in the files now");
+                CrashHandler::note("Retune: " + juce::String(stops) + " stop(s) have their volume, volume, treble and attack per key and attack gain at zero for the new configuration - those are in the files now");
             }
             safeThis->savePortableConfiguration(target, midi);
             savedAs = target.getFullPathName();
@@ -31085,7 +31086,7 @@ void MainComponent::loadSettings()
     engine.setTremulantSwapCurve(tremulantSwapCurve);
     tremmedReleaseModelPercent = juce::jlimit(0.0f, 100.0f, (float)(double)parsed.getProperty("tremmedReleaseModelPercent", 40.0));
     engine.setTremmedReleaseModelPercent(tremmedReleaseModelPercent);
-    releasePhaseAlign = (bool)parsed.getProperty("releasePhaseAlign", false);
+    releasePhaseAlign = (bool)parsed.getProperty("releaseInPhase", true);   // 0.9.173: on by default, a key of its own (see the Editor row)
     engine.setReleasePhaseAlign(releasePhaseAlign);
     shortReleaseCrossfade = (bool)parsed.getProperty("shortReleaseCrossfade", true);   // 0.9.164
     engine.setShortReleaseCrossfade(shortReleaseCrossfade);
@@ -32133,7 +32134,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("tremulantSwapMs", tremulantSwapMs);     // 0.9.150
     obj->setProperty("tremulantSwapCurve", tremulantSwapCurve);
     obj->setProperty("tremmedReleaseModelPercent", tremmedReleaseModelPercent);
-    obj->setProperty("releasePhaseAlign", releasePhaseAlign);
+    obj->setProperty("releaseInPhase", releasePhaseAlign);
     obj->setProperty("shortReleaseCrossfade", shortReleaseCrossfade);   // 0.9.164
     {
         auto* publication = new juce::DynamicObject();   // 0.8.179: what the published README says, asked at the portable save
@@ -39908,7 +39909,9 @@ void MainComponent::showConfigurationEditor()
                 "moved - glides to the new level over this time (default 150 ms; 0 = at once). The time is for the sounding c1; "
                 "a deeper pipe takes 1.5 times as long per octave below it (a fast change thumps in the bass). Perspectives, "
                 "attack settings and random tuning apply from the next key. Travels with the organ.");
-            // 0.9.150 (the user): the release in the phase of its attack - an option, off by default.
+            // 0.9.150 (the user): the release in the phase of its attack - an option, off by default. 0.9.173: ON by
+            // default (key "releaseInPhase"; the old key is not read: it was saved "false" into every file while the
+            // option did nothing above 6 kHz) - a nearly pure high pipe cancelled itself in the crossfade (a click).
             addToggle("Release starts in the phase of its attack", o.releasePhaseAlign, [&o](bool state)
                 {
                     o.releasePhaseAlign = state;
@@ -39916,7 +39919,7 @@ void MainComponent::showConfigurationEditor()
                     o.saveSettings();
                 },
                 "On: a release sample starts up to one period of its fundamental later, where it is in phase with the sounding pipe it fades into - "
-                "the two cannot cancel each other during the crossfade. Off (default): the release starts at its beginning. Travels with the organ; the next key releases follow it.",
+                "the two cannot cancel each other during the crossfade (a click or a gap at the key's release, heard on high, nearly pure pipes). On by default. Off: the release starts at its beginning. Travels with the organ; the next key releases follow it.",
                 "Release starts in the phase of its attack");
             addToggle("Short releases: crossfade no longer than their decay", o.shortReleaseCrossfade, [&o](bool state)
                 {

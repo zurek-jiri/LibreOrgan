@@ -293,6 +293,12 @@ namespace EngineSelfTest
             SamplerEngine::setUnpackOldWay(true);
             report << "Packed samples unpacked the old way (ORGAN_UNPACK_OLD=1: the scalar decoder, whole blocks).\n";
         }
+        // ORGAN_RELEASE_PHASE=0 / 1: "Release starts in the phase of its attack" off / on (0.9.173, for A / B renders).
+        if (const char* env = std::getenv("ORGAN_RELEASE_PHASE"); env != nullptr)
+        {
+            engine.setReleasePhaseAlign(juce::String(env).getIntValue() != 0);
+            report << "Release starts in the phase of its attack: " << (juce::String(env).getIntValue() != 0 ? "on" : "off") << " (ORGAN_RELEASE_PHASE).\n";
+        }
         engine.setPerspectivePatterns(perspectivePatterns);
         engine.setIgnoredPatterns(ignoredPatterns);
         engine.setMaxPolyphony(100000);

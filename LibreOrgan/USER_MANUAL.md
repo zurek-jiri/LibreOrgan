@@ -2255,9 +2255,11 @@ from the next key. Travels with the organ.
 
 ### Release starts in the phase of its attack
 
-Off by default. On: a release sample starts up to one period of its
+On by default. A release sample starts up to one period of its
 fundamental later, where it is in phase with the sounding pipe it fades into -
-the two cannot cancel each other during the crossfade. Travels with the organ.
+the two cannot cancel each other during the crossfade (a click or a gap at
+the key's release, heard on high, nearly pure pipes). Off: the release starts
+at its beginning. Travels with the organ.
 
 ### Short releases: crossfade no longer than their decay
 
@@ -3294,7 +3296,9 @@ started from the command line, with no other LibreOrgan Sampler running:
   folders the configuration uses are replaced. The program closes at the end.
 - `LibreOrgan.exe --retune-bake "<configuration>"` - the same, and the
   voicing goes into the files: the stop's volume, volume and treble per key,
-  attack gain and time (a filled pipe takes its own key's). For files that
+  attack gain and time, attack per key - a cut attack begins that far into
+  the sound, a delayed one has silence before it, both by the value as set
+  (a filled pipe takes its own key's). For files that
   are to sound right outside LibreOrgan Sampler.
 
 The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder
