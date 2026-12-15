@@ -7488,6 +7488,7 @@ struct SamplerEngine::Impl
                     if (sampleToPlay == nullptr && wantsCopy) { sampleToPlay = rank->getNextAliasFreeSample(pipe); preShifted = pitchShiftMethod && sampleToPlay != nullptr; }
                     if (sampleToPlay == nullptr) sampleToPlay = rank->getNextSample(sampleNote);
                     if (sampleToPlay == nullptr) return;
+                    attackLayerCents = sampleToPlay->layerCents;   // 0.9.176: the sample's OWN figure (a key's takes differ; a copy has its source take's)
                     const int routeIndex = rank->routeByManual[(size_t)expressionManual];
                     if (routeIndex < 0 || routeIndex >= routeCount.load(std::memory_order_acquire)) return;
                     Route& route = *routes[(size_t)routeIndex];
@@ -7964,6 +7965,7 @@ struct SamplerEngine::Impl
             const Sample* releaseSample = rank->getNextReleaseSample(sampleNote, pipeSoundingTimeMs, attackVelocity, &routeOwner(stop)->velocityLayerDisabled,
                 pitchShiftMethod && pipe != sampleNote ? pipe : -1, &releasePreShifted, &releaseLayerCents, &releaseLayer);
             if (releaseSample == nullptr) return;
+            releaseLayerCents = releaseSample->layerCents;   // 0.9.176: this release file's own figure (the layer's was its first variant's)
             shiftCents = fullShiftCents - (releasePreShifted ? 100.0f * (float)(pipe - sampleNote) : 0.0f);
             const int routeIndex = rank->routeByManual[(size_t)expressionManual];
             if (routeIndex < 0 || routeIndex >= routeCount.load(std::memory_order_acquire)) return;
@@ -13361,6 +13363,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                         if (!copies.empty())
                         {
                             copyCacheHits.fetch_add(1, std::memory_order_relaxed);
+                            for (size_t v = 0; v < copies.size() && v < sources.size(); ++v) if (copies[v] != nullptr) copies[v]->layerCents = sources[v]->layerCents;   // 0.9.176
                             if (crossfade > 0.0) for (auto& copy : copies) applyCopyLoopCrossfade(*copy, crossfade);
                             if (releases) for (auto& copy : copies) noteReleaseDecay(*copy);   // 0.9.164
                             for (auto& copy : copies) packForLoad(*copy, stop->primaryManual, pipe, stop->tremmedManual >= 0, stop->storageSignature.endsWith(", packed"));
@@ -13421,6 +13424,8 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
                         catch (...) { copies[v] = nullptr; }   // out of memory: no copy for this variant
                     }
                 }
+                // 0.9.176: a copy is tuned as the take it was made of.
+                for (size_t v = 0; v < task.sources.size(); ++v) if (copies[v] != nullptr) copies[v]->layerCents = task.sources[v]->layerCents;
                 copies.erase(std::remove(copies.begin(), copies.end(), nullptr), copies.end());
                 if (copies.empty()) return;
                 if (releases && method >= 1) releaseLevelGain(rank, task.pipe, task.source, samplesByNote, copies);
@@ -18120,12 +18125,37 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             for (const auto& layer : rank->velocityLayers) velocityFilled.push_back(filled(layer.samplesByNote));
             for (const auto& layer : rank->releaseLayers) releaseFilled.push_back(filled(layer.samplesByNote));
             const bool plainFilled = filled(rank->samplesByNote);
-            int moved = 0;
-            float largest = 0.0f;
+            int moved = 0, takesApart = 0;
+            float largest = 0.0f, largestTake = 0.0f;
             for (int note = 0; note < 128; ++note)
             {
                 const auto& plain = rank->samplesByNote[(size_t)note];
                 const float reference = plain.empty() || !plainFilled ? std::numeric_limits<float>::quiet_NaN() : inFile(plain[0].get());
+                // 0.9.176 SEVERAL FILES OF ONE KEY (the user's Principal 8: 060-C at -54 cents and 060-C_bis at -34,
+                // played in turn, each given the key's ONE correction - with "Equal at 440 Hz" one sounded 10 cents
+                // under the target and the other 10 above): the key's tuning is that of the MEAN of its takes
+                // (rd.notes below), so every take carries what brings ITS OWN pitch to that mean, and every
+                // variant of a velocity layer or a release what brings its own chunk to the mean of the plain
+                // takes' chunks. One take a key: the figures are what they were. The voice takes the sample's
+                // own figure (Sample::layerCents); a filled pipe's copy inherits its source take's.
+                float referenceOfTakes = reference;
+                {
+                    double sum = 0.0, sumInFile = 0.0;
+                    int count = 0, countInFile = 0;
+                    for (const auto& s : plain)
+                    {
+                        if (s != nullptr && std::isfinite(s->smplPitch)) { sum += (double)s->smplPitch; ++count; }
+                        if (const float p = inFile(s.get()); std::isfinite(p)) { sumInFile += (double)p; ++countInFile; }
+                    }
+                    if (plainFilled && countInFile > 0) referenceOfTakes = (float)(sumInFile / (double)countInFile);
+                    for (const auto& s : plain)
+                    {
+                        if (s == nullptr) continue;
+                        const float cents = count >= 2 && std::isfinite(s->smplPitch) ? (float)((sum / (double)count - (double)s->smplPitch) * 100.0) : 0.0f;
+                        s->layerCents = std::abs(cents) < 0.05f ? 0.0f : cents;
+                        if (std::abs(cents) > 2.0f) { ++takesApart; largestTake = std::max(largestTake, std::abs(cents)); }
+                    }
+                }
                 auto offsetOf = [&](const std::vector<std::unique_ptr<Sample>>& variants, bool layerFilled)
                 {
                     float cents = 0.0f;
@@ -18135,7 +18165,14 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                         if (std::isfinite(own)) cents = (reference - own) * 100.0f;
                     }
                     if (std::abs(cents) < 0.05f) cents = 0.0f;
-                    for (const auto& s : variants) if (s != nullptr) s->layerCents = cents;
+                    for (const auto& s : variants)
+                    {
+                        if (s == nullptr) continue;
+                        float ownCents = cents;
+                        if (layerFilled && std::isfinite(referenceOfTakes))
+                            if (const float own = inFile(s.get()); std::isfinite(own)) ownCents = (referenceOfTakes - own) * 100.0f;
+                        s->layerCents = std::abs(ownCents) < 0.05f ? 0.0f : ownCents;
+                    }
                     if (std::abs(cents) > 5.0f) { ++moved; largest = std::max(largest, std::abs(cents)); }
                     return cents;
                 };
@@ -18144,6 +18181,10 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 for (size_t i = 0; i < rank->releaseLayers.size(); ++i)
                     rank->releaseLayers[i].layerCents[(size_t)note] = offsetOf(rank->releaseLayers[i].samplesByNote[(size_t)note], releaseFilled[i]);
             }
+            if (takesApart > 0)
+                CrashHandler::note("Tuning " + rank->name + (rank->perspective.isNotEmpty() ? " [" + rank->perspective + "]" : juce::String())
+                    + ": " + juce::String(takesApart) + " file(s) of keys with several takes stand more than 2 cents off their key's mean (up to "
+                    + juce::String(largestTake, 1) + " c) - with \"Equal at 440 Hz\" every take is tuned by its own pitch; without it each plays as recorded");
             if (moved > 0)
                 CrashHandler::note("Tuning " + rank->name + (rank->perspective.isNotEmpty() ? " [" + rank->perspective + "]" : juce::String())
                     + ": " + juce::String(moved) + " velocity-layer / release sample(s) whose smpl chunk names another pitch than the pipe's plain attack"

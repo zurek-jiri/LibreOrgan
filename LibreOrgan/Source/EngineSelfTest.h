@@ -604,10 +604,16 @@ namespace EngineSelfTest
                         engine.setAttackCutKeepsStart(parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0);
                         report << "RENDER: the cut beginning still sounds: " << (parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0 ? "on" : "off") << "\n";
                     }
+                    // |440: "Equal at 440 Hz" on for the stop (0.9.176: the takes of one key by their own pitch).
+                    if (parts[i] == "440")
+                    {
+                        engine.setStopTuneTo440(target, true);
+                        report << "RENDER: Equal at 440 Hz on\n";
+                    }
                     // |pure: no random detune, no tremulant, no pipe coupling - the kernel alone.
                     if (parts[i] == "pure")
                     {
-                        engine.setStopRandomPitchError(target, 0.0f, false);
+                        engine.setStopRandomPitchError(target, 0.0f, true);   // 0.9.176: the table drawn anew (it kept the load's 4 cents: unseen without "Equal at 440 Hz", where the recorded deviation covers it)
                         for (int m = 0; m < divisions; ++m) engine.setManualTremulant(m, false, 4.4f, 8.0f, 260.0f);
                         report << "RENDER: pure (no random detune, no tremulant, no coupling)\n";
                     }

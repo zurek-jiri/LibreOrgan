@@ -12,6 +12,21 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.176] - 2026-12-15
+
+### Fixed
+- **Several files of one key (takes played in turn) kept their own tuning even with "Equal at 440 Hz".** The tuning
+  was counted per KEY - from the mean of the takes' pitches - and every take got that one correction: a key whose
+  two files stand 20 cents apart (a Principal 8: 060-C at -54 cents, 060-C_bis at -34) sounded 10 cents under the
+  target at one stroke and 10 above at the next; in that stop 10 of 54 keys had takes more than 5 cents apart. Now
+  every file carries what brings its own pitch to the key's mean, and with "Equal at 440 Hz" every take sounds at
+  the target. Without that mode nothing changes: an attack plays as it is recorded (the rule of 0.9.137).
+- **Releases of such keys:** every release file is tuned by its own smpl chunk too (the layer's figure was that of
+  its first file, for all of them). With "Equal at 440 Hz" a release lands on the target whichever take was
+  sounding; without it the release follows the take that was sounding, as before. A stop with one file a key - and
+  the releases tuned by the sound (0.9.142, 0.9.144) - is tuned exactly as it was.
+- A filled pipe's copy is tuned as the take it was made of.
+
 ## [0.9.175] - 2026-12-15
 
 ### Changed

@@ -5649,6 +5649,32 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   zpracuj hned a dej na gitHub"): commit 4bec906, tag v0.9.175, CI green on all five at the first attempt, five
   archives, Intel mac "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.175.exe is the LOCAL build; the Editor row
   pictured (right after "Attack cut fade-in").
+  0.9.176 (15 Dec 2026, the user: "Když jsou v rejstříku dva samply na klávesu, a mají různá ladění, tak se ladění při
+  440Hz nesrovná??? ... Oprav to! A jak to bude s relesema"; LOCAL, not pushed - his word): THE CAUSE (from the code):
+  the tuning is per KEY - rd.notes takes the MEAN smplPitch of the key's takes (samplesByNote[note] = the round-robin
+  variants) - and every take got that one correction; Voice::layerCents was 0 for a plain take. His novavwes\
+  Principal8_Slozeny (takes.py / takes2.py in %TEMP%\retune_survey read the chunks): 060-C -54.1 c, 060-C_bis -34.5;
+  28 of 54 keys have several takes: 14 under 2 c apart, 4 at 2-5, 5 at 5-10, 5 over 10 (key 46: 29.5 c). NOW (the
+  layer block of computeTuning440): every plain take's `Sample::layerCents` = (mean of the takes' smplPitch - its own)
+  x 100 (0 with one take); every variant of a velocity layer / release = (mean of the plain takes' inFile pitch - its
+  OWN inFile pitch) x 100 (was the FIRST variant's figure for all); the per-note arrays `layer.layerCents[note]`
+  (the trigger of the 0.9.142 sound measurement and its tables) are computed as before (plain[0] against
+  variants[0]) - a stop with one file a key is tuned to the last digit as it was. The voice takes
+  `sampleToPlay->layerCents` (attack: also its attackLayerCents, so WITHOUT 440 an attack still plays as recorded -
+  his 0.9.137 rule; I had proposed to pull the takes to their mean there and took it back) and
+  `releaseSample->layerCents`; a filled pipe's copy inherits its source take's figure (the build lambda before the
+  erase of nulls, and the cache hit: copies[v] <-> sources[v]). Log "Tuning X: N file(s) of keys with several takes
+  stand more than 2 cents off their key's mean ...". Self-test render option `|440` (setStopTuneTo440), and `|pure`
+  now REGENERATES the random table (regenerate was false: the load's 4 c stayed - unseen without 440, where the
+  recorded deviation covers it by the 0.9.55 ceiling rule; it cost me four renders: residuals of +1.7 / +3.3 c that
+  changed from run to run WERE the Random tuning error, not the fix). TESTS (make_takes.py: F:\temp\takes_test\A and
+  \B = a 4' sine stop 30 c under 440, key 60 with takes at -30 / -10 c and the other way round; make_takes_rel.py:
+  tree C with rel99999 whose FIRST release file is the SECOND take's; render_key.ps1 -Key 60 -Stop octave -Opts
+  "440|pure"; freq_of.py / held_rel.py <target Hz> <wav>): A and B with 440: +0.00 c both (the same takes at -10 /
+  +10 before, by the code); without 440: -30.00 / -10.00 as recorded; C with 440: held 0.00, after the release 0.00;
+  C without: -30.00 / -30.00 (the -10 c release file follows the sounding take; 0.9.175 gives the same in THIS case,
+  its fault needs the second take sounding - the hook plays one stroke: NOT tested). NOT done: a release is still
+  picked in turn, not the one recorded with the sounding take (offered to him: pairing by file name).
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
