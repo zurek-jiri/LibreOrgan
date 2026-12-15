@@ -5616,7 +5616,10 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   103 -> 100 % new; smooth, cause not looked at). SELF-TEST TIMING SCARE: 0.9.174's tutti read 0.374 / 0.379 ms a
   block against 0.298 of 0.9.173 an hour before - the 0.9.173 exe run again right after gave 0.381 (10-note chord
   0.217 both): the MACHINE had changed (the user's DAW and TotalMix were open), not the code. The interleaved A / B
-  rule again: never compare a timing with a figure of another hour.
+  rule again: never compare a timing with a figure of another hour. RELEASED on his word ("dej to na gitHub, tohle
+  je dobrý"): main b38d8c9 (0.9.168-0.9.174 in one push), tag v0.9.174, CI green on all five at the first attempt,
+  five archives, Intel mac "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.174.exe is the LOCAL build. The real
+  retune write is still his to run; `--retune-write` / `--retune-bake` were never run from the real command line.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
