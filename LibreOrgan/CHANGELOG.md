@@ -12,6 +12,31 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.170] - 2026-12-15
+
+### Fixed
+- **Filled pipes of compound stops had their ranks out of balance.** The formant filter of a filled pipe drew the
+  sound's envelope as if a partial stood at every multiple of the fundamental. A Carillon, a Cornet, a mixture - and
+  a stopped pipe with its weak even harmonics - have none at many of them; the envelope fell into every such gap, and
+  the filter, moving those valleys, cut some partials by up to 18 dB and raised others by up to 12 (measured on a
+  Carillon's pipe filled from a fifth below: the Terz rank 8 dB down, a harmonic of the 4' rank 16 dB up; an Octave 8'
+  the same way came out with the smooth slope intended). The envelope now runs over the partials that really sound:
+  a gap, or a weak partial between two strong ones, no longer pulls it down; every sounding partial holds its level
+  0.6 of the way to the sounding partials beside it (it was: to the next multiple of the fundamental); and the
+  lowest partial that sounds is left alone, as the fundamental always was (a Carillon's file is named by its 8' key
+  and sounds from the octave up). Measured after it: the Carillon's two ranks within 0.3 dB of each other, a
+  Cornet's five ranks an octave up within +3 / -3.5 dB (it was +8 / -16), the Octave 8' exactly as before. What
+  stays: a strong partial right before a steep fall of the spectrum is still lowered when the pipe is filled from
+  far away (a mixture's 1' rank a fifth up: 6 to 7 dB) - that is the formant rule itself; *Formants* at 100 % switches
+  it off for a stop. The filled pipes cache is built anew by itself.
+
+### Added
+- **Roman Sowa's displays by his new message** (MIDI panels > Text displays, the kind "Sowa, new protocol"): as many
+  lines as the display shows (1 to 8), every line in the colour of the thing it shows and in a font size of its own
+  (1 to 5), each line sent by itself when it changes. The bar items (swell, crescendo, loading, level) are bars the
+  display draws itself (so far the large display only), their size set on the card. The screen is cleared when
+  everything is sent anew. The other kinds of Sowa's displays keep the standard display message.
+
 ## [0.9.169] - 2026-12-14
 
 ### Fixed

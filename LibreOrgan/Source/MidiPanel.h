@@ -160,6 +160,43 @@ inline juce::MidiMessage lcdFrame(int address, int colour, const juce::String& l
 
 inline juce::MidiMessage clearFrame() { const juce::uint8 data[] = { 0xf0, 0x7d, 0x02, 0xf7 }; return juce::MidiMessage(data, 4); }
 
+// 0.9.170 ROMAN SOWA'S NEW DISPLAY MESSAGE (his "gen. 2"): F0 00 20 7A 7C <display id 0-127> <text> F7, the text
+// interlaced with control bytes: 1 n = go to text line n (from 1), 2 c = text colour (0RRGGGBB), 3 = clear the
+// screen, 4 n = font size 1-5, 11 = next line and the rest of this one filled with the background, 31 s p = a
+// horizontal bar of size s (1-127) filled p per cent (the large display only). Not used: 5 / 6 (pixel positions,
+// unused by the displays yet), 7 (background colour), 10. The codes of his first generation are never sent.
+// One message per line: font, line, colour, the text or the bar, fill to the end. Our display address = id + 1.
+inline int sowaColour(int code)
+{
+    static const int rgb[] = { 0x29, 0x7f, 0x60, 0x1c, 0x7c, 0x03, 0x63, 0x1f };   // dim grey, white, red, green, yellow, blue, magenta, cyan
+    return rgb[juce::jlimit(0, 7, code)];
+}
+
+inline juce::MidiMessage sowaLine(int address, int lineNumber, int font, int colour, const juce::String& text, int barPercent, int barSize, bool clearFirst)
+{
+    std::vector<juce::uint8> d{ 0xf0, 0x00, 0x20, 0x7a, 0x7c, (juce::uint8) juce::jlimit(0, 127, address - 1) };
+    if (clearFirst) d.push_back(3);
+    d.push_back(4); d.push_back((juce::uint8) juce::jlimit(1, 5, font));
+    d.push_back(1); d.push_back((juce::uint8) juce::jlimit(1, 127, lineNumber));
+    d.push_back(2); d.push_back((juce::uint8) sowaColour(colour));
+    if (barPercent >= 0)
+    {
+        d.push_back(31); d.push_back((juce::uint8) juce::jlimit(1, 127, barSize)); d.push_back((juce::uint8) juce::jlimit(0, 100, barPercent));
+    }
+    else
+    {
+        const auto plain = asciiOf(text);
+        for (int i = 0; i < plain.length() && i < 120; ++i)
+        {
+            const int c = (int) plain[i];
+            if (c >= 32 && c < 127) d.push_back((juce::uint8) c);   // everything under 32 is a command of the display
+        }
+    }
+    d.push_back(11);
+    d.push_back(0xf7);
+    return juce::MidiMessage(d.data(), (int) d.size());
+}
+
 inline juce::MidiMessage variable7(int id, int value)
 {
     const juce::uint8 data[] = { 0xf0, 0x7d, 0x1b, (juce::uint8) (id & 127), (juce::uint8) juce::jlimit(0, 127, value), 0xf7 };
@@ -225,7 +262,7 @@ struct Position
 struct LineItem { juce::String item = "blank", text; int division = 1; };
 // A line of a display. With further things in "more" the line shows the one of them all that changed last
 // (Swell I and Swell II on one line, crescendo and combination on another).
-struct Line : LineItem { std::vector<LineItem> more; };
+struct Line : LineItem { std::vector<LineItem> more; int font = 2; };   // font: the size 1-5 of a line of a Sowa display of the new protocol
 // A mark at the side of a display (Sowa's KWIKAMO has eight, each lit by a MIDI note): a state of the program.
 struct Mark { juce::String item = "none"; Msg out; };   // none | ready | recording | set | clipping | crescendo | loading | messages
 // 0.9.166 A display has a KIND: 0 any display of two lines of 16, 1 Sowa MiDisp (2 x 16, the backlight takes the
@@ -235,15 +272,19 @@ struct Mark { juce::String item = "none"; Msg out; };   // none | ready | record
 struct Display
 {
     int address = 0, kind = 0;
+    // 0.9.170 kind 4 = a Sowa display spoken to by his new message (sowaLine): `rows` lines (1-8), every line its
+    // own colour (the colour of the thing it shows) and font size; a bar item is a drawn bar of `barSize`.
+    int rows = 2, barSize = 100;
     std::vector<Line> lines = std::vector<Line>(2);
     std::vector<Mark> marks;
-    int lineCount() const { return kind == 3 ? 8 : 2; }
+    int lineCount() const { return kind == 3 ? 8 : kind == 4 ? juce::jlimit(1, 8, rows) : 2; }
     int addressCount() const { return kind == 3 ? 4 : 1; }
     void fit() { lines.resize((size_t) lineCount()); marks.resize(kind == 3 ? 8u : 0u); }
 };
 inline const juce::StringArray& displayKindNames()
 {
-    static const juce::StringArray names{ "Display, 2 x 16", "Sowa MiDisp - 2 x 16, backlight", "Sowa MiDisp3 / MiDisp3C - colour label", "Sowa KWIKAMO - 8 x 16, 8 marks" };
+    static const juce::StringArray names{ "Display, 2 x 16", "Sowa MiDisp - 2 x 16, backlight", "Sowa MiDisp3 / MiDisp3C - colour label", "Sowa KWIKAMO - 8 x 16, 8 marks",
+                                          "Sowa, new protocol - colour and font size per line, bars" };
     return names;
 }
 struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; };   // crescendo | swell | master | combination | loading
@@ -268,6 +309,8 @@ struct Panel
     std::vector<juce::String> captions;             // and its caption (for the dialog)
     std::vector<bool> lit;
     std::map<int, juce::String> displaySent, variableSent;
+    std::map<int, juce::String> sowaSent;            // a display of Sowa's new protocol: address x 16 + line -> "colour|font|text" as sent last
+    std::set<int> sowaCleared;                       // the addresses of such displays whose screen was cleared since everything was sent anew
     struct LineSeen { juce::String text; juce::int64 stamp = 0; bool known = false; };
     std::map<juce::int64, LineSeen> lineSeen;       // a line with several things: each thing's text as seen last and when it changed
     juce::int64 lineStamp = 0;
@@ -769,6 +812,7 @@ public:
                     line.item = v.getProperty("item", "blank").toString();
                     line.text = v.getProperty("text", {}).toString();
                     line.division = (int) v.getProperty("division", 1);
+                    line.font = juce::jlimit(1, 5, (int) v.getProperty("font", 2));
                     line.more.clear();
                     if (const auto* more = v.getProperty("more", {}).getArray())
                         for (auto& m : *more)
@@ -785,7 +829,9 @@ public:
                     {
                         MidiPanel::Display display;
                         display.address = (int) d.getProperty("address", 0);
-                        display.kind = juce::jlimit(0, 3, (int) d.getProperty("kind", 0));
+                        display.kind = juce::jlimit(0, 4, (int) d.getProperty("kind", 0));
+                        display.rows = juce::jlimit(1, 8, (int) d.getProperty("rows", 2));
+                        display.barSize = juce::jlimit(1, 127, (int) d.getProperty("barSize", 100));
                         display.fit();
                         for (int n = 0; n < display.lineCount(); ++n)
                             readLine(d.getProperty(juce::Identifier("line" + juce::String(n + 1)), {}), display.lines[(size_t) n]);
@@ -870,6 +916,7 @@ public:
                 o->setProperty("item", line.item);
                 if (line.text.isNotEmpty()) o->setProperty("text", line.text);
                 o->setProperty("division", line.division);
+                if (line.font != 2) o->setProperty("font", line.font);
                 if (!line.more.empty())
                 {
                     juce::Array<juce::var> more;
@@ -891,6 +938,7 @@ public:
                 auto* d = new juce::DynamicObject();
                 d->setProperty("address", display.address);
                 if (display.kind != 0) d->setProperty("kind", display.kind);
+                if (display.kind == 4) { d->setProperty("rows", display.rows); d->setProperty("barSize", display.barSize); }
                 for (int n = 0; n < (int) display.lines.size(); ++n)
                     d->setProperty(juce::Identifier("line" + juce::String(n + 1)), writeLine(display.lines[(size_t) n]));
                 if (!display.marks.empty())
@@ -1144,7 +1192,10 @@ public:
                 for (auto& position : panel.positions) if (position.address > 0) blank.push_back(MidiPanel::lcdFrame(position.address, 0, {}, {}));
                 for (auto& display : panel.displays)
                     if (display.address > 0)
+                    {
+                        if (display.kind == 4) { const juce::uint8 clear[] = { 0xf0, 0x00, 0x20, 0x7a, 0x7c, (juce::uint8) juce::jlimit(0, 127, display.address - 1), 3, 0xf7 }; blank.push_back(juce::MidiMessage(clear, 8)); continue; }
                         for (int a = 0; a < display.addressCount(); ++a) blank.push_back(MidiPanel::lcdFrame(display.address + a, 0, {}, {}));
+                    }
                 if (!blank.empty()) sender.post(panel.port, 2, {}, std::move(blank));
             }
             std::vector<juce::MidiMessage> marksOff;
@@ -1714,6 +1765,8 @@ private:
         panel.mutedUntil.assign(n, 0.0);
         panel.valueSent.assign(panel.values.size(), -1);
         panel.displaySent.clear();
+        panel.sowaSent.clear();
+        panel.sowaCleared.clear();
         panel.markSent.clear();
         panel.identifyUntil.clear();
         panel.variableSent.clear();
@@ -1899,6 +1952,15 @@ private:
     void identifyDisplay(Panel& panel, const MidiPanel::Display& display)
     {
         if (display.address <= 0 || !panel.labels) return;
+        if (display.kind == 4)
+        {
+            panel.identifyUntil[display.address] = juce::Time::getMillisecondCounterHiRes() + 3000.0;
+            for (int l = 0; l < 8; ++l) panel.sowaSent.erase(display.address * 16 + l);
+            panel.sowaSent[display.address * 16] = "1|2|Display " + juce::String(display.address);
+            sender.post(panel.port, 2, {}, { MidiPanel::sowaLine(display.address, 1, 2, 1, "Display " + juce::String(display.address), -1, 100, true) });
+            CrashHandler::note("MIDI panel \"" + panel.name + "\": display " + juce::String(display.address) + " shows its address");
+            return;
+        }
         for (int a = 0; a < display.addressCount(); ++a)
         {
             const int address = display.address + a;
@@ -1970,12 +2032,70 @@ private:
         return {};
     }
 
+    // 0.9.170 a bar item as per cent for a display that draws bars itself; -1 = no bar now (text instead)
+    int barPercentOf(const MidiPanel::LineItem& thing) const
+    {
+        const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, thing.division);
+        if (thing.item == "crescendoBar") return juce::jlimit(0, 100, juce::roundToInt(owner.crescendoPosition * 100.0));
+        if (thing.item == "swellBar") return juce::jlimit(0, 100, juce::roundToInt(owner.expressionTargetPositions[(size_t) division].load() * 100.0));
+        if (thing.item == "loadingBar")
+            return owner.activeFolderLoader != nullptr ? juce::jlimit(0, 100, juce::roundToInt(juce::jmax(0.0f, MidiPanel::loadProgress().load()) * 100.0f)) : -1;
+        if (thing.item == "level")
+        {
+            float db = -100.0f; bool clipNow = false, clipLatched = false;
+            owner.outputMeterState(db, clipNow, clipLatched);
+            return clipNow ? -1 : juce::jlimit(0, 100, juce::roundToInt((db + 48.0f) / 48.0f * 100.0f));
+        }
+        return -1;
+    }
+
+    // 0.9.170 A Sowa display of the new protocol: every line is sent by itself, when it changed, in the colour of
+    // the thing it shows and in its own font size; a bar item is a bar the display draws. The first time after
+    // everything is sent anew the screen is cleared and all lines go in one piece.
+    void sendSowaDisplay(Panel& panel, const MidiPanel::Display& display, bool meters)
+    {
+        const int address = display.address;
+        const auto identify = panel.identifyUntil.find(address);
+        if (identify != panel.identifyUntil.end())
+        {
+            if (juce::Time::getMillisecondCounterHiRes() < identify->second) return;   // it shows its own address now
+            panel.identifyUntil.erase(identify);
+            panel.sowaCleared.erase(address);
+        }
+        const bool first = panel.sowaCleared.count(address) == 0;
+        std::vector<juce::MidiMessage> all;
+        for (int l = 0; l < (int) display.lines.size() && l < 8; ++l)
+        {
+            const auto& line = display.lines[(size_t) l];
+            const int key = address * 16 + l;
+            const bool slow = lineHasMeter(line);
+            const auto sent = panel.sowaSent.find(key);
+            if (!first && slow && !meters && sent != panel.sowaSent.end()) continue;   // meters: four times a second
+            const MidiPanel::LineItem* thing = nullptr;
+            const auto text = shownLine(panel, address, l, line, &thing);
+            const int colour = thing != nullptr ? colours.ofItem(*thing) : 0;
+            const int bar = thing != nullptr && text.trim().isNotEmpty() ? barPercentOf(*thing) : -1;
+            const auto state = juce::String(colour) + "|" + juce::String(line.font) + "|" + (bar >= 0 ? "\x01" + juce::String(bar) : text);
+            if (!first && sent != panel.sowaSent.end() && sent->second == state) continue;
+            panel.sowaSent[key] = state;
+            const auto message = MidiPanel::sowaLine(address, l + 1, line.font, colour, text, bar, display.barSize, first && all.empty());
+            if (first) all.push_back(message);
+            else sender.post(panel.port, slow ? 3 : 2, "S" + juce::String(address) + "." + juce::String(l), { message });
+        }
+        if (first)
+        {
+            panel.sowaCleared.insert(address);
+            if (!all.empty()) sender.post(panel.port, 2, {}, std::move(all));
+        }
+    }
+
     void sendDisplays(Panel& panel, bool meters)
     {
         if (!panel.labels) return;
         for (auto& display : panel.displays)
         {
             if (display.address <= 0) continue;
+            if (display.kind == 4) { sendSowaDisplay(panel, display, meters); continue; }
             // a display of several addresses (KWIKAMO: four) is so many displays of two lines in a row
             for (int a = 0; a < display.addressCount() && a * 2 + 1 < (int) display.lines.size(); ++a)
             {

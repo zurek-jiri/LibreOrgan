@@ -1742,6 +1742,11 @@ static const char* const kManualText_part8 =
     "lit by a MIDI note and telling a state: everything ready, recording, Set,\n"
     "clipping. They hang on his master controller (MRG2, MIDI128, MBBS) with its\n"
     "MIDI merger switched off (#972); a display with the ID 00 has the address 1.\n"
+    "The kind *Sowa, new protocol* speaks his newer message: choose how many\n"
+    "lines the display shows, a font size (1 to 5) for every line, and each line\n"
+    "takes the colour of the thing it shows; a bar item (swell, crescendo,\n"
+    "loading, level) is a bar the display draws itself - so far the large display\n"
+    "only - of the *bar size* set on the card.\n"
     "\n"
     "**Pedals, faders, bars.** The same things as a number by a MIDI message - for\n"
     "what shows no text or is moved by hand. An LED bar or a number display:\n"
@@ -1813,13 +1818,13 @@ static const char* const kManualText_part8 =
     "stops; compare on the lowest keys of a reed extension.\n"
     "\n"
     "- **Resampling**: the sample played faster or slower, like a tape. Exact,\n"
+    ;
+static const char* const kManualText_part9 =
     "  nothing to build - but an octave down lasts twice as long and the timbre\n"
     "  moves fully with the pitch. (An upward resampled pipe loses 0.1 dB of\n"
     "  level and treble per semitone to sound like a pipe of its pitch.)\n"
     "- **Pitch shift**: a copy built in the background - resampled with the best\n"
     "  filter, the formants moved back by the stop's *Formants* value, loops on\n"
-    ;
-static const char* const kManualText_part9 =
     "  whole periods, loudness matched, the release's decay laid out to the\n"
     "  source's duration. The attack still speaks at the resampled speed.\n"
     "- **Pitch shift + time stretch**: the same copy, the attack (downwards) and\n"
@@ -2015,13 +2020,13 @@ static const char* const kManualText_part9 =
     "\n"
     "The whole organ, -60 to +12 dB (default -18). Lower it when a full\n"
     "registration clips.\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "### Global pitch\n"
     "\n"
     "-200 to +200 cents (default 0) on top of the temperament, for playing with\n"
     "instruments tuned elsewhere than a1 = 440 Hz.\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "### Sustain fade-out on key release\n"
     "\n"
@@ -2217,13 +2222,13 @@ static const char* const kManualText_part10 =
     "this setting says.\n"
     "\n"
     "### Replace pipes off by more than\n"
+    ;
+static const char* const kManualText_part11 =
     "\n"
     "How far a pipe's recorded pitch may lie from its key before the pipe counts\n"
     "as a faulty sample (default 200 cents). Beyond it the pipe is switched off\n"
     "and filled from its neighbours; its thumb turns green and the tooltip says\n"
     "so. Travels with the organ. A release or a velocity layer whose recorded\n"
-    ;
-static const char* const kManualText_part11 =
     "pitch lies further than this from its pipe's attack is not believed: it is\n"
     "tuned like the attack.\n"
     "\n"
@@ -2419,13 +2424,13 @@ static const char* const kManualText_part11 =
     "### Combinations hold the voicing of the stops\n"
     "\n"
     "Off by default: a combination switches on and off, as on an organ. On: it\n"
+    ;
+static const char* const kManualText_part12 =
     "also stores and recalls the voicing of the stops and transmissions that are\n"
     "on in it - stop volume, attack gain and time, random tuning, release\n"
     "crossfade, the perspective boxes, volume / treble / attack per key, the\n"
     "voicing of their recordings with a tremulant, and which rows of a stop folder\n"
     "are on - so one combination can change\n"
-    ;
-static const char* const kManualText_part12 =
     "the colour and the strength of the same stops, which no pipe organ can. A\n"
     "combination stored while this was off holds no voicing and changes none.\n"
     "\n"
@@ -2621,13 +2626,13 @@ static const char* const kManualText_part12 =
     "\n"
     "### Ignore MIDI velocity (organ keys)\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "On by default: every key is a full stroke - no velocity fade-in or treble\n"
     "cut, always the top velocity layer. Off for a stop with velocity layers you\n"
     "want to play by touch.\n"
     "\n"
     "### Bass octave layout\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
@@ -2823,13 +2828,13 @@ static const char* const kManualText_part13 =
     "What the program has to tell after an action - a tree found, folders\n"
     "replaced, what a merge did, what the load left out - no longer interrupts\n"
     "you with a box: the texts are collected quietly under **Messages** in the\n"
+    ;
+static const char* const kManualText_part14 =
     "*About & licences...* window (the entry above the manual), and a button\n"
     "*Messages: N new* in the top bar opens that entry while some are unread. Questions,\n"
     "warnings and the polyphony report still come as boxes.\n"
     "\n"
     "## 9.2 The activity log\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "Everything the program does at a coarse level - devices opened, divisions\n"
     "loaded, builds of the copies, the memory and disk figures of every load - is\n"
@@ -3025,13 +3030,13 @@ static const char* const kManualText_part14 =
     "stays); the Hauptwerk stop name becomes the alias, without its footage (the\n"
     "caption's footage is the sounding one). A configuration whose rows an older\n"
     "import named with the prefix is renamed the same way when it loads, every\n"
+    ;
+static const char* const kManualText_part15 =
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
     "Messages says so, and Save Configuration keeps the new names. A capital follows a division mark\n"
     "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
-    ;
-static const char* const kManualText_part15 =
     "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
     "noted as a sample location. An import report with everything the plan\n"
     "decided is written to `ImportReports` in the settings folder.\n"
@@ -3227,13 +3232,13 @@ static const char* const kManualText_part15 =
     "The program keeps its own index of every archive you choose (a walk of the\n"
     "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
+    ;
+static const char* const kManualText_part16 =
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
     "is read straight from the volumes; a packed one is unpacked from its own\n"
     "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
-    ;
-static const char* const kManualText_part16 =
     "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
     "through a second reader (unarr) after the first fails, logged once. A\n"
     "configuration never names an archive: every path is a disk path, and a folder\n"

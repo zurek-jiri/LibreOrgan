@@ -5415,6 +5415,66 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   displays also answer the standard F0 7D 01 message. Plan read into the code: a display kind of its own in
   MidiPanel.h (lines 1-8, font, drawn bars, per-line colour of the thing shown, each changed line sent as
   [4 f][1 n][2 c] text [11]), the card's second header row in MidiPanelDialog.h, the mock's processSysEx.
+  15 Dec 2026 (his questions, NOTHING coded, the write still without his yes): he fixed BW mixtura5x 089-F himself
+  (attack smpl 88.3500, release 88.3519 = the organ's own tuning, -65 c like its neighbours; the attack has 0 loops
+  now -> it will be listed) and emptied the filled-pipes cache. THE FORMANT FILTER ON COMPOUND STOPS, MEASURED
+  (%TEMP%\retune_survey\formant_cmp.py <source wav> <fill wav> <semitones>: per partial of the source the level of
+  the fill at x ratio, and the medians of the gaps): RW carillon 084-C -> 091-G_fill (+7): 2f +1.7 dB, 4f +15.6,
+  5f (the Terz rank) -8.1, 6f -13.3, 8f -9.7, 10f -15.5 = the two ranks' balance moved by 10 dB; the noise in the
+  gaps +12 / -17 dB and under the lowest partial +4 dB, all at -72..-98 dB (inaudible - my "raises what lies
+  between" is true and harmless; the harm is the partials). HW Octava 8 the same keys: 0 .. -7 dB falling smoothly
+  to 10 kHz (the intended tilt). CAUSE in the code: `spectralEnvelope` joins the peaks by a running maximum over
+  +-0.6 x f0 (f0 = the chunk's pitch = the 8' base) - it expects a partial at EVERY multiple; where a compound stop
+  has none (3f, 4f weak, 7f) the envelope falls to the floor, and moveSpectralEnvelope moves those valleys over the
+  partials (-18..+12 dB, then the loudness match lifts all by ~3.5 dB). By the code the same threatens stopped
+  pipes (weak even harmonics) - NOT measured. PROPOSED to him: the envelope = the upper hull over the partials that
+  really sound (peaks found; a partial more than ~6 dB under the line between its neighbours is left out of the
+  hull, gaps never enter), interpolated in dB over log frequency; check = formant_cmp on Carillon (smooth tilt) and
+  Octava (within 1 dB of today). The fix belongs BEFORE the real write (fills are baked into files). Sowa gen. 2:
+  a proposal given (type "Roman Sowa, new protocol", lines 1-8, font per line, colour per line = the thing's,
+  bars by byte 31, clear at start, the mock reads it) - wait for his word; one build 0.9.170 for both.
+  0.9.170 (15 Dec 2026, his word: "udělej všecko. Šetři tokeny. Jdu spát. Ostré přeladění nespouštěj, spustím
+  sám" - THE REAL WRITE IS HIS TO RUN, never mine; LOCAL commit, not pushed): (1) FORMANT FILTER, three steps, each
+  measured (the linear hull through the tops alone was NOT enough: Terz still -7 dB): `spectralEnvelope(..., double*
+  lowestTopBin)`: partials found (local maxima within 0.35 x f0, 15 dB over the 20th percentile of +-1.5 f0; only
+  when f0 >= 8 bins of the 8192 FFT, else the old way), pruned (a local minimum more than 6 dB under the chord of
+  its neighbours, dB over log f, worst first), every top's plateau = 0.6 of the way to the TOPS beside it (first /
+  last: 0.6 f0), laid over the old running maximum, then the old smoothing with the OLD reach 0.6 f0 (a reach of
+  0.6 of the gap bled the fall behind a top back under it); moveSpectralEnvelope: the "fundamental" under which
+  nothing is corrected (share 0, full an octave above) = the lowest top within 30 dB of the strongest when it lies
+  over 1.5 x the chunk's f0 (a Carillon's file names its 8' key and sounds from 2f: its 4' rank got +6.4 dB).
+  %TEMP%\retune_survey\env_port.py <source wav> <semitones> <follow share> = the envelope and the gain per partial
+  computed OUTSIDE the program, old and new (it reproduced the measured fills to 0.5 dB: use it before any build).
+  MEASURED on fills written anew (retune_test2, +7 unless said): RW Carillon 2f +0.3 / 4f +0.1 / 5f +0.3 (was +1.7 /
+  +15.6 / -8.1), 6f -10.1, 8f -5.8; Octava 8 IDENTICAL to 0.9.169; CornetNad +12: 2f +1.6, 3f +2.9, 5f +1.2, 6f -3.4,
+  8f +0.2, 10f -12.3; HW Mixtura: 3f +0.8, 4f +1.3, 6f -0.8, 8f -5.8, 10f +5.5, 12f -6.9. WHAT STAYS (told him): a
+  strong partial right before a fall of the spectrum is lowered when the shift exceeds its plateau = the formant rule
+  itself; by the port a Gedackt's weak 2f / 3f change by 2-3 dB (2f pruned: -7.6 instead of -4.4) - not measured in
+  the program; BW Carillon 095-B fill lost 3 of its 4 loops (seam after above -6 dB; they were -31 dB with the old
+  balance - the Terz at 9.9 kHz is 8 dB stronger now; fitLoop finds no lag within its +-15 frames that fits both
+  ranks, loops.csv "seam before = true = after -5.1"; where the builder's refineLoopsForPeriod puts such a loop was
+  NOT read). A TOP = within 40 dB of the strongest partial: without that the self-test said WRONG on its flute
+  ("formants follow 0 % -> 100 %: centroid 4226 -> 4183": a peak of the noise far up had taken the last real
+  partial's plateau to itself; the port in double did NOT show it - the port is no proof for weak partials, the
+  self-test is; ORGAN_COPY_DEBUG=1 now logs "Envelope: f0 ..., tops (multiple of f0 : dB) ..."). With it the
+  self-test is 81 lines / 35 OK / 0 WRONG and the flute's figures equal 0.9.169's; kerneltest exit 0. THE REAL DRY
+  RUN with the final build (F:\temp\preladeni_zkouska_0170, tree 14 988 files / 10 421 478 298 bytes and the
+  configuration unchanged): 74 folders, 3845 + 3845 to resample, 436 fills, loops 15 116 (0 rounded, 8 lost - the
+  five of before + BW Carillon 095-B x 3 -, 43 worse), 5 files without a loop (Octava 045-A_instable_Check_release,
+  HIS mixtura5x 089-F which has 0 loops now and its fill 096-C, flageolet fills 093 and 095), 0 overs, 0 failed.
+  copyParametersKey "v6". OFFERED, not coded:
+  compound stops always by plain transposition, or "equal gain for the strongest tops" (would flatten reeds).
+  (2) SOWA'S NEW MESSAGE: MidiPanel.h `sowaColour`, `sowaLine(address, line, font, colour, text, barPercent, barSize,
+  clearFirst)`, Display kind 4 (`rows` 1-8, `barSize` 1-127 default 100, JSON "rows" / "barSize"), `Line::font`
+  (1-5, default 2, JSON "font"), `Panel::sowaSent` (address x 16 + line -> "colour|font|text", a bar = \x01 + per
+  cent) and `sowaCleared`, `sendSowaDisplay` (first time after a send-all: [3] + every line in one unkeyed post; then
+  a line by itself under the key "S<address>.<line>"), `barPercentOf` (crescendoBar, swellBar, loadingBar, level),
+  identify and the end's clear; MidiPanelDialog.h DisplayCard `sowa`, `rows`, `barSize`, `fonts`, `lineColours`;
+  the mock decodes F0 00 20 7A 7C (log "STATE sowa2 <address> line N font F colour XX 'text' | bar P %"; a KWIKAMO
+  element at that address draws it). RUN against the mock (%TEMP%\midi0170\panels.json, mock acts "send|BF 03 33"
+  = swell I 40 %): four lines in their colours and fonts, the line of two swells changing colour, the bar "1F 50 32",
+  "Display 41", the clear at the quit; the card pictured. NOT run: a real Sowa display (how many characters a line
+  holds at a font size is not in his e-mail; the bar's size unit is unknown), a real mouse on the new combos.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit

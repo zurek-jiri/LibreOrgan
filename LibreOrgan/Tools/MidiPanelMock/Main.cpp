@@ -127,6 +127,11 @@ struct Element
     int type = tab;
     juce::String texts[4];       // a KWIKAMO's four displays of two lines
     bool marks[8] = {};          // and its eight marks
+    // Sowa's new display message (F0 00 20 7A 7C id text F7): eight lines, each with its colour byte (0RRGGGBB),
+    // font size and - instead of text - a bar (per cent, -1 = none); shown by a KWIKAMO element once such a message came
+    bool gen2 = false;
+    juce::String lines2[8];
+    int colours2[8] = { 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f }, fonts2[8] = { 2, 2, 2, 2, 2, 2, 2, 2 }, bars2[8] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     bool isLabel() const { return type == tab || type == textDisplay || type == midisp || type == midisp3; }
     bool hasAddress() const { return isLabel() || type == kwikamo; }
     int velocity = 0;            // pads: the colour last sent to it (the note's velocity / the controller's value)
@@ -292,7 +297,23 @@ public:
                 g.drawText("KWIKAMO  ID " + juce::String(e.address - 1).paddedLeft('0', 2) + "-" + juce::String(e.address + 2).paddedLeft('0', 2) + "   marks " + e.in.text() + " ...",
                            e.bounds.reduced(6, 1), juce::Justification::topLeft, false);
                 g.setFont(mono); g.setColour(juce::Colour(0xffebebeb));
-                for (int k = 0; k < 4; ++k)
+                for (int l = 0; e.gen2 && l < 8; ++l)
+                {
+                    const int c = e.colours2[l];
+                    g.setColour(juce::Colour((juce::uint8) (((c >> 5) & 3) * 85), (juce::uint8) (((c >> 2) & 7) * 255 / 7), (juce::uint8) ((c & 3) * 85)));
+                    const juce::Rectangle<int> row(e.bounds.getX() + 30, e.bounds.getY() + 18 + l * 18, e.bounds.getWidth() - 60, 18);
+                    if (e.bars2[l] >= 0)
+                    {
+                        g.drawRect(row.reduced(0, 4));
+                        g.fillRect(row.reduced(0, 4).withWidth(row.getWidth() * e.bars2[l] / 100));
+                    }
+                    else
+                    {
+                        g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 9.0f + 2.0f * (float) e.fonts2[l], juce::Font::bold)));
+                        g.drawText(e.lines2[l], row, juce::Justification::centredLeft, false);
+                    }
+                }
+                for (int k = 0; !e.gen2 && k < 4; ++k)
                 {
                     const auto text = e.texts[k].paddedRight(' ', 32);
                     g.drawText(text.substring(0, 16), e.bounds.getX() + 30, e.bounds.getY() + 18 + k * 36, e.bounds.getWidth() - 60, 18, juce::Justification::centredLeft, false);
@@ -1025,6 +1046,57 @@ private:
                 repaint();
             }
             return model + ": " + (d[6] == 1 ? "programmer mode" : "live mode") + (launchpad == 1 && d[4] != 0x0c ? "   (not for this one)" : "");
+        }
+        if (n >= 5 && d[0] == 0x00 && d[1] == 0x20 && d[2] == 0x7a && d[3] == 0x7c)   // Roman Sowa's new display message
+        {
+            const int address = d[4] + 1;
+            int line = 1, font = -1, colour = -1, bar = -1;
+            bool cleared = false;
+            juce::String text, summary;
+            std::vector<std::tuple<int, int, int, int, juce::String, bool>> rows;   // line, font, colour, bar, text, filled to its end
+            auto commit = [&](bool filled)
+            {
+                if (text.isNotEmpty() || bar >= 0 || filled) rows.emplace_back(line, font, colour, bar, text, filled);
+                text.clear(); bar = -1;
+            };
+            for (int i = 5; i < n; ++i)
+            {
+                const int b = d[i];
+                if (b == 1 && i + 1 < n) { commit(false); line = d[++i]; }
+                else if (b == 2 && i + 1 < n) colour = d[++i];
+                else if (b == 3) { commit(false); cleared = true; rows.clear(); }
+                else if (b == 4 && i + 1 < n) font = d[++i];
+                else if ((b == 5 || b == 6) && i + 2 < n) i += 2;
+                else if (b == 7 && i + 1 < n) ++i;
+                else if (b == 10) { commit(false); ++line; }
+                else if (b == 11) { commit(true); ++line; }
+                else if (b == 31 && i + 2 < n) { bar = d[i + 2]; i += 2; }
+                else if (b >= 32) text << juce::String::charToString((juce::juce_wchar) b);
+                else summary << " [unknown command " << b << "]";
+            }
+            commit(false);
+            for (auto& e : elements)
+            {
+                if (!e.hasAddress() || e.address != address) continue;
+                e.gen2 = true;
+                if (cleared) for (int l = 0; l < 8; ++l) { e.lines2[l].clear(); e.bars2[l] = -1; }
+                for (auto& [rowLine, rowFont, rowColour, rowBar, rowText, filled] : rows)
+                {
+                    if (rowLine < 1 || rowLine > 8) continue;
+                    const int l = rowLine - 1;
+                    if (rowFont >= 1) e.fonts2[l] = rowFont;
+                    if (rowColour >= 0) e.colours2[l] = rowColour;
+                    e.bars2[l] = rowBar;
+                    e.lines2[l] = filled || rowText.length() >= e.lines2[l].length() ? rowText : rowText + e.lines2[l].substring(rowText.length());
+                }
+                if (e.type != Element::kwikamo) e.text = e.lines2[0].paddedRight(' ', 16).substring(0, 16) + e.lines2[1];
+                repaint(e.bounds);
+            }
+            if (cleared) logLine("STATE sowa2 " + juce::String(address) + " cleared");
+            for (auto& [rowLine, rowFont, rowColour, rowBar, rowText, filled] : rows)
+                logLine("STATE sowa2 " + juce::String(address) + " line " + juce::String(rowLine) + " font " + juce::String(rowFont) + " colour "
+                        + juce::String::toHexString(juce::jmax(0, rowColour)).paddedLeft('0', 2) + (rowBar >= 0 ? " bar " + juce::String(rowBar) + " %" : " '" + rowText + "'") + (filled ? " fill" : ""));
+            return "Sowa display " + juce::String(address) + " (new protocol): " + juce::String((int) rows.size()) + " line(s)" + (cleared ? ", screen cleared" : "") + summary;
         }
         if (n < 2 || d[0] != 0x7d) return "SysEx of another maker (" + juce::String(n) + " bytes)";
         if (d[1] == 0x02 && n == 2)

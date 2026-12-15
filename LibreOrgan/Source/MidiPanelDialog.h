@@ -357,6 +357,12 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
         juce::StringArray shown;                        // what the display shows now, line by line
         int shownColour = 0;
         bool blackAndWhite = false;
+        // 0.9.170 a Sowa display of the new protocol: how many lines, the size of its bars, a font size per line
+        bool sowa = false;
+        juce::ComboBox rows;
+        juce::TextEditor barSize;
+        juce::OwnedArray<juce::ComboBox> fonts;
+        juce::Array<int> lineColours;                   // the colour of every line as sent (such a display only)
 
         int thingsOfLine(int line) const { int n = 0; for (auto* t : things) if (t->line == line) ++n; return n; }
         int linesHeight() const { int h = 0; for (int l = 0; l < lineCount; ++l) h += titleHeight + thingStep * thingsOfLine(l) + 4; return h; }
@@ -375,11 +381,19 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
             kind.setBounds(head.removeFromLeft(310)); head.removeFromLeft(10);
             identify.setBounds(head.removeFromLeft(150));
             remove.setBounds(head.removeFromRight(28));
+            if (sowa)
+            {
+                head.removeFromLeft(10);
+                rows.setBounds(head.removeFromLeft(90));
+                head.removeFromLeft(66);                                         // "bar size"
+                barSize.setBounds(head.removeFromLeft(46));
+            }
             const int thingsWidth = juce::jmin(660, r.getWidth() - previewWidth - 24);
             int y = headerHeight;
             for (int l = 0; l < lineCount; ++l)
             {
                 if (l < adds.size()) adds[l]->setBounds(r.getX() + 62, y + 1, 26, 24);
+                if (l < fonts.size()) fonts[l]->setBounds(r.getX() + thingsWidth - 96, y + 1, 96, 24);
                 y += titleHeight;
                 for (auto* t : things) if (t->line == l) { t->setBounds(r.getX() + 34, y, thingsWidth - 34, 28); y += thingStep; }
                 y += 4;
@@ -401,7 +415,8 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
             g.setColour(juce::Colours::white); g.setFont(boldFont);
             g.drawText("Display", 14, 8, 64, 28, juce::Justification::centredLeft, false);
             g.setColour(juce::Colours::lightgrey); g.setFont(smallFont);
-            g.drawText(lineCount > 2 ? "first of 4" : "address", 12 + 66 + 64 + 6, 8, 68, 28, juce::Justification::centredLeft, false);
+            g.drawText(lineCount > 2 && !sowa ? "first of 4" : "address", 12 + 66 + 64 + 6, 8, 68, 28, juce::Justification::centredLeft, false);
+            if (sowa) g.drawText("bar size", barSize.getX() - 62, 8, 58, 28, juce::Justification::centredRight, false);
             int y = headerHeight;
             for (int l = 0; l < lineCount; ++l)
             {
@@ -428,8 +443,11 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
             g.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), big ? 22.0f : 15.0f, juce::Font::bold)));
             g.setColour(blackAndWhite ? juce::Colour(0xffebebeb) : colourOfCode(shownColour == 0 ? 1 : shownColour).withAlpha(shownColour == 0 && !blackAndWhite ? 0.35f : 1.0f));
             for (int l = 0; l < lineCount; ++l)
+            {
+                if (sowa) g.setColour(colourOfCode(l < lineColours.size() && lineColours[l] != 0 ? lineColours[l] : 1).withAlpha(l < lineColours.size() && lineColours[l] != 0 ? 1.0f : 0.35f));
                 g.drawText(l < shown.size() ? shown[l] : juce::String(), screen.getX() + 14, screen.getY() + (big ? 8 + l * 28 : 6 + l * 16), screen.getWidth() - 20, big ? 26 : 16,
                            juce::Justification::centredLeft, false);
+            }
             g.setColour(juce::Colours::lightgrey); g.setFont(smallFont);
             g.drawText("what it shows now", screen.getX(), screen.getBottom() + 2, screen.getWidth(), 20, juce::Justification::centred, false);
             if (!markItems.isEmpty())
@@ -1027,8 +1045,22 @@ private:
             commit(card->address, [display](const juce::String& text) { if (auto* d = display()) d->address = juce::jlimit(0, 16384, text.getIntValue()); });
             card->kind.onChange = [this, display, card]
             {
-                if (auto* d = display()) { d->kind = juce::jlimit(0, 3, card->kind.getSelectedItemIndex()); d->fit(); host().changed(); rebuildLater(); }
+                if (auto* d = display()) { d->kind = juce::jlimit(0, 4, card->kind.getSelectedItemIndex()); d->fit(); host().changed(); rebuildLater(); }
             };
+            card->sowa = shape.kind == 4;
+            if (card->sowa)
+            {
+                card->addAndMakeVisible(card->rows);
+                card->addAndMakeVisible(card->barSize);
+                for (int n = 1; n <= 8; ++n) card->rows.addItem(n == 1 ? juce::String("1 line") : juce::String(n) + " lines", n);
+                card->rows.setTooltip("How many lines of text the display shows at the font sizes chosen below.");
+                card->barSize.setTooltip("The size of a drawn bar (1 to 127), as the display counts it. Bars are drawn for the bar items - swell, crescendo, loading, level - and, so far, by the large display only.");
+                card->rows.onChange = [this, display, card]
+                {
+                    if (auto* d = display()) { d->rows = juce::jlimit(1, 8, card->rows.getSelectedItemIndex() + 1); d->fit(); host().changed(); rebuildLater(); }
+                };
+                commit(card->barSize, [display](const juce::String& text) { if (auto* d = display()) d->barSize = juce::jlimit(1, 127, text.getIntValue()); });
+            }
             card->identify.onClick = [this, display] { auto* q = panel(); if (auto* d = display()) if (q != nullptr) host().showDisplayAddress(*q, *d); };
             card->remove.onClick = [this, i]
             {
@@ -1042,6 +1074,14 @@ private:
             for (int l = 0; l < shape.lineCount(); ++l)
             {
                 auto lineOf = [display, l]() -> MidiPanel::Line* { auto* d = display(); return d != nullptr && l < (int) d->lines.size() ? &d->lines[(size_t) l] : nullptr; };
+                if (card->sowa)
+                {
+                    auto* font = card->fonts.add(new juce::ComboBox());
+                    card->addAndMakeVisible(font);
+                    for (int n = 1; n <= 5; ++n) font->addItem("Font " + juce::String(n), n);
+                    font->setTooltip("The font size of this line, 1 (the smallest) to 5.");
+                    font->onChange = [this, lineOf, font] { if (auto* line = lineOf()) { line->font = juce::jlimit(1, 5, font->getSelectedItemIndex() + 1); host().changed(); } };
+                }
                 auto* plus = card->adds.add(new juce::TextButton("+"));
                 card->addAndMakeVisible(plus);
                 plus->getProperties().set("testName", "more " + juce::String(i + 1) + " " + juce::String(l + 1));   // ORGAN_TEST_MOUSE
@@ -1243,7 +1283,14 @@ private:
                 auto* card = displayRows[i];
                 const auto& d = p->displays[(size_t) i];
                 setEditor(card->address, juce::String(d.address));
-                card->kind.setSelectedItemIndex(juce::jlimit(0, 3, d.kind), juce::dontSendNotification);
+                card->kind.setSelectedItemIndex(juce::jlimit(0, 4, d.kind), juce::dontSendNotification);
+                if (card->sowa)
+                {
+                    card->rows.setSelectedItemIndex(juce::jlimit(1, 8, d.rows) - 1, juce::dontSendNotification);
+                    setEditor(card->barSize, juce::String(d.barSize));
+                    for (int l = 0; l < card->fonts.size() && l < (int) d.lines.size(); ++l)
+                        card->fonts[l]->setSelectedItemIndex(juce::jlimit(1, 5, d.lines[(size_t) l].font) - 1, juce::dontSendNotification);
+                }
                 for (auto* row : card->things)
                 {
                     if (row->line >= (int) d.lines.size()) continue;
@@ -1304,6 +1351,26 @@ private:
             const auto& d = p->displays[(size_t) i];
             juce::StringArray lines;
             int colour = 0;
+            if (d.kind == 4)
+            {
+                // a Sowa display of the new protocol: every line as sent, "colour|font|text" (a bar: \x01 and its per cent)
+                juce::Array<int> lineColours;
+                for (int l = 0; l < d.lineCount(); ++l)
+                {
+                    const auto sent = p->sowaSent.find(d.address * 16 + l);
+                    const auto state = sent != p->sowaSent.end() ? sent->second : juce::String();
+                    auto text = state.fromFirstOccurrenceOf("|", false, false).fromFirstOccurrenceOf("|", false, false);
+                    if (text.startsWithChar((juce::juce_wchar) 1)) text = MidiPanel::barText(text.substring(1).getIntValue() / 100.0, 16);
+                    lines.add(text);
+                    lineColours.add(state.getIntValue());
+                }
+                if (lines != card->shown || lineColours != card->lineColours)
+                {
+                    card->shown = lines; card->lineColours = lineColours;
+                    card->repaint(card->previewBounds());
+                }
+                continue;
+            }
             for (int a = 0; a < d.addressCount(); ++a)
             {
                 const auto sent = p->displaySent.find(d.address + a);
@@ -1329,7 +1396,8 @@ private:
         {
             int things = 0;
             for (auto& line : p->displays[(size_t) i].lines) things += 1 + (int) line.more.size();
-            rowsChanged = displayRows[i]->things.size() != things || displayRows[i]->lineCount != p->displays[(size_t) i].lineCount();
+            rowsChanged = displayRows[i]->things.size() != things || displayRows[i]->lineCount != p->displays[(size_t) i].lineCount()
+                          || displayRows[i]->sowa != (p->displays[(size_t) i].kind == 4);
         }
         if (rowsChanged) { rebuildRows(); resized(); }
         if (tab == 1) refreshPreviews();

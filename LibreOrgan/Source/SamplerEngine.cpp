@@ -11005,8 +11005,11 @@ namespace
     // the sustained part, its harmonic peaks joined by a running maximum over one
     // harmonic spacing (f0) and smoothed. What lies between the harmonics - the
     // body of the sound, the formants - is this envelope.
-    std::vector<float> spectralEnvelope(const std::vector<float>& mono, double rate, double f0Hz, int order)
+    // lowestTopBin (when given): the bin of the lowest partial that really sounds - the lowest top within 30 dB of the
+    // strongest one - or 0 when none was found (0.9.170).
+    std::vector<float> spectralEnvelope(const std::vector<float>& mono, double rate, double f0Hz, int order, double* lowestTopBin = nullptr)
     {
+        if (lowestTopBin != nullptr) *lowestTopBin = 0.0;
         const int n = 1 << order, bins = n / 2 + 1;
         std::vector<float> acc((size_t)bins, 0.0f);
         const int length = (int)mono.size();
@@ -11040,9 +11043,87 @@ namespace
             for (int k = juce::jmax(0, b - radius); k <= juce::jmin(bins - 1, b + radius); ++k) m = juce::jmax(m, acc[(size_t)k]);
             env[(size_t)b] = m;
         }
-        // Smoothed in dB (two box passes of the same radius: a triangle).
         std::vector<float> db((size_t)bins);
         for (int b = 0; b < bins; ++b) db[(size_t)b] = 20.0f * std::log10(juce::jmax(1.0e-9f, env[(size_t)b]));
+        // 0.9.170 THE SPACING OF THE PARTIALS THAT REALLY SOUND. The joining above expects a partial at every multiple
+        // of f0 and gives each a plateau of +- 0.6 f0. A compound stop (Carillon: 2f and 5f with their own harmonics;
+        // Cornet, mixtures) and a stopped pipe (weak even harmonics) have none at many multiples: the envelope fell
+        // to the noise in every such gap, a rank's fundamental high up had a plateau of a few per cent only, and the
+        // formant filter, moving all that, cut some partials by up to 18 dB and raised others by 12 (measured on a
+        // Carillon's filled pipe a fifth up: 4f +15.6 dB, the Terz rank 5f -8.1, 6f -13.3, 10f -15.5; an Octave 8'
+        // the same way: a smooth 0 .. -7 dB). A gap is no formant. So: the partials that really sound are found
+        // (peaks 15 dB over the floor around them); a partial that is a local minimum among its neighbours and more
+        // than 6 dB under the straight line (dB over log frequency) between them is left out, the worst one first,
+        // until none is; what stays are the tops. Each top gets its plateau as before - 0.6 of the way - but of the
+        // way to the tops BESIDE IT, not to the next multiple of f0. Where the
+        // partials stand on every multiple and fall off evenly (a plain stop) that is the same envelope as before.
+        const double harmonicBins = juce::jmax(20.0, f0Hz) / binHz;
+        if (harmonicBins >= 8.0)
+        {
+            std::vector<float> mag((size_t)bins);
+            for (int b = 0; b < bins; ++b) mag[(size_t)b] = 20.0f * std::log10(juce::jmax(1.0e-9f, acc[(size_t)b]));
+            const int reach = juce::jmax(2, (int)(0.35 * harmonicBins));
+            const int around = juce::jmax(8, (int)(1.5 * harmonicBins));
+            struct Node { double bin; float db; };
+            std::vector<Node> nodes;
+            std::vector<float> window;
+            for (int b = juce::jmax(reach, (int)(0.6 * harmonicBins)); b < bins - reach; ++b)
+            {
+                bool peak = true;
+                for (int k = 1; k <= reach && peak; ++k) peak = mag[(size_t)b] >= mag[(size_t)(b - k)] && mag[(size_t)b] > mag[(size_t)(b + k)];
+                if (!peak) continue;
+                window.assign(mag.begin() + juce::jmax(0, b - around), mag.begin() + juce::jmin(bins, b + around + 1));
+                const size_t low = window.size() / 5;   // the floor: what a fifth of the bins around lies under
+                std::nth_element(window.begin(), window.begin() + (std::ptrdiff_t)low, window.end());
+                if (mag[(size_t)b] >= window[low] + 15.0f) nodes.push_back({ (double)b, mag[(size_t)b] });
+                b += reach;
+            }
+            // Only what stands within 40 dB of the strongest partial is a top: a peak of the noise far up took the last
+            // real partial's plateau all the way to itself, and the partials under it lost their slope (the self-test's
+            // flute: the filter did nothing any more above its 4th partial).
+            if (!nodes.empty())
+            {
+                float strongest = nodes.front().db;
+                for (const auto& node : nodes) strongest = juce::jmax(strongest, node.db);
+                nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [strongest](const Node& node) { return node.db < strongest - 40.0f; }), nodes.end());
+            }
+            auto under = [&](size_t i)   // how far node i lies under the line between its neighbours (dB; <= 0 when it is no local minimum)
+            {
+                const auto& l = nodes[i - 1]; const auto& m = nodes[i]; const auto& r = nodes[i + 1];
+                if (m.db >= l.db || m.db >= r.db) return 0.0f;
+                const double t = std::log(m.bin / l.bin) / std::log(r.bin / l.bin);
+                return (float)((double)l.db + ((double)r.db - (double)l.db) * t) - m.db;
+            };
+            while (nodes.size() >= 3)
+            {
+                size_t worst = 0; float depth = 6.0f;
+                for (size_t i = 1; i + 1 < nodes.size(); ++i) { const float d = under(i); if (d > depth) { depth = d; worst = i; } }
+                if (worst == 0) break;
+                nodes.erase(nodes.begin() + (std::ptrdiff_t)worst);
+            }
+            static const bool debugTops = juce::SystemStats::getEnvironmentVariable("ORGAN_COPY_DEBUG", {}).isNotEmpty();
+            if (debugTops)
+            {
+                juce::String text;
+                for (size_t i = 0; i < nodes.size() && i < 24; ++i) text << " " << juce::String(nodes[i].bin / harmonicBins, 2) << ":" << juce::roundToInt(nodes[i].db);
+                CrashHandler::note("Envelope: f0 " + juce::String(f0Hz, 1) + " Hz (" + juce::String(harmonicBins, 1) + " bins), tops (multiple of f0 : dB)" + text);
+            }
+            if (lowestTopBin != nullptr && !nodes.empty())
+            {
+                float strongest = nodes.front().db;
+                for (const auto& node : nodes) strongest = juce::jmax(strongest, node.db);
+                for (const auto& node : nodes) if (node.db >= strongest - 30.0f) { *lowestTopBin = node.bin; break; }
+            }
+            for (size_t i = 0; i < nodes.size(); ++i)
+            {
+                const double below = i > 0 ? nodes[i].bin - nodes[i - 1].bin : harmonicBins;
+                const double above = i + 1 < nodes.size() ? nodes[i + 1].bin - nodes[i].bin : harmonicBins;
+                const int from = juce::jmax(0, (int)std::ceil(nodes[i].bin - 0.6 * below)), to = juce::jmin(bins - 1, (int)std::floor(nodes[i].bin + 0.6 * above));
+                for (int b = from; b <= to; ++b) db[(size_t)b] = juce::jmax(db[(size_t)b], nodes[i].db);
+            }
+        }
+        // Smoothed in dB (two box passes of the same radius: a triangle). The reach stays 0.6 f0 everywhere: with a
+        // reach of 0.6 of a wide gap the fall behind a top bled back under it (measured: the Carillon's Terz -5 dB).
         for (int pass = 0; pass < 2; ++pass)
         {
             std::vector<float> out((size_t)bins);
@@ -11408,7 +11489,8 @@ namespace
         const int n = 1 << order, bins = n / 2 + 1;
         std::vector<float> mono((size_t)frames, 0.0f);
         for (int ch = 0; ch < channels; ++ch) for (int i = 0; i < frames; ++i) mono[(size_t)i] += in[(size_t)ch][(size_t)i] / (float)channels;
-        const auto envelope = spectralEnvelope(mono, sampleRate, juce::jmax(20.0, f0), order);
+        double lowestTop = 0.0;
+        const auto envelope = spectralEnvelope(mono, sampleRate, juce::jmax(20.0, f0), order, &lowestTop);
         auto envelopeAt = [&](double bin)
         {
             bin = juce::jlimit(0.0, (double)(bins - 1), bin);
@@ -11419,7 +11501,10 @@ namespace
         };
         std::vector<float> response((size_t)bins, 1.0f);
         const double nyquistBin = (double)(bins - 1);
-        const double f0Bin = juce::jmax(20.0, f0) / (sampleRate / n);
+        // 0.9.170: "the fundamental" under which nothing is corrected is the lowest partial that SOUNDS when that lies
+        // well above the pitch the chunk names (a Carillon's file names its 8' key and sounds from 2f up: its lowest
+        // rank stood in the middle of the rule's range and was raised by 6 dB against the rank above it).
+        const double f0Bin = lowestTop > 1.5 * juce::jmax(20.0, f0) / (sampleRate / n) ? lowestTop : juce::jmax(20.0, f0) / (sampleRate / n);
         for (int b = 1; b < bins; ++b)
         {
             const double moved = (double)b / movedBy;        // the source bin the content at b came from
@@ -12585,7 +12670,9 @@ juce::String SamplerEngine::copyParametersKey() const
     // v4: resampling with the static envelope EQ (v1-v3 were the phase vocoder).
     // v5: the formant share is per stop (in every copy's record), the release
     // length replaces the shortening rule.
-    juce::String key = "v5;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v6 (0.9.170): the formant filter's envelope no longer falls into the gaps between the partials, and a copy's
+    // end no longer bursts (0.9.169) - every copy cached before is built anew.
+    juce::String key = "v6;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);
