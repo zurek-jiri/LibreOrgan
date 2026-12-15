@@ -5613,7 +5613,10 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   a sample that is at full level from frame 0 and a retune that stays in the voice. NOT measured: the x 1.37 of his
   recording against the sine's ~x 1.2 (his voices also pass the bus and are pulled by 92-146 c: the wobble is
   faster and deeper there); the slow level drift of the first 40 ms seen in both sine renders (93 -> 100 % old,
-  103 -> 100 % new; smooth, cause not looked at).
+  103 -> 100 % new; smooth, cause not looked at). SELF-TEST TIMING SCARE: 0.9.174's tutti read 0.374 / 0.379 ms a
+  block against 0.298 of 0.9.173 an hour before - the 0.9.173 exe run again right after gave 0.381 (10-note chord
+  0.217 both): the MACHINE had changed (the user's DAW and TotalMix were open), not the code. The interleaved A / B
+  rule again: never compare a timing with a figure of another hour.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
