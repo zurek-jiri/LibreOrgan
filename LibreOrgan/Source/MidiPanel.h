@@ -160,7 +160,8 @@ inline juce::MidiMessage lcdFrame(int address, int colour, const juce::String& l
 
 inline juce::MidiMessage clearFrame() { const juce::uint8 data[] = { 0xf0, 0x7d, 0x02, 0xf7 }; return juce::MidiMessage(data, 4); }
 
-// 0.9.170 ROMAN SOWA'S NEW DISPLAY MESSAGE (his "gen. 2"): F0 00 20 7A 7C <display id 0-127> <text> F7, the text
+// 0.9.170 ROMAN SOWA'S DISPLAY MESSAGE OF HIS "GEN. 2" (the name he gives it; never call it "new" in a text the
+// user sees - 0.9.171: another protocol will come one day): F0 00 20 7A 7C <display id 0-127> <text> F7, the text
 // interlaced with control bytes: 1 n = go to text line n (from 1), 2 c = text colour (0RRGGGBB), 3 = clear the
 // screen, 4 n = font size 1-5, 11 = next line and the rest of this one filled with the background, 31 s p = a
 // horizontal bar of size s (1-127) filled p per cent (the large display only). Not used: 5 / 6 (pixel positions,
@@ -284,7 +285,7 @@ struct Display
 inline const juce::StringArray& displayKindNames()
 {
     static const juce::StringArray names{ "Display, 2 x 16", "Sowa MiDisp - 2 x 16, backlight", "Sowa MiDisp3 / MiDisp3C - colour label", "Sowa KWIKAMO - 8 x 16, 8 marks",
-                                          "Sowa, new protocol - colour and font size per line, bars" };
+                                          "Sowa gen. 2 - colour and font size per line, bars" };
     return names;
 }
 struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; };   // crescendo | swell | master | combination | loading

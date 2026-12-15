@@ -1742,7 +1742,7 @@ static const char* const kManualText_part8 =
     "lit by a MIDI note and telling a state: everything ready, recording, Set,\n"
     "clipping. They hang on his master controller (MRG2, MIDI128, MBBS) with its\n"
     "MIDI merger switched off (#972); a display with the ID 00 has the address 1.\n"
-    "The kind *Sowa, new protocol* speaks his newer message: choose how many\n"
+    "The kind *Sowa gen. 2* speaks the message of his second generation: choose how many\n"
     "lines the display shows, a font size (1 to 5) for every line, and each line\n"
     "takes the colour of the thing it shows; a bar item (swell, crescendo,\n"
     "loading, level) is a bar the display draws itself - so far the large display\n"

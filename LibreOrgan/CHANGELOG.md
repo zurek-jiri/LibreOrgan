@@ -12,6 +12,12 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.171] - 2026-12-15
+
+### Changed
+- The kind of display for Roman Sowa's second protocol is named as he names it: "Sowa gen. 2" (it read "new
+  protocol").
+
 ## [0.9.170] - 2026-12-15
 
 ### Fixed
@@ -31,7 +37,7 @@ title shows the version. Released executables are named `LibreOrgan_<version>.ex
   it off for a stop. The filled pipes cache is built anew by itself.
 
 ### Added
-- **Roman Sowa's displays by his new message** (MIDI panels > Text displays, the kind "Sowa, new protocol"): as many
+- **Roman Sowa's displays by the message of his gen. 2** (MIDI panels > Text displays, the kind "Sowa gen. 2"): as many
   lines as the display shows (1 to 8), every line in the colour of the thing it shows and in a font size of its own
   (1 to 5), each line sent by itself when it changes. The bar items (swell, crescendo, loading, level) are bars the
   display draws itself (so far the large display only), their size set on the card. The screen is cleared when

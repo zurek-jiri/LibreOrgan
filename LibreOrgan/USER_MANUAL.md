@@ -1722,7 +1722,7 @@ first address (it takes four in a row), with eight marks at its sides, each
 lit by a MIDI note and telling a state: everything ready, recording, Set,
 clipping. They hang on his master controller (MRG2, MIDI128, MBBS) with its
 MIDI merger switched off (#972); a display with the ID 00 has the address 1.
-The kind *Sowa, new protocol* speaks his newer message: choose how many
+The kind *Sowa gen. 2* speaks the message of his second generation: choose how many
 lines the display shows, a font size (1 to 5) for every line, and each line
 takes the colour of the thing it shows; a bar item (swell, crescendo,
 loading, level) is a bar the display draws itself - so far the large display

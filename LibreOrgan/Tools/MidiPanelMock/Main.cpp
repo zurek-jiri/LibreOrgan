@@ -1096,7 +1096,7 @@ private:
             for (auto& [rowLine, rowFont, rowColour, rowBar, rowText, filled] : rows)
                 logLine("STATE sowa2 " + juce::String(address) + " line " + juce::String(rowLine) + " font " + juce::String(rowFont) + " colour "
                         + juce::String::toHexString(juce::jmax(0, rowColour)).paddedLeft('0', 2) + (rowBar >= 0 ? " bar " + juce::String(rowBar) + " %" : " '" + rowText + "'") + (filled ? " fill" : ""));
-            return "Sowa display " + juce::String(address) + " (new protocol): " + juce::String((int) rows.size()) + " line(s)" + (cleared ? ", screen cleared" : "") + summary;
+            return "Sowa display " + juce::String(address) + " (gen. 2): " + juce::String((int) rows.size()) + " line(s)" + (cleared ? ", screen cleared" : "") + summary;
         }
         if (n < 2 || d[0] != 0x7d) return "SysEx of another maker (" + juce::String(n) + " bytes)";
         if (d[1] == 0x02 && n == 2)

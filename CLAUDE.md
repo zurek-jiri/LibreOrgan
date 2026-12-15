@@ -5475,6 +5475,30 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   = swell I 40 %): four lines in their colours and fonts, the line of two swells changing colour, the bar "1F 50 32",
   "Display 41", the clear at the quit; the card pictured. NOT run: a real Sowa display (how many characters a line
   holds at a font size is not in his e-mail; the bar's size unit is unknown), a real mouse on the new combos.
+  0.9.171 (15 Dec 2026 morning): the kind is named "Sowa gen. 2" - HIS RULE: never "new" in a name ("za pár let
+  přijde další nový protokol. Nebuď blbej"); a thing is named by what its maker calls it. He had NOT run the write:
+  he listened in the program (his "exportované pipes" = the copies in the filled-pipes cache). MEASURED for his
+  three complaints (the self-test render beside nothing running: tree F:\temp\ff_test = copies of RW flageolet 1 +
+  RW carillon; ORGAN_SELFTEST_RENDER "<stop>|<key>|0|<out>|0|127|pitch=69|pure"; THE RENDER WAV IS THE LEFT CHANNEL:
+  keys of the C# side (F, A ...) come out silent - use C, D, F#, G#, A#; %TEMP%\retune_survey\peaks2.py <wav>...
+  lists the lines within 60 dB, bands.py the level over time and the noise per 2 kHz band): (a) FLAGEOLET 1
+  "UNDERTONES": the copies and the files are clean single tones; the ENGINE's playback adds lines 51-60 dB under
+  the tone, far from it - key 84 (8358 Hz): 6192 and 1463 Hz; key 86: 460, 5996, 12725, 19181; key 92 (filled):
+  3449, 6371; key 96: 2917, 6903, 11635, 14610 Hz. The offset is fs x (voice ratio - 1) (6192 = 8358 - 2166 Hz
+  = 76 c): the images of the 8-tap sinc kernel when a pipe is pulled by 76-190 c at play ("Equal at 440 Hz": the
+  flageolet's files 084-089 sound 75-118 c off their rank). He hears them because the tone itself is 8-17 kHz.
+  With a ratio near 1 the images sit a few Hz from the tone (follows from the measured offset, NOT measured):
+  his offline retune removes the case for this organ; the general cure PROPOSED, not coded: a 16- or 24-tap kernel
+  for the high pipes (and the bus), a setting, measured for polyphony first. (b) RW CARILLON 092 "HISS": the copy's
+  spectrum is clean (noise in the gaps +-0..+3 dB, partials only); the copy's LOOPS are bad - seam of the built
+  copy -17 / -11 / -14 / -9 dB (091: -12..-20, 094: -6..-13, 095: -5..-11), the source 085's own -19 / -19 / -19 /
+  -8 dB: the builder scales the loop points by the ratio and rounds to whole frames, at 8-13 kHz half a frame is
+  30-60 degrees. The retune tool's exact fit (fractional period + the warp) brings the same copies to -28..-37 dB
+  (092 only to -19: its source is no better). PROPOSED, not coded: the engine's copy builder ends with the same
+  exact fit (retuneWav at ratio 1) - the cache then holds what the written fills hold. Not proven that the seams
+  ARE his hiss (the 2 s render ends before the first loop wrap). (c) VOICING BAKED INTO WRITTEN FILES: proposed
+  (stop volume, volume / treble per key by the engine's own toneShelfCoefficients, then those values zeroed in the
+  configuration; never: random tuning, wind, tremulant, attack delays) - his word.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
