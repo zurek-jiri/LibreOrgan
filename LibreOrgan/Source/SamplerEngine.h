@@ -1130,6 +1130,7 @@ public:
     void setCouplingSkipPercent(float percent) { couplingSkipPercent.store(juce::jlimit(0.0f, 100.0f, percent), std::memory_order_relaxed); }   // 0.9.59
     void setCouplingMaxCents(float cents) { couplingMaxCents.store(juce::jlimit(0.0f, 50.0f, cents), std::memory_order_relaxed); }   // 0.9.60
     void setAttackCutFadeMs(float ms) { attackCutFadeMs.store(juce::jlimit(6.0f, 150.0f, ms), std::memory_order_relaxed); }   // 0.9.80
+    void setAttackCutKeepsStart(bool on) { attackCutKeepsStart.store(on, std::memory_order_relaxed); }   // 0.9.175
     void setVoicingGlideMs(float ms) { voicingGlideMs.store(juce::jlimit(0.0f, 2000.0f, ms), std::memory_order_relaxed); }   // 0.9.122
     // 0.9.150 recorded tremulants: the crossfade between a stop and its recording when the tremulant is switched
     // under held keys (0-1000 ms), the share of the tremulant MODEL on the release of a recording (per cent of the
@@ -1482,6 +1483,7 @@ public:
             float attackGainDb = 0.0f, attackHoldMs = 0.0f, attackFadeMs = 0.0f;
             std::array<float, 128> attackKeyMs{};   // 0.9.173 "Attack per key": < 0 the attack cut, > 0 the pipe speaks later
             float attackCutFadeMs = 20.0f;
+            bool attackCutKeepsStart = true;        // 0.9.175: the cut beginning laid over the attack (a third in full, two thirds fading)
             std::array<double, 128> target{};   // per pipe: the pitch its files are brought to (MIDI semitones; NaN = none)
             std::array<float, 128> extra{};     // per pipe: undulation + temperament in cents (a filled pipe against its source)
             std::array<float, 128> undulation{};   // per pipe: the undulation's part of extra (cents)
@@ -2095,6 +2097,7 @@ private:
     std::atomic<float> couplingSkipPercent{ 10.0f };  // 0.9.59: the share of pipes the coupling leaves untouched (0 = every pipe couples)
     std::atomic<float> couplingMaxCents{ 14.0f };     // 0.9.60: a partner whose pure interval lies further than this from the pipe's base does not pull (nor is pulled)
     std::atomic<float> attackCutFadeMs{ 20.0f };      // 0.9.80: the fade-in of a cut attack ("Attack per key" < 0), 6-150 ms
+    std::atomic<bool> attackCutKeepsStart{ true };    // 0.9.175: the cut beginning still sounds (a voice of its own: a third in full, two thirds fading)
     std::atomic<float> voicingGlideMs{ 150.0f };      // 0.9.122: a sounding pipe's glide to a changed stop / key volume, 0-2000 ms
     std::atomic<float> tremulantSwapMs{ 180.0f };     // 0.9.150
     std::atomic<float> tremulantSwapCurve{ 1.0f };    // the exponent of that crossfade's gains (setTremulantSwapCurve)

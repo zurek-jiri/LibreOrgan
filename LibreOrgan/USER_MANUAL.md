@@ -2244,6 +2244,17 @@ value: the sample starts that far in and rises over this time (6 to 150 ms,
 default 20). Too short clicks or sounds like an edit, too long softens the
 speech. Travels with the organ.
 
+### Attack cut: the cut beginning still sounds
+
+On by default. A cut attack alone loses the chiff of the pipe. With this
+switch the cut beginning of the sample is played too, together with the attack
+that starts later in it: a third of the cut length in full, the other two
+thirds fading to nothing. The chiff stays and the tone comes sooner. The cut is
+rounded to whole periods of the pipe (half a period at most) so that the two
+do not cancel each other; one more voice sounds for the cut length, and for a
+moment the pipe may be louder than it was. Off: the beginning is gone. Travels
+with the organ.
+
 ### Voicing changes glide over
 
 A sounding pipe whose stop volume or volume per key changes - a piston that
@@ -3297,7 +3308,9 @@ started from the command line, with no other LibreOrgan Sampler running:
 - `LibreOrgan.exe --retune-bake "<configuration>"` - the same, and the
   voicing goes into the files: the stop's volume, volume and treble per key,
   attack gain and time, attack per key - a cut attack begins that far into
-  the sound, a delayed one has silence before it, both by the value as set
+  the sound (with its cut beginning laid over it when
+  [Attack cut: the cut beginning still sounds](#attack-cut-the-cut-beginning-still-sounds)
+  is on), a delayed one has silence before it, both by the value as set
   (a filled pipe takes its own key's). For files that
   are to sound right outside LibreOrgan Sampler.
 

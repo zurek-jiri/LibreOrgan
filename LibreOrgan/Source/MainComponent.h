@@ -1686,6 +1686,7 @@ private:
     float couplingSkipPercent = 10.0f;   // 0.9.59: the share of pipes the coupling leaves untouched (0 = every pipe couples); travels with the organ
     float couplingMaxCents = 14.0f;      // 0.9.60: the farthest pitch offset the coupling pulls together (pipes further apart stay apart); travels with the organ
     float attackCutFadeMs = 20.0f;       // 0.9.80: the fade-in of a cut attack ("Attack per key" < 0); travels with the organ
+    bool attackCutKeepsStart = true;     // 0.9.175: the cut beginning still sounds beside the attack; travels with the organ
     float voicingGlideMs = 150.0f;       // 0.9.122: a sounding pipe's glide to a changed stop / key volume; travels with the organ
     // 0.9.150 (all three travel with the organ): the crossfade between a stop and its recording with a tremulant when
     // the tremulant is switched under held keys, the tremulant model's share on the release of such a recording, and

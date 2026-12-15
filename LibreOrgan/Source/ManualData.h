@@ -2270,6 +2270,17 @@ static const char* const kManualText_part11 =
     "default 20). Too short clicks or sounds like an edit, too long softens the\n"
     "speech. Travels with the organ.\n"
     "\n"
+    "### Attack cut: the cut beginning still sounds\n"
+    "\n"
+    "On by default. A cut attack alone loses the chiff of the pipe. With this\n"
+    "switch the cut beginning of the sample is played too, together with the attack\n"
+    "that starts later in it: a third of the cut length in full, the other two\n"
+    "thirds fading to nothing. The chiff stays and the tone comes sooner. The cut is\n"
+    "rounded to whole periods of the pipe (half a period at most) so that the two\n"
+    "do not cancel each other; one more voice sounds for the cut length, and for a\n"
+    "moment the pipe may be louder than it was. Off: the beginning is gone. Travels\n"
+    "with the organ.\n"
+    "\n"
     "### Voicing changes glide over\n"
     "\n"
     "A sounding pipe whose stop volume or volume per key changes - a piston that\n"
@@ -2413,6 +2424,8 @@ static const char* const kManualText_part11 =
     "\n"
     "On by default: the buttons of noises (zimbelstern, birds, bell) are stored\n"
     "and switched like stops. Off: a combination leaves them alone. The blower is\n"
+    ;
+static const char* const kManualText_part12 =
     "never part of a combination ([How a combination works](#how-a-combination-works)).\n"
     "\n"
     "### Combinations hold the couplers\n"
@@ -2424,8 +2437,6 @@ static const char* const kManualText_part11 =
     "On by default. Off: a combination leaves the tremulants alone.\n"
     "\n"
     "### Combinations hold the voicing of the stops\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "Off by default: a combination switches on and off, as on an organ. On: it\n"
     "also stores and recalls the voicing of the stops and transmissions that are\n"
@@ -2615,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "The division's own name beside its numeral (\"I. Hauptwerk\"); empty = the\n"
     "numeral alone. The same field stands beside the numeral in the Divisions\n"
+    ;
+static const char* const kManualText_part13 =
     "dialog, and a double-click on the name in the division header edits it.\n"
     "\n"
     "### MIDI keyboard device\n"
@@ -2626,8 +2639,6 @@ static const char* const kManualText_part12 =
     "\n"
     "1 to 16 on that device.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Ignore MIDI velocity (organ keys)\n"
     "\n"
     "On by default: every key is a full stroke - no velocity fade-in or treble\n"
@@ -2817,6 +2828,8 @@ static const char* const kManualText_part13 =
     "named after its folder) and the division. It is a guess; what the names did\n"
     "not tell is put right in [The Noises window](#the-noises-window). Drawknob\n"
     "noises are given to the buttons at random.\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "### Noises of this organ\n"
     "\n"
@@ -2828,8 +2841,6 @@ static const char* const kManualText_part13 =
     "## 9.1 Messages\n"
     "\n"
     "What the program has to tell after an action - a tree found, folders\n"
-    ;
-static const char* const kManualText_part14 =
     "replaced, what a merge did, what the load left out - no longer interrupts\n"
     "you with a box: the texts are collected quietly under **Messages** in the\n"
     "*About & licences...* window (the entry above the manual), and a button\n"
@@ -3019,6 +3030,8 @@ static const char* const kManualText_part14 =
     "stop with none becomes a transmission of the owner it borrows the most keys\n"
     "from, with that shift (\"P. Tuba 4\" = the Tuba 16' shifted). A folder is never\n"
     "loaded twice. A stop with several ranks in one perspective (a left and a\n"
+    ;
+static const char* const kManualText_part15 =
     "right component) becomes a stop folder with one child per rank. Ranks\n"
     "without release samples make a one-shot stop; a stop whose release crossfade\n"
     "lengths (around A4) are 1.5 times the organ's usual or more gets the voicing's\n"
@@ -3030,8 +3043,6 @@ static const char* const kManualText_part14 =
     "definition's perspective prefix cut off (\"Re_Principal32\" becomes\n"
     "\"Principal32\" when \"Re_\" is the Rear prefix; a division mark like \"Ped_\"\n"
     "stays); the Hauptwerk stop name becomes the alias, without its footage (the\n"
-    ;
-static const char* const kManualText_part15 =
     "caption's footage is the sounding one). A configuration whose rows an older\n"
     "import named with the prefix is renamed the same way when it loads, every\n"
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
@@ -3221,6 +3232,8 @@ static const char* const kManualText_part15 =
     "logical processor) keeps an eighth of its processors free of waiting workers\n"
     "for the sound card's driver and the system: the workers beyond that sleep\n"
     "between jobs and join the large ones only. And when a job does not close\n"
+    ;
+static const char* const kManualText_part16 =
     "within 0.6 ms of its last voice being taken - the thread that holds it has\n"
     "lost its processor - the idle workers stop waiting and sleep, so that it\n"
     "gets one back at once. The polyphony measurement judges a driver that hands\n"
@@ -3232,8 +3245,6 @@ static const char* const kManualText_part15 =
     "## 10.12 RAR archives: how they are read\n"
     "\n"
     "The program keeps its own index of every archive you choose (a walk of the\n"
-    ;
-static const char* const kManualText_part16 =
     "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
@@ -3333,7 +3344,9 @@ static const char* const kManualText_part16 =
     "- `LibreOrgan.exe --retune-bake \"<configuration>\"` - the same, and the\n"
     "  voicing goes into the files: the stop's volume, volume and treble per key,\n"
     "  attack gain and time, attack per key - a cut attack begins that far into\n"
-    "  the sound, a delayed one has silence before it, both by the value as set\n"
+    "  the sound (with its cut beginning laid over it when\n"
+    "  [Attack cut: the cut beginning still sounds](#attack-cut-the-cut-beginning-still-sounds)\n"
+    "  is on), a delayed one has silence before it, both by the value as set\n"
     "  (a filled pipe takes its own key's). For files that\n"
     "  are to sound right outside LibreOrgan Sampler.\n"
     "\n"

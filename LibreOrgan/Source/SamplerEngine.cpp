@@ -1610,6 +1610,9 @@ namespace
         bool windFrozen = false;          // wind held constant from the moment of release
         float frozenWindPitch = 0.0f, frozenWindGain = 1.0f, lastWindGain = 1.0f;
         uint32_t fadeInRemaining = 0, fadeOutRemaining = 0, fadeOutTotal = 0;
+        // 0.9.175: frames until a fade-out that is set already (fadeOutRemaining / fadeOutTotal) begins - the cut
+        // beginning of an attack ("Attack per key" < 0) sounds a third of its length and fades over the rest.
+        uint32_t fadeOutDelay = 0;
         uint32_t attackElapsed = 0, couplingElapsed = 0;
         float frozenExpr = 1.0f;
         int nextLoopOrder = 0;
@@ -3181,8 +3184,13 @@ namespace
                 v.fadeOutTotal = (uint32_t)juce::jmax(1.0f, (float)frames / juce::jmax(0.001f, level));
             }
         }
+        else if (v.fadeOutDelay > 0 && (uint64_t)frames >= (uint64_t)v.fadeOutDelay + (uint64_t)v.fadeOutRemaining)
+        {
+            // 0.9.175: a fade that waits for its time ends sooner than the one asked for: it stays.
+        }
         else
         {
+            v.fadeOutDelay = 0;
             v.fadingOut = true;
             v.fadeOutRemaining = frames;
             v.fadeOutTotal = frames;
@@ -3263,6 +3271,7 @@ namespace
             // --- envelope breakpoints
             if (v.fadeInRemaining > 0) span = juce::jmin(span, (int)v.fadeInRemaining);
             if (v.fadingOut) span = juce::jmin(span, (int)juce::jmax(1u, v.fadeOutRemaining));
+            else if (v.fadeOutDelay > 0) span = juce::jmin(span, (int)v.fadeOutDelay);   // 0.9.175: the fade begins at a span's edge
             if (v.attackActive)
             {
                 if (v.attackElapsed < v.attackHold) span = juce::jmin(span, (int)(v.attackHold - v.attackElapsed));
@@ -3639,6 +3648,11 @@ namespace
             {
                 v.fadeOutRemaining -= juce::jmin(v.fadeOutRemaining, (uint32_t)span);
                 if (v.fadeOutRemaining == 0) { v.finished = true; return; }
+            }
+            else if (v.fadeOutDelay > 0)
+            {
+                v.fadeOutDelay -= juce::jmin(v.fadeOutDelay, (uint32_t)span);
+                if (v.fadeOutDelay == 0) v.fadingOut = v.fadeOutTotal > 0;   // 0.9.175: the fade that was set begins now
             }
         }
     }
@@ -5372,9 +5386,25 @@ struct SamplerEngine::Impl
         const double auxRate = juce::jmax(1.0, aux->sampleRate.load(std::memory_order_relaxed)) * (auxBus > 0 ? aux->buses[auxBus - 1].ratio : 1.0);
         const double scale = auxRate / juce::jmax(1.0, mainRate);
         Voice& w = *copy;
-        w.sample = v.sample; w.stop = v.stop; w.rank = v.rank;
         w.routeIndex = routeIndexOf(aux);
         w.bus = (uint8_t)auxBus;
+        copyVoiceSetup(w, v, scale);
+        if (releaseAlignStart >= 0)
+            for (const auto& sounding : releasePitches)
+                if (sounding.stop == v.stop && sounding.rank == v.rank && sounding.note == v.note
+                    && sounding.voice < (uint32_t)poolSize && voices[(size_t)sounding.voice].routeIndex == w.routeIndex)
+                {
+                    prepareAlignment(w, sounding.voice, releaseAlignStart);
+                    break;
+                }
+        publishVoice(idx, *aux);
+    }
+
+    // What a voice is given before it is published, copied to another voice (the auxiliary route's copy; 0.9.175: the
+    // cut beginning of an attack); the frame counts follow 'scale' = the copy's rate / the original's. Not the route.
+    void copyVoiceSetup(Voice& w, const Voice& v, double scale) noexcept
+    {
+        w.sample = v.sample; w.stop = v.stop; w.rank = v.rank;
         w.sourceKey = v.sourceKey; w.manual = v.manual; w.note = v.note; w.keyNote = v.keyNote;
         w.sampleNote = v.sampleNote; w.shift = v.shift; w.cubic = v.cubic; w.fullKernel = v.fullKernel;
         w.windPitchVar = v.windPitchVar; w.windGainVar = v.windGainVar; w.tremBucket = v.tremBucket;
@@ -5401,26 +5431,45 @@ struct SamplerEngine::Impl
         w.releaseFadeMsRequested.store(v.releaseFadeMsRequested.load(std::memory_order_relaxed), std::memory_order_relaxed);
         w.frozenExprRequested.store(v.frozenExprRequested.load(std::memory_order_relaxed), std::memory_order_relaxed);
         w.ctlReleasing = v.ctlReleasing;
-        if (swapMode) w.pos = v.pos;   // 0.9.150: a voice started in its sustain at a tremulant switch - the copy too
-        if (releaseAlignStart >= 0)
+        // Where the original starts in its sample (0.9.150: its sustain at a tremulant switch; 0.9.173: an aligned
+        // release; 0.9.175 EVERY start - a cut attack and "Release played from" began at frame 0 on the auxiliary route).
+        w.pos = v.pos;
+        if (v.fadingOut || v.fadeOutDelay > 0)   // release cutting already started on the original / a fade that waits (0.9.175)
         {
-            w.pos = v.pos;
-            for (const auto& sounding : releasePitches)
-                if (sounding.stop == v.stop && sounding.rank == v.rank && sounding.note == v.note
-                    && sounding.voice < (uint32_t)poolSize && voices[(size_t)sounding.voice].routeIndex == w.routeIndex)
-                {
-                    prepareAlignment(w, sounding.voice, releaseAlignStart);
-                    break;
-                }
-        }
-        if (v.fadingOut)   // release cutting already started on the original
-        {
-            w.fadingOut = true;
+            w.fadingOut = v.fadingOut;
+            w.fadeOutDelay = (uint32_t)(v.fadeOutDelay * scale);
             w.fadeOutTotal = (uint32_t)juce::jmax(1.0, v.fadeOutTotal * scale);
             w.fadeOutRemaining = (uint32_t)juce::jmax(1.0, v.fadeOutRemaining * scale);
+            if (v.fadeOutDelay > 0 && w.fadeOutDelay == 0) w.fadingOut = true;
             w.killing = v.killing;
         }
-        publishVoice(idx, *aux);
+    }
+
+    // 0.9.175 THE CUT BEGINNING OF AN ATTACK STILL SOUNDS (the user: with "Attack per key" below zero the chiff was
+    // gone). 'v' is the attack that starts 'cutMs' into its sample, prepared and not published yet: a second voice
+    // plays the same sample from its first frame at the same pitch and level - a third of the cut length in full,
+    // the other two thirds fading to nothing - and ends there. The key's release does not concern it (ctlReleasing:
+    // no release sample, no release fade); panic and a kill end it like any voice.
+    void startCutBeginning(const Voice& v, Route& route, int manual, double rate, double now, float busCents, uint32_t plainFadeIn, double cutMs)
+    {
+        makeRoomForVoice();
+        uint32_t idx = 0;
+        Voice* copy = allocVoice(idx);
+        if (copy == nullptr) return;
+        Voice& w = *copy;
+        w.routeIndex = v.routeIndex;
+        w.bus = v.bus;
+        copyVoiceSetup(w, v, 1.0);
+        w.pos = 0;
+        w.fadeInTotal = w.fadeInRemaining = plainFadeIn;
+        w.loopEnabled = false;
+        w.ctlReleasing = true;
+        const double frames = juce::jmax(3.0, cutMs * 0.001 * rate);
+        w.fadeOutDelay = (uint32_t)(frames / 3.0);
+        w.fadeOutTotal = w.fadeOutRemaining = (uint32_t)juce::jmax(1.0, frames - (double)w.fadeOutDelay);
+        w.fadingOut = false;
+        duplicateVoiceToAux(w, manual, rate, now, busCents);
+        publishVoice(idx, route);
     }
 
     //--------------------------------------------------------------------------
@@ -6082,6 +6131,7 @@ struct SamplerEngine::Impl
         v.attackActive = v.exprFrozen = v.inCrossfade = false;
         v.tailBlend = false; v.tailBlendEndF = v.tailBlendLenF = v.tailLoopLenF = 0;
         v.fadeInRemaining = v.fadeOutRemaining = v.fadeOutTotal = 0;
+        v.fadeOutDelay = 0;
         v.attackElapsed = v.couplingElapsed = 0;
         v.frozenExpr = 1.0f;
         v.nextLoopOrder = 0; v.targetLoop = -1;
@@ -7622,12 +7672,26 @@ struct SamplerEngine::Impl
                     }
                     // 0.9.79 (#228): the attack CUT of "Attack per key" (a negative value): the sample starts that
                     // far in (never beyond half of it) with the "Attack cut fade-in" (20 ms) - the lazy pipe speaks promptly.
+                    // 0.9.175: with "Attack cut: the cut beginning still sounds" (on by default) the cut is a whole
+                    // number of the pipe's periods (half a period off the set value at most - the beginning and
+                    // the attack are one recording, sounding together they must not cancel) and the beginning is
+                    // played by a voice of its own (startCutBeginning, below, once this voice is ready).
+                    const uint32_t plainFadeIn = v.fadeInTotal;   // a gentle stroke's fade-in: the beginning takes it as it always did
+                    double cutBeginningMs = 0.0;
                     if (attackCutMs > 0.0 && sampleToPlay != nullptr && sampleToPlay->numFrames > 0)
                     {
-                        const double cutFrames = juce::jlimit(0.0, (double)sampleToPlay->numFrames * 0.5, attackCutMs * 0.001 * sampleToPlay->sampleRate);
+                        double cutFrames = juce::jlimit(0.0, (double)sampleToPlay->numFrames * 0.5, attackCutMs * 0.001 * sampleToPlay->sampleRate);
+                        const bool keepsBeginning = owner.attackCutKeepsStart.load(std::memory_order_relaxed);
+                        if (keepsBeginning && cutFrames >= 1.0)
+                            if (const double hz = fundamentalHz(*sampleToPlay); hz > 0.0)
+                            {
+                                const double period = sampleToPlay->sampleRate / hz;
+                                if (period >= 1.0) cutFrames = juce::jmin((double)sampleToPlay->numFrames * 0.5, juce::jmax(period, std::round(cutFrames / period) * period));
+                            }
                         if (cutFrames >= 1.0)
                         {
-                            v.pos = (uint64_t)cutFrames << 32;
+                            if (keepsBeginning) cutBeginningMs = 1000.0 * cutFrames / sampleToPlay->sampleRate;
+                            v.pos = (uint64_t)(cutFrames * 4294967296.0);
                             const uint32_t fade = (uint32_t)juce::jmax(1.0, owner.attackCutFadeMs.load(std::memory_order_relaxed) * 0.001 * rate);   // 0.9.80: the "Attack cut fade-in" setting (20 ms default; 8 ms was an edit, not a speech)
                             if (fade > v.fadeInTotal) { v.fadeInTotal = v.fadeInRemaining = fade; }
                         }
@@ -7684,6 +7748,7 @@ struct SamplerEngine::Impl
                     const int degrees = juce::roundToInt((stop->tremulantOrdinal % 2) * 7.0f + (rankOrdinal + stop->groupChildOrdinal) * rankDrift);   // stops differ by at most 7 degrees; a stop folder's children drift apart like ranks (0.8.128)
                     v.tremBucket = (uint8_t)((((degrees % 360) + 360) % 360) * kTremBuckets / 360);
                     v.startFrozen = false;
+                    if (cutBeginningMs > 0.0) startCutBeginning(v, route, expressionManual, rate, nowMs(), busCents, plainFadeIn, cutBeginningMs);   // 0.9.175
                     duplicateVoiceToAux(v, expressionManual, rate, nowMs(), busCents);   // the division's downmix route
                     publishVoice(idx, route);
                     rank->speaking.set((size_t)pipe);

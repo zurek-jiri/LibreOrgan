@@ -720,7 +720,19 @@ namespace retune
         const double attackMs = attack ? (double)r.attackKeyMs[(size_t)pipe] : 0.0;
         if (attackMs < -0.005)
         {
-            const int64_t cut = std::min(w.frames / 2, (int64_t)(-attackMs * 0.001 * w.sampleRate));
+            int64_t cut = std::min(w.frames / 2, (int64_t)(-attackMs * 0.001 * w.sampleRate));
+            // 0.9.175 "Attack cut: the cut beginning still sounds": as the engine plays it - the cut a whole number
+            // of the pipe's periods (to the nearest frame), the beginning laid over the attack that follows it: a
+            // third of the cut length in full, two thirds fading to nothing.
+            std::vector<std::vector<double>> beginning;
+            if (r.attackCutKeepsStart && cut >= 1)
+            {
+                const double pitch = w.pitch();
+                const double hz = std::isfinite(pitch) ? 440.0 * std::pow(2.0, (pitch - 69.0) / 12.0) : 0.0;
+                const double period = hz > 0.0 ? w.sampleRate / hz : 0.0;
+                if (period >= 1.0) cut = std::min(w.frames / 2, (int64_t)std::llround(std::max(period, std::round((double)cut / period) * period)));
+                if (cut >= 1) for (const auto& channel : w.x) beginning.emplace_back(channel.begin(), channel.begin() + (std::ptrdiff_t)cut);
+            }
             if (cut >= 1)
             {
                 for (auto& channel : w.x) channel.erase(channel.begin(), channel.begin() + (std::ptrdiff_t)cut);
@@ -729,6 +741,13 @@ namespace retune
                 const int64_t fade = std::min(w.frames, (int64_t)std::max(1.0, (double)r.attackCutFadeMs * 0.001 * w.sampleRate));
                 for (int64_t i = 0; i < fade; ++i)
                     for (auto& channel : w.x) channel[(size_t)i] *= (double)i / (double)fade;
+                if (!beginning.empty())
+                {
+                    const int64_t hold = cut / 3, length = std::min(cut, w.frames);
+                    for (size_t ch = 0; ch < w.x.size() && ch < beginning.size(); ++ch)
+                        for (int64_t i = 0; i < length; ++i)
+                            w.x[ch][(size_t)i] += beginning[ch][(size_t)i] * (i < hold ? 1.0 : (double)(cut - i) / (double)std::max<int64_t>(1, cut - hold));
+                }
                 changed = true;
             }
         }
@@ -876,6 +895,7 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
             r.attackGainDb = stop->gainDb; r.attackHoldMs = stop->attackMs; r.attackFadeMs = stop->attackFadeoutMs;
             r.attackKeyMs = stop->attackKeyMs;
             r.attackCutFadeMs = attackCutFadeMs.load(std::memory_order_relaxed);
+            r.attackCutKeepsStart = attackCutKeepsStart.load(std::memory_order_relaxed);
             for (int note = 0; note < 128; ++note)
             {
                 r.voicingDb[(size_t)note] = stop->db + stop->getNoteDb(note);

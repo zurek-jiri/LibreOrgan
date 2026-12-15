@@ -591,6 +591,19 @@ namespace EngineSelfTest
                         engine.setSincKernelFromHz(parts[i].fromFirstOccurrenceOf("=", false, false).getFloatValue());
                         report << "RENDER: sinc kernel from " << parts[i].fromFirstOccurrenceOf("=", false, false) << " Hz\n";
                     }
+                    // |cut=<ms>: "Attack per key" of the played pipe at -ms (the attack cut, no random share);
+                    // |keep=0/1: "Attack cut: the cut beginning still sounds" off / on (0.9.175).
+                    if (parts[i].startsWith("cut="))
+                    {
+                        target->attackRandomize = false;
+                        target->setNoteAttackMs(key + shift, -parts[i].fromFirstOccurrenceOf("=", false, false).getFloatValue());
+                        report << "RENDER: attack of pipe " << juce::String(key + shift) << " cut by " << parts[i].fromFirstOccurrenceOf("=", false, false) << " ms\n";
+                    }
+                    if (parts[i].startsWith("keep="))
+                    {
+                        engine.setAttackCutKeepsStart(parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0);
+                        report << "RENDER: the cut beginning still sounds: " << (parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0 ? "on" : "off") << "\n";
+                    }
                     // |pure: no random detune, no tremulant, no pipe coupling - the kernel alone.
                     if (parts[i] == "pure")
                     {

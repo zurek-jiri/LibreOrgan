@@ -31078,6 +31078,8 @@ void MainComponent::loadSettings()
     engine.setCouplingMaxCents(couplingMaxCents);
     attackCutFadeMs = juce::jlimit(6.0f, 150.0f, (float)(double)parsed.getProperty("attackCutFadeMs", 20.0));   // 0.9.80
     engine.setAttackCutFadeMs(attackCutFadeMs);
+    attackCutKeepsStart = (bool)parsed.getProperty("attackCutKeepsStart", true);   // 0.9.175
+    engine.setAttackCutKeepsStart(attackCutKeepsStart);
     voicingGlideMs = juce::jlimit(0.0f, 2000.0f, (float)(double)parsed.getProperty("voicingGlideMs", 150.0));   // 0.9.122
     engine.setVoicingGlideMs(voicingGlideMs);
     tremulantSwapMs = juce::jlimit(0.0f, 1000.0f, (float)(double)parsed.getProperty("tremulantSwapMs", 180.0));   // 0.9.150
@@ -32130,6 +32132,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("couplingSkipPercent", couplingSkipPercent);   // 0.9.59
     obj->setProperty("couplingMaxCents", couplingMaxCents);   // 0.9.60
     obj->setProperty("attackCutFadeMs", attackCutFadeMs);     // 0.9.80
+    obj->setProperty("attackCutKeepsStart", attackCutKeepsStart);   // 0.9.175
     obj->setProperty("voicingGlideMs", voicingGlideMs);       // 0.9.122
     obj->setProperty("tremulantSwapMs", tremulantSwapMs);     // 0.9.150
     obj->setProperty("tremulantSwapCurve", tremulantSwapCurve);
@@ -39898,6 +39901,19 @@ void MainComponent::showConfigurationEditor()
                 "The fade-in of a pipe whose attack is CUT by a negative \"Attack per key\" value: the sample starts that far "
                 "in and rises over this time (6 to 150 ms, default 20). Too short clicks or sounds like an edit, too long "
                 "softens the speech. Travels with the organ; new notes take the change.");
+            // 0.9.175 (the user: a cut attack lost its chiff): the cut beginning still sounds, beside the attack.
+            addToggle("Attack cut: the cut beginning still sounds", o.attackCutKeepsStart, [&o](bool state)
+                {
+                    o.attackCutKeepsStart = state;
+                    o.engine.setAttackCutKeepsStart(state);
+                    o.saveSettings();
+                },
+                "On (default): with a negative \"Attack per key\" value the cut beginning of the sample is played too, together with the "
+                "attack that starts later in it - a third of the cut length in full, the other two thirds fading to nothing - so the chiff "
+                "stays while the tone comes sooner. The cut is rounded to whole periods of the pipe (half a period at most) so that the two "
+                "do not cancel; one more voice sounds for the cut length. The sum may be louder than the pipe was for a moment. Off: the "
+                "beginning is gone, as before. Travels with the organ; new notes take the change.",
+                "Attack cut: the cut beginning still sounds");
             addSlider("Voicing changes glide over", 0.0, 2000.0, 10.0, " ms", o.voicingGlideMs, 150.0,   // 0.9.122
                 [&o](double value)
                 {

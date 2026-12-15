@@ -12,6 +12,24 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.175] - 2026-12-15
+
+### Changed
+- **A cut attack keeps its chiff.** "Attack per key" below zero started the sample that far in - and the chiff at its
+  beginning was gone. Now the cut beginning is played too, by a voice of its own, together with the attack that
+  starts later in the sample: a third of the cut length in full, the other two thirds fading to nothing; then that
+  voice ends. The tone comes sooner and the chiff stays. The cut is rounded to whole periods of the pipe (half a
+  period off the set value at most), since the beginning and the attack are one recording and would cancel each
+  other otherwise. One more voice per pipe and perspective sounds for the cut length; for a moment the pipe may be
+  louder than it was (the output's limiter guards the sum, nothing is trimmed). The key's release does not concern
+  the beginning's voice. Switch: Configuration Editor > Advanced global audio > *Attack cut: the cut beginning still
+  sounds*, right after *Attack cut fade-in*, on by default, travels with the organ; off = as before.
+- **`--retune-bake`** puts the same into the file: the cut beginning laid over the cut attack with the same fade.
+
+### Fixed
+- **The auxiliary route ignored where a voice starts in its sample:** a cut attack began at the file's first frame
+  there, and so did a release with "Release played from". The auxiliary copy starts where the voice starts.
+
 ## [0.9.174] - 2026-12-15
 
 ### Fixed

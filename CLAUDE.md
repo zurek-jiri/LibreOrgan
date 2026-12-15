@@ -5620,6 +5620,32 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   je dobrý"): main b38d8c9 (0.9.168-0.9.174 in one push), tag v0.9.174, CI green on all five at the first attempt,
   five archives, Intel mac "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.174.exe is the LOCAL build. The real
   retune write is still his to run; `--retune-write` / `--retune-bake` were never run from the real command line.
+  0.9.175 (15 Dec 2026 afternoon, HIS DESIGN: "attack-per-key je špatně použitelný, protože se ztrácí chiff ...
+  zkrácená část se musí stále ozývat ... 1/3 naplno, pak fadeout"; a switch "někam k fade-inu ataku do konfigu.
+  Vždy nastavení pro určitou věc při sobě"; rounding to whole periods agreed; my measured per-pipe trim of the
+  beginning REFUSED: "klidně píšťala může bouchat ... jde jen o to, aby nepřebudila celek" - the output limiter is
+  the guard, nothing else): `Voice::fadeOutDelay` (frames until a PRESET fade-out, fadeOutRemaining / fadeOutTotal,
+  begins: span capped to it, at 0 `fadingOut` goes true; startFade: a kill / release that would end later than the
+  waiting fade leaves it, else replaces it and clears the delay; allocVoice clears it), `copyVoiceSetup(w, v,
+  scale)` (the former body of duplicateVoiceToAux; `w.pos = v.pos` ALWAYS now - the auxiliary copy of a cut attack
+  and of a "Release played from" release began at frame 0 before), `startCutBeginning(v, route, manual, rate, now,
+  busCents, plainFadeIn, cutMs)` (a second voice of the same sample from frame 0, same tuning / level / bus /
+  attack gain, loopEnabled false, ctlReleasing true = the note-off pass skips it, hold = a third, fade = two
+  thirds, its own auxiliary copy), called in startRank right before the main voice's duplicateVoiceToAux; the cut
+  = round(cut / period) x period with period from `fundamentalHz(sample)` (one period at least, half the file at
+  most), `v.pos` fractional. Setting `attackCutKeepsStart` (engine atomic + setAttackCutKeepsStart, MainComponent
+  member, configuration key of that name, default true; Editor toggle "Attack cut: the cut beginning still sounds"
+  right after "Attack cut fade-in", manual ### of the label); off = the old behaviour, no rounding. BAKE:
+  `RetunePlan::Rank::attackCutKeepsStart`, bakeVoicing keeps the cut frames and adds them over the cut attack with
+  the same hold / fade (cut rounded to periods by the file's smpl pitch, then to whole frames). Self-test render
+  options `|cut=<ms>` (the played pipe's Attack per key at -ms, Randomize off) and `|keep=0/1`. MEASURED: sine tree,
+  cut 60: keep 0 = fade-in 10 30 51 71 92 102 % per 4 ms; keep 1 = 103 122 141 159 178 182 172 ... 103 94 (the two
+  in phase: nearly x 2 at 20 ms, back at the level at 60 ms; peak +5.3 dB on a sample that is at full level from
+  frame 0 = the worst case), voices 4 instead of 2 (with the auxiliary copies); flageolet 088 cut 30: keep 0 = 7 28
+  51 55 84 89 (no overshoot), keep 1 = 7 28 47 135 114 71 95 (the chiff's peak is there), uncut 0 38 139 75 80 114;
+  bake (RT5.json, Octava 8 key 52 at -60): 404831 -> 401919 frames = 2912 = 20 periods, loops -2912, the first 5 ms
+  31 90 141 218 x 1e-3 (was 1 11 33 49). NOT run: a key released during the beginning, Randomize with it, a
+  transmission's own cut, a real mouse on the Editor row, by ear, Linux / macOS.
 - 0.9.167 (12 Dec 2026, Windows; #367 bertram61, Launchpad S, "The illuminated buttons ... aren't responding" + his
   MIDI log of Hauptwerk and of LibreOrgan; the user: "launchpad nereaguje - světla, lampy! přečti a vyřeš jednoduše!
   Správná implementace launchpadů (i dalších)" + "oprav taky mocking aplikaci"; RELEASED on his "jasně": commit
