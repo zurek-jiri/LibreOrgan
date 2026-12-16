@@ -12,6 +12,28 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.178] - 2026-12-16
+
+### Fixed
+- **"Sample folder not found" for a folder that is there.** A configuration told its folder trees by the number,
+  names and SIZES of the files in three of their stop folders - one file edited after the save (trimmed, new loop
+  points, a tuning chunk written by any editor) and the whole tree was refused at the next load as "a folder of
+  that name with other samples", with nothing on the screen saying so but a path the organ had never been at. A
+  tree is now told by the STOP FOLDERS the configuration's Stop List plays in it: among the folders of the right
+  name the one holding the most of them is taken, and only a folder holding none of them is refused. What is in
+  the files is never compared. A tree that is still not found is named in the notice as the configuration names
+  it, with the folders of that name that were looked at and why each was not taken.
+- **Pipe distribution, By speaker load:** the load is counted per SPEAKER, not per place. A mono pipe loads one
+  speaker and a stereo one two, so mono and stereo stops of one perspective see each other on the speakers they
+  really share - and so do the pairs of an odd number of speakers, which overlap.
+- **Pipe distribution OFF with an odd number of speakers (three, five ...):** a stereo pipe played on a pair that
+  wraps around the end had its right channel in a left speaker, and one speaker did not get it at all. The speakers
+  are left, right, left ... in the order of the cables; a stereo pipe now always has its left channel in the left
+  speakers and its right in the right ones - it stays stereo, nothing is merged - and an odd last speaker plays the
+  side it belongs to (left).
+- **Pipe distribution OFF with mono and stereo stops in one perspective:** a mono pipe played from the speakers of
+  one side only. Every mono pipe now plays from every speaker, whatever else the perspective holds.
+
 ## [0.9.177] - 2026-12-16
 
 ### Added

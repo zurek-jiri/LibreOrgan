@@ -1314,7 +1314,10 @@ static const char* const kManualText_part6 =
     "  similar pipes sound: neighbouring notes, the same note and its octaves are\n"
     "  kept apart. A pipe keeps its speaker while it sounds and a few seconds after.\n"
     "\n"
-    "**OFF**: every speaker plays every pipe. With nothing to distribute (stereo\n"
+    "**OFF**: every speaker plays every pipe. A stereo pipe stays stereo - its\n"
+    "left channel in the left speakers, its right in the right ones; the speakers\n"
+    "are left, right, left ... in the order of the cables, so an odd last speaker\n"
+    "is a left one. With nothing to distribute (stereo\n"
     "samples through one pair of speakers) the module is OFF and cannot be\n"
     "switched on.\n"
     "\n"
@@ -1411,11 +1414,11 @@ static const char* const kManualText_part6 =
     "plug-in is there.\n"
     "\n"
     "## 5.4 The auxiliary route\n"
+    ;
+static const char* const kManualText_part7 =
     "\n"
     "One more route per division: a mixdown of everything the division plays -\n"
     "all its perspectives together - with its own sound card, outputs, volume,\n"
-    ;
-static const char* const kManualText_part7 =
     "separation and IR.\n"
     "\n"
     "**What it is for:** a dry set gets a second room - the auxiliary route on the\n"
@@ -1613,11 +1616,11 @@ static const char* const kManualText_part7 =
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
     "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
     "the header). The bindings are part of the configuration. A switch may send a\n"
+    ;
+static const char* const kManualText_part8 =
     "note, a control change, a program change or an NRPN.\n"
     "\n"
     "**The LED of a taught button.** A Novation Launchpad whose pads were taught\n"
-    ;
-static const char* const kManualText_part8 =
     "this way lights them by itself: every pad in the colour of its division, full\n"
     "when the stop is on, dim when it is off, dark when the organ has no such\n"
     "stop. Launchpad X, Mini Mk3 and Pro must stand in a lighting custom mode\n"
@@ -1815,11 +1818,11 @@ static const char* const kManualText_part8 =
     "Every rank is completed to the full keyboard: pipes it does not have are\n"
     "played from neighbouring real pipes, transposed - the extra octave of an\n"
     "extension, missing top or bottom keys, gaps inside the compass. Only the\n"
+    ;
+static const char* const kManualText_part9 =
     "pipes a stop can be asked to play are filled (its division's compass and\n"
     "every transmission's shifted compass). A filled pipe has everything a real\n"
     "pipe has (voicing slider, detune, wind, tremulant, releases) and costs\n"
-    ;
-static const char* const kManualText_part9 =
     "nothing while silent. *Missing pipes: neighbours borrowed as a group* (12 by\n"
     "default) makes every missing pipe the octave transposition of a real one, so\n"
     "the rank keeps its chromatic variety; in a sparse rank the neighbouring\n"
@@ -2017,11 +2020,11 @@ static const char* const kManualText_part9 =
     "keeps the figures (where the time went: the render cores, the pool, the\n"
     "kernel, the cost per voice, the device thread) under *Advanced analysis*,\n"
     "folded; it never forecasts other buffer sizes. One to two minutes; *Cancel*\n"
+    ;
+static const char* const kManualText_part10 =
     "restores everything. Pressed while\n"
     "the filled pipes are still being built, the window waits for them and the run\n"
     "starts by itself. Save the\n"
-    ;
-static const char* const kManualText_part10 =
     "configuration afterwards; measure again after a change of routes, IRs,\n"
     "buffer or samples. The same button sits in the header of\n"
     "[Audio routing](#audio-routing). Details: [The polyphony measurement](#108-the-polyphony-measurement).\n"
@@ -2219,11 +2222,11 @@ static const char* const kManualText_part10 =
     "\n"
     "On by default: at the load the pitch of every pipe is measured from the\n"
     "middle of its loops (the sustain), to about a cent. A smpl chunk that differs\n"
+    ;
+static const char* const kManualText_part11 =
     "from the sound by more than 3 cents (6 under 50 Hz) is replaced by the\n"
     "measurement, a file without a smpl chunk gets one; the key's note name turns\n"
     "red in the voicing row and its tooltip says what happened (an orange name\n"
-    ;
-static const char* const kManualText_part11 =
     "still means \"no loop\"; red wins when both). Where no pipe sounds at the\n"
     "chunk's pitch, the same measurement looks up to three semitones around it -\n"
     "a deep bass pipe whose chunk names the neighbouring note - and takes what it\n"
@@ -2421,11 +2424,11 @@ static const char* const kManualText_part11 =
     "\n"
     "### Program windows\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "*One window* or *Two windows* ([Two program windows, screens, small\n"
     "screens](#26-two-program-windows-screens-small-screens)).\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Melody/bass couplers: new extreme key only\n"
     "\n"
     "On (default): a melody (bass) coupler couples a key only when it becomes the\n"
@@ -2623,11 +2626,11 @@ static const char* const kManualText_part12 =
     "the Stop List (double-click the column header) renames the line. A Hauptwerk\n"
     "definition's ranks without a perspective in their names take these prefixes\n"
     "at the import too. A prefix needs a letter: a number alone (\"02-\") is never\n"
+    ;
+static const char* const kManualText_part13 =
     "kept - it would take every folder that begins with it. \"such\" and\n"
     "\"suchy\" in a prefix mean Dry.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "## 8.6 Division sections (Pedal, Manual I ... Manual VII)\n"
     "\n"
     "One collapsed section per division, the same settings as the Divisions\n"
@@ -2825,11 +2828,11 @@ static const char* const kManualText_part13 =
     "Every noise of the organ on or off. Travels with the organ.\n"
     "\n"
     "### Noises volume\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "The level of all noises against the pipes (-30 to +12 dB), on top of the level\n"
     "the definition gives each of them. Travels with the organ.\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "### Key noises follow the couplers\n"
     "\n"
@@ -3027,11 +3030,11 @@ static const char* const kManualText_part14 =
     "\n"
     "What the definition gives: the keyboards in their order (the pedal first)\n"
     "with their key ranges - a division of ours is a keyboard, and every Hauptwerk\n"
+    ;
+static const char* const kManualText_part15 =
     "division a keyboard's keys reach through the definition's switches joins it\n"
     "(ventil-conditioned ones included; a division reached from several keyboards\n"
     "goes to the one with the most keys; a floating division no keyboard reaches\n"
-    ;
-static const char* const kManualText_part15 =
     "without a coupler is placed stop by stop where the name says); the stops\n"
     "with their sample folders (stop > StopRank rows > ranks > pipe folders); the\n"
     "perspectives from the rank names (\"Front A (direct): ...\" -> Direct, the\n"
@@ -3229,11 +3232,11 @@ static const char* const kManualText_part15 =
     "scratch buffer; the counters reset after a render gap, a device start or a\n"
     "mute. It costs a few microseconds per period; a 15-route organ at idle pays\n"
     "about 7 % of a 512-sample period for it.\n"
+    ;
+static const char* const kManualText_part16 =
     "\n"
     "## 10.11 The render pool and the threads\n"
     "\n"
-    ;
-static const char* const kManualText_part16 =
     "The routes of one device are one stream: the driver's callback calls every\n"
     "route in turn, each route's voices become one job of the render pool, the\n"
     "device thread and the workers take chunks of it (lanes), the device thread\n"

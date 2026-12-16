@@ -127,7 +127,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto commandLine = juce::JUCEApplicationBase::getCommandLineParameters();
-        return commandLine.contains("--selftest") || commandLine.contains("--asiotest") || commandLine.contains("--kerneltest") || PluginHost::isScanWorker(commandLine) || CardCheck::isWorker(commandLine) || PluginHost::isEditorTrial(commandLine);
+        return commandLine.contains("--selftest") || commandLine.contains("--asiotest") || commandLine.contains("--kerneltest") || commandLine.contains("--treecheck") || PluginHost::isScanWorker(commandLine) || CardCheck::isWorker(commandLine) || PluginHost::isEditorTrial(commandLine);
     }
 
     //==============================================================================
@@ -182,6 +182,19 @@ public:
             std::fputs(report.toRawUTF8(), stdout);
             std::fflush(stdout);
             setApplicationReturnValue(report.contains("MISMATCH") ? 2 : 0);
+            quit();
+            return;
+        }
+        if (commandLine.contains("--treecheck"))
+        {
+            // 0.9.178 dev: LibreOrgan.exe --treecheck "<configuration.json>" - where a load would take every folder
+            // tree of the configuration from (treecheck.txt beside the settings; nothing else is written). It may
+            // run beside a running program.
+            const juce::File configurationFile(commandLine.fromFirstOccurrenceOf("--treecheck", false, false).trim().unquoted().trim());
+            const auto report = MainComponent::treeCheckReport(configurationFile);
+            juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LibreOrgan").getChildFile("treecheck.txt").replaceWithText(report);
+            std::fputs(report.toRawUTF8(), stdout);
+            std::fflush(stdout);
             quit();
             return;
         }

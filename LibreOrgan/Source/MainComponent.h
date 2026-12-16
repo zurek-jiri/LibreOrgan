@@ -59,6 +59,11 @@ public:
 
     void paint(juce::Graphics&) override;
     void resized() override;
+    // 0.9.178 dev (LibreOrgan.exe --treecheck "<configuration>", runs beside a running program, writes nothing but
+    // its report): where a load would take every folder tree of the configuration from, how many of the tree's stop
+    // folders lie there, and the folders of that name it would not take, with what they lack. Folders on the disk
+    // alone (no archive is opened).
+    static juce::String treeCheckReport(const juce::File& configurationFile);
     // Called when the user closes the application: asks whether changed settings
     // should be saved into the current configuration, then calls proceed().
     void requestQuit(std::function<void()> proceed);
@@ -1768,6 +1773,10 @@ private:
     // absolute path it has on this computer (found or the placeholder) - the save derives the root from them and
     // keeps a missing tree relative; "treeRelativePaths" in settings.json (machine-specific), rebuilt at every load.
     std::map<juce::String, juce::String> treeRelativePaths;
+    // 0.9.178: for a tree that was not found at the load - the folders of its name the lookup did look at, each
+    // with what it lacks (by the tree's key in the file). The notice of a missing tree shows them: where the
+    // program looked and why it did not take that folder - never a made-up path.
+    std::map<juce::String, juce::StringArray> lookedAtForMissingTree;
     juce::String knownRelativeOf(const juce::String& absolute) const;
     void rememberTreeRelative(const juce::String& absolute, const juce::String& relative);
     // 0.9.125 (the user: "každé varhany mohou mít svou bitrate a všecko"): the folder trees with a sample

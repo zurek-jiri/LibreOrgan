@@ -1537,9 +1537,10 @@ namespace
         bool detachedRelease = false, loopEnabled = true, couplingUsed = false, startFrozen = false;
         bool noise = false;   // 0.9.127: a NOISE (key action, drawknob, blower ...): the file as it is - no tuning, wind, tremulant, swell or dynamic tone
         // 0.9.177 pipe distribution: the place of the voice among its route's places is (note + distShift) - 0 = by
-        // key, as ever; distPlace / distPitch = where "By speaker load" counted it (-1 = not counted).
+        // key, as ever; distPlace / distSecond / distPitch = the speaker(s) of the route where "By speaker load"
+        // counted it (-1 = not counted; a stereo voice has two).
         uint16_t distShift = 0;
-        int8_t distPlace = -1;
+        int8_t distPlace = -1, distSecond = -1;
         uint8_t distPitch = 0;
         bool recordedTrem = false;   // 0.9.150: a sample recorded with the tremulant running - the model leaves its sustain alone (its release gets a share)
         // 0.9.150 THE CROSSFADE of a tremulant switch: the shape of this voice's fade-in (1 = linear; 0.5 = equal power:
@@ -1656,6 +1657,10 @@ namespace
         double routeRate = 48000.0;
         int outChannels[64]{};
         int outCount = 0;
+        // 0.9.178: the pipe distribution switched OFF, as it glides in or out over this block (0 = on, 1 = off): a
+        // MONO voice then plays through the neighbouring speaker of the other side too (renderVoice), so the
+        // route's sum of the sides brings it into every speaker.
+        float distSpreadStart = 0.0f, distSpreadEnd = 0.0f;
         float windPitchCents[kWindVariations]{};
         float windGainDb[kWindVariations]{};   // level change of the sag in dB (scaled per voice by windKeyScale, 0.9.67)
         bool tremActive = false;
@@ -1775,16 +1780,17 @@ namespace
         std::atomic<float> volumeGain{ 1.0f };
         std::atomic<bool> volumeOff{ false }, separationOff{ false }, eqOff{ false };   // 0.9.101: the modules' ON / OFF
         // 0.9.177 PIPE DISTRIBUTION. distMode: 0 by key, 1 by key and stop, 2 by speaker load (read when a voice
-        // starts); distAll = the module OFF: every speaker plays every pipe (the route's channels summed at the
-        // start of its chain - distAllMix glides, render thread). distStereo = a stereo sample has played here:
-        // then the left speakers get the sum of the lefts and the right ones of the rights, else every speaker the
-        // sum of all (distStereoMix glides). The load table of "By speaker load" belongs to the CONTROL thread
-        // alone (a voice is counted at its publication and taken off when it is reclaimed): sounding voices per
-        // place and sounding pitch, per place, and when a place was last given.
-        static constexpr int kDistPlaces = 32;
+        // starts); distAll = the module OFF: every speaker plays every pipe - the speakers of the route are of two
+        // SIDES by their order (the first left, the second right, the third left ...), at the start of the chain
+        // every left speaker gets the sum of the lefts and every right one the sum of the rights, and a mono
+        // voice plays into a speaker of each side (0.9.178; distAllMix glides, render thread). The load table of
+        // "By speaker load" belongs to the CONTROL thread alone (a voice is counted at its publication and taken
+        // off when it is reclaimed): sounding voices per SPEAKER of the route (0.9.178: not per place - a mono
+        // voice loads one speaker, a stereo one two) and sounding pitch, per speaker, and when it was last given.
+        static constexpr int kDistPlaces = 64;
         std::atomic<int> distMode{ 0 };
-        std::atomic<bool> distAll{ false }, distStereo{ false };
-        float distAllMix = 0.0f, distStereoMix = 0.0f;
+        std::atomic<bool> distAll{ false };
+        float distAllMix = 0.0f;
         uint16_t distLoad[kDistPlaces][128]{};
         uint16_t distCount[kDistPlaces]{};
         uint32_t distLastUsed[kDistPlaces]{};
@@ -4041,7 +4047,13 @@ namespace
         // The dynamic shelf alone is folded into the kernels (renderVoiceSpans);
         // only the per-key tone biquad still needs the voice in a private buffer.
         int ch0 = -1, ch1 = -1;
-        if (toneActive && sampleChans <= 2 && c.outCount > 0)
+        // 0.9.178: the pipe distribution switched OFF (or gliding there) - a MONO voice plays through the
+        // neighbouring speaker of the OTHER side too (the speakers are left, right, left ... by their order), so
+        // the route's sum of the sides puts it into every speaker. It takes the private buffer of the per-key
+        // tone for that; with the distribution on nothing here changes.
+        const bool spread = sampleChans == 1 && c.outCount > 1 && (c.distSpreadStart > 0.0f || c.distSpreadEnd > 0.0f);
+        int spreadChannel = -1;
+        if ((toneActive || spread) && sampleChans <= 2 && c.outCount > 0)
         {
             const int firstSlot = (((int)v.note + (int)v.distShift) * sampleChans) % c.outCount;
             ch0 = c.outChannels[firstSlot];
@@ -4051,6 +4063,14 @@ namespace
                 ch1 = c.outChannels[(firstSlot + 1) % c.outCount];
                 if (ch1 < 0 || ch1 >= lanes.numOuts || ch1 == ch0) ch1 = -1;
             }
+            else if (spread && ch0 >= 0)
+            {
+                int partner = firstSlot ^ 1;                          // the speaker beside it, of the other side
+                if (partner >= c.outCount) partner = firstSlot - 1;   // the last of an odd number: the one before it
+                if (partner >= 0) spreadChannel = c.outChannels[partner];
+                if (spreadChannel < 0 || spreadChannel >= lanes.numOuts || spreadChannel == ch0) spreadChannel = -1;
+            }
+            if (!toneActive && spreadChannel < 0) ch0 = -1;           // nothing to do here: the plain way
         }
         if (ch0 < 0 && ch1 < 0)
         {
@@ -4078,6 +4098,14 @@ namespace
         {
             if (ch0 >= 0) applyBiquadInPlace(tmp0, n, v.toneCoeff, v.toneState[0]);
             if (ch1 >= 0) applyBiquadInPlace(tmp1, n, v.toneCoeff, v.toneState[1]);
+        }
+        if (spreadChannel >= 0 && ch0 >= 0)
+        {
+            // The mono voice's copy for the speaker of the other side, at the level the OFF glide stands at.
+            const float slope = (c.distSpreadEnd - c.distSpreadStart) / (float)juce::jmax(1, n);
+            float g = c.distSpreadStart;
+            for (int i = 0; i < n; ++i) { tmp1[i] = tmp0[i] * g; g += slope; }
+            ch1 = spreadChannel;
         }
         if (!dynamicShelf)
         {
@@ -6166,7 +6194,7 @@ struct SamplerEngine::Impl
         v.ctlReleasing = v.ctlStolen = false;
         v.detachedRelease = false; v.loopEnabled = true; v.couplingUsed = false; v.startFrozen = false;
         v.noise = false;
-        v.distShift = 0; v.distPlace = -1; v.distPitch = 0;
+        v.distShift = 0; v.distPlace = -1; v.distSecond = -1; v.distPitch = 0;
         v.recordedTrem = false; v.alignPartner = 0xffffffffu;   // 0.9.150
         v.fadeInCurve = v.fadeOutCurve = 1.0f; v.modelOff = false; v.swapCurveRequested.store(0.0f, std::memory_order_relaxed);
         v.layerCents = 0.0f; v.attackLayerCents = 0.0f; v.attackLayerIndex = 0;
@@ -6252,17 +6280,26 @@ struct SamplerEngine::Impl
     }
     void assignPlace(Voice& v, Route& route) noexcept
     {
-        v.distShift = 0; v.distPlace = -1;
+        v.distShift = 0; v.distPlace = -1; v.distSecond = -1;
         if (v.noise || v.sample == nullptr || v.stop == nullptr) return;
         const int chans = juce::jmax(1, v.sample->numChannels);
-        if (chans >= 2 && !route.distStereo.load(std::memory_order_relaxed)) route.distStereo.store(true, std::memory_order_relaxed);
-        const int mode = route.distMode.load(std::memory_order_relaxed);
-        if (mode <= 0) return;
-        const int outs = juce::countNumberOfBits((juce::uint64)route.channelMask.load(std::memory_order_relaxed));
+        if (chans > 2) return;
+        const int outs = juce::jmin(64, juce::countNumberOfBits((juce::uint64)route.channelMask.load(std::memory_order_relaxed)));
         const int places = (outs % chans == 0) ? outs / chans : outs;
         if (places < 2) return;
-        Stop* home = const_cast<Stop*>(routeOwner(v.stop));
         const int pipe = (int)v.note;
+        // 0.9.178: switched OFF with an ODD number of speakers, a stereo voice must stand left - right (the first
+        // pair), never on a pair that wraps around the end - OFF sums the sides by the speakers' order (the
+        // first left, the second right, the third left ...), and a wrapped pair has its right channel in a left
+        // speaker. With an even number every pair stands left - right already: nothing is moved.
+        if (chans >= 2 && (outs & 1) != 0 && route.distAll.load(std::memory_order_relaxed))
+        {
+            v.distShift = (uint16_t)((places - pipe % places) % places);
+            return;
+        }
+        const int mode = route.distMode.load(std::memory_order_relaxed);
+        if (mode <= 0) return;
+        Stop* home = const_cast<Stop*>(routeOwner(v.stop));
         if (mode == 1)
         {
             v.distShift = (uint16_t)(((home->distOffset % places) + places) % places);
@@ -6282,49 +6319,75 @@ struct SamplerEngine::Impl
             for (const auto& rank : v.stop->ranks) sounding = sounding || rank->speaking.test((size_t)pipe);
             if (sounding) { place = ((int)home->distPlace1[(size_t)pipe] - 1) % usable; kept = true; }
         }
+        // 0.9.178: the load is counted per SPEAKER of the route (its outputs in their order), not per place: a
+        // place of a mono sample is one speaker, of a stereo one two - so mono and stereo pipes of one route see
+        // each other on the speakers they really share, and so do the pairs of an odd number of speakers, which
+        // overlap. The cost of a place = the similar pipes on its speakers together.
+        const auto speakersOf = [outs, chans](int placeIndex, int& first, int& second) noexcept
+        {
+            first = (placeIndex * chans) % outs;
+            second = chans >= 2 ? (first + 1) % outs : -1;
+            if (second == first) second = -1;
+        };
         if (place < 0)
         {
-            static const int kSteps[] = { 0, 1, 2, 3, 4, 7, 12, 19, 24 };
+            const auto similarOn = [&route, pitch](int speaker) noexcept -> float
+            {
+                if (speaker < 0 || route.distCount[speaker] == 0) return 0.0f;
+                static const int kSteps[] = { 0, 1, 2, 3, 4, 7, 12, 19, 24 };
+                const uint16_t* load = route.distLoad[speaker];
+                float cost = 0.0f;
+                for (const int step : kSteps)
+                {
+                    const float weight = distWeight(step);
+                    if (pitch - step >= 0) cost += weight * (float)load[pitch - step];
+                    if (step != 0 && pitch + step < 128) cost += weight * (float)load[pitch + step];
+                }
+                return cost;
+            };
             float bestCost = 0.0f;
+            int bestCount = 0;
+            uint32_t bestLast = 0;
             for (int candidate = 0; candidate < usable; ++candidate)
             {
-                const uint16_t* load = route.distLoad[candidate];
-                float cost = 0.0f;
-                if (route.distCount[candidate] != 0)
-                    for (const int step : kSteps)
-                    {
-                        const float weight = distWeight(step);
-                        if (pitch - step >= 0) cost += weight * (float)load[pitch - step];
-                        if (step != 0 && pitch + step < 128) cost += weight * (float)load[pitch + step];
-                    }
+                int first = 0, second = -1;
+                speakersOf(candidate, first, second);
+                const float cost = similarOn(first) + similarOn(second);
+                const int count = (int)route.distCount[first] + (second >= 0 ? (int)route.distCount[second] : 0);
+                const uint32_t lastSecond = second >= 0 ? route.distLastUsed[second] : 0;
+                const uint32_t last = lastSecond > route.distLastUsed[first] ? lastSecond : route.distLastUsed[first];
                 bool better = place < 0;
                 if (!better)
                 {
                     if (cost < bestCost - 1.0e-4f) better = true;
-                    else if (cost <= bestCost + 1.0e-4f)
-                    {
-                        if (route.distCount[candidate] != route.distCount[place]) better = route.distCount[candidate] < route.distCount[place];
-                        else better = route.distLastUsed[candidate] < route.distLastUsed[place];
-                    }
+                    else if (cost <= bestCost + 1.0e-4f) better = count != bestCount ? count < bestCount : last < bestLast;
                 }
-                if (better) { place = candidate; bestCost = cost; }
+                if (better) { place = candidate; bestCost = cost; bestCount = count; bestLast = last; }
             }
             if (place < 0) return;
             home->distPlace1[(size_t)pipe] = (uint8_t)(place + 1);
         }
         home->distPlaceMs[(size_t)pipe] = now;
         v.distShift = (uint16_t)(((place - pipe % places) % places + places) % places);
+        int first = 0, second = -1;
+        speakersOf(place, first, second);
         const int routeIndex = v.routeIndex;
-        if (routeIndex >= 0 && routeIndex < routeCount.load(std::memory_order_acquire) && routes[(size_t)routeIndex].get() == &route)
+        if (routeIndex >= 0 && routeIndex < routeCount.load(std::memory_order_acquire) && routes[(size_t)routeIndex].get() == &route
+            && first < (int)Route::kDistPlaces && second < (int)Route::kDistPlaces)
         {
-            if (route.distLoad[place][pitch] < 65535) ++route.distLoad[place][pitch];
-            if (route.distCount[place] < 65535) ++route.distCount[place];
-            route.distLastUsed[place] = ++route.distUse;
-            v.distPlace = (int8_t)place; v.distPitch = (uint8_t)pitch;
+            for (const int speaker : { first, second })
+            {
+                if (speaker < 0) continue;
+                if (route.distLoad[speaker][pitch] < 65535) ++route.distLoad[speaker][pitch];
+                if (route.distCount[speaker] < 65535) ++route.distCount[speaker];
+                route.distLastUsed[speaker] = ++route.distUse;
+            }
+            v.distPlace = (int8_t)first; v.distSecond = (int8_t)second; v.distPitch = (uint8_t)pitch;
         }
         if (gDistDebug) CrashHandler::note("Pipe distribution (by speaker load): " + home->name + " pipe " + juce::String(pipe) + " (sounding " + juce::String(pitch)
-            + ") -> place " + juce::String(place + 1) + " of " + juce::String(places) + (kept ? " (kept)" : "") + " (" + route.perspective + "); pipes there now "
-            + juce::String((int)route.distCount[place]));
+            + ") -> place " + juce::String(place + 1) + " of " + juce::String(places) + " = speaker " + juce::String(first + 1)
+            + (second >= 0 ? "+" + juce::String(second + 1) : juce::String()) + (kept ? " (kept)" : "") + " (" + route.perspective + "); pipes on it now "
+            + juce::String((int)route.distCount[first]) + (second >= 0 ? " and " + juce::String((int)route.distCount[second]) : juce::String()));
     }
     // The voice leaves the load table of its route (when it is reclaimed).
     void forgetPlace(Voice& v) noexcept
@@ -6334,14 +6397,14 @@ struct SamplerEngine::Impl
         if (routeIndex >= 0 && routeIndex < routeCount.load(std::memory_order_acquire))
         {
             Route& route = *routes[(size_t)routeIndex];
-            const int place = (int)v.distPlace;
-            if (place < (int)Route::kDistPlaces)
+            for (const int speaker : { (int)v.distPlace, (int)v.distSecond })
             {
-                if (route.distLoad[place][v.distPitch] > 0) --route.distLoad[place][v.distPitch];
-                if (route.distCount[place] > 0) --route.distCount[place];
+                if (speaker < 0 || speaker >= (int)Route::kDistPlaces) continue;
+                if (route.distLoad[speaker][v.distPitch] > 0) --route.distLoad[speaker][v.distPitch];
+                if (route.distCount[speaker] > 0) --route.distCount[speaker];
             }
         }
-        v.distPlace = -1;
+        v.distPlace = -1; v.distSecond = -1;
     }
 
     void unlinkKey(Voice& v, uint32_t idx) noexcept
@@ -6474,10 +6537,8 @@ struct SamplerEngine::Impl
             r.addHead.store(r.addTail.load(std::memory_order_acquire), std::memory_order_release);
             r.activeCount.store(0, std::memory_order_relaxed);
             r.finishedScratch.clear();
-            // 0.9.177: nothing sounds any more - the load table of the pipe distribution empty, and whether a
-            // stereo sample has played here is found anew.
+            // 0.9.177: nothing sounds any more - the load table of the pipe distribution is empty.
             std::memset(r.distLoad, 0, sizeof(r.distLoad)); std::memset(r.distCount, 0, sizeof(r.distCount));
-            r.distStereo.store(false, std::memory_order_relaxed);
         }
         {
             const juce::SpinLock::ScopedLockType lk(finishedLock);
@@ -8967,10 +9028,23 @@ struct SamplerEngine::Impl
         }
         const std::vector<uint32_t>& directList = busing ? route.direct : route.active;
 
+        // 0.9.178: the pipe distribution switched OFF glides in and out over 60 ms - where the glide stands after
+        // so many frames of this callback (the mono voices and the sum of the sides below follow the same course).
+        const float distAllTarget = route.distAll.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+        const float distAllFrom = route.distAllMix;
+        const float distStepPerFrame = (float)(1.0 / (0.06 * juce::jmax(1000.0, route.sampleRate.load(std::memory_order_relaxed))));
+        const auto distSpreadAt = [distAllTarget, distAllFrom, distStepPerFrame](int frames) noexcept
+        {
+            const float moved = distStepPerFrame * (float)juce::jmax(0, frames);
+            return distAllFrom + juce::jlimit(-moved, moved, distAllTarget - distAllFrom);
+        };
+
         for (int offset = 0; offset < totalSamples; offset += RenderPool::kFrames)
         {
             const int n = juce::jmin(RenderPool::kFrames, totalSamples - offset);
             buildBlockContext(route, ctx, n, usableOuts, outputGain, now + 1000.0 * offset / ctx.routeRate);
+            ctx.distSpreadStart = ctx.outCount > 1 ? distSpreadAt(offset) : 0.0f;
+            ctx.distSpreadEnd = ctx.outCount > 1 ? distSpreadAt(offset + n) : 0.0f;
             for (int c = 0; c < usableOuts; ++c) outs[c] = buffer.getWritePointer(c) + offset;
             if (busing)
                 for (auto& bus : route.buses)
@@ -9111,23 +9185,18 @@ struct SamplerEngine::Impl
             }
         };
         // 0.9.177 PIPE DISTRIBUTION switched OFF: every speaker plays every pipe. The route's channels are summed
-        // before anything else works on them: with stereo samples the left speakers get the sum of the lefts and
-        // the right ones of the rights, a route of mono samples the sum of all in every speaker. Both the switch
-        // and the kind of the samples glide (60 ms).
+        // before anything else works on them. 0.9.178 (the user: a stereo sample must stay stereo, and an odd
+        // speaker plays the side it belongs to): the speakers are of two SIDES by their order - the first left,
+        // the second right, the third left ... - every left speaker gets the sum of the lefts, every right one
+        // the sum of the rights; a mono voice was rendered into a speaker of each side (renderVoice), so it is in
+        // every speaker, a stereo voice's left is in the left ones and its right in the right ones. The switch
+        // glides over 60 ms (distSpreadAt - the same course the voices took in this block).
         {
-            const float allTarget = route.distAll.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
-            const float stereoTarget = route.distStereo.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
-            if (ctx.outCount < 2 || (allTarget <= 0.0f && route.distAllMix <= 0.0f))
-            {
-                route.distAllMix = ctx.outCount < 2 ? allTarget : route.distAllMix;
-                route.distStereoMix = stereoTarget;
-            }
-            else
+            if (ctx.outCount < 2) route.distAllMix = distAllTarget;
+            else if (distAllTarget > 0.0f || distAllFrom > 0.0f)
             {
                 alignas(16) static thread_local float sumLeft[8192];
                 alignas(16) static thread_local float sumRight[8192];
-                const float step = (float)(1.0 / (0.06 * juce::jmax(1000.0, ctx.routeRate)));
-                float all = route.distAllMix, stereo = route.distStereoMix;
                 for (int offset = 0; offset < totalSamples; offset += 8192)
                 {
                     const int n = juce::jmin(8192, totalSamples - offset);
@@ -9141,26 +9210,23 @@ struct SamplerEngine::Impl
                         float* sum = (ci & 1) != 0 ? sumRight : sumLeft;
                         for (int i = 0; i < n; ++i) sum[i] += data[i];
                     }
-                    float allEnd = all, stereoEnd = stereo;
+                    const float from = distSpreadAt(offset), to = distSpreadAt(offset + n);
+                    const float slope = (to - from) / (float)juce::jmax(1, n);
                     for (int ci = 0; ci < ctx.outCount; ++ci)
                     {
                         const int ch = ctx.outChannels[ci];
                         if (ch < 0 || ch >= numOuts) continue;
                         float* data = buffer.getWritePointer(ch) + offset;
                         const float* own = (ci & 1) != 0 ? sumRight : sumLeft;
-                        const float* other = (ci & 1) != 0 ? sumLeft : sumRight;
-                        float a = all, s = stereo;
+                        float a = from;
                         for (int i = 0; i < n; ++i)
                         {
-                            data[i] += a * (own[i] + (1.0f - s) * other[i] - data[i]);
-                            a += juce::jlimit(-step, step, allTarget - a);
-                            s += juce::jlimit(-step, step, stereoTarget - s);
+                            data[i] += a * (own[i] - data[i]);
+                            a += slope;
                         }
-                        allEnd = a; stereoEnd = s;
                     }
-                    all = allEnd; stereo = stereoEnd;
                 }
-                route.distAllMix = all; route.distStereoMix = stereo;
+                route.distAllMix = distSpreadAt(totalSamples);
             }
         }
         if (chain == nullptr || outputGain < 1.0e-6f) { applySeparation(); applyEq(); }   // (a route muted by its volume or the master: nothing for a plug-in to work on)

@@ -1155,7 +1155,8 @@ private:
                 text = "Nothing to distribute: " + (distributionDetail.isEmpty() ? juce::String("no organ output plays here") : distributionDetail) + ".\n"
                        "To enable a multi-channel output, Shift + drag additional cables from the same organ output in Audio routing.";
             else if (!owner.effectOn(perspective, manual, Module::Distribution))
-                text = "Off: every speaker plays every pipe.\n" + distributionDetail + ".";
+                text = "Off: every speaker plays every pipe - a stereo pipe stays stereo: its left channel in the left speakers, its right in the right ones "
+                       "(the speakers are left, right, left ... in the order of the cables).\n" + distributionDetail + ".";
             else
                 text = distributionDetail + ".\nA mono sample plays from one speaker, a stereo one from a pair.";
             if (distributionPanel->state.getText() != text) distributionPanel->state.setText(text, juce::dontSendNotification);

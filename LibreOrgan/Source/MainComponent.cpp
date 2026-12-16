@@ -17635,29 +17635,99 @@ namespace
         }
         return parts.joinIntoString(";");
     }
-    // Does the tree hold the samples the fingerprint describes? An empty fingerprint checks nothing.
+    // 0.9.178 (the user's NijMegen, 16 Dec 2026: one file of a fingerprinted folder had grown by 44 bytes - a smpl
+    // chunk written into it - and the whole tree, at the very place it had always been, was refused as "other
+    // samples": "not found"): A TREE IS KNOWN BY THE STOP FOLDERS OF ITS STOP LIST ROWS, never by its files. A user
+    // edits his samples - trims them, writes metadata, adds takes, renames files - and the tree is the same tree.
+    // The IDENTITY handed to the lookup is "rows:" + every folder the configuration's rows play in that tree
+    // (tab-separated, relative to the tree); the SCORE of a candidate is how many of them exist there. The lookup
+    // takes the candidate holding the MOST of them (the first of equals: the candidates' order, the remembered
+    // place first) and refuses only a candidate holding NONE (another organ's folder of the same name). File
+    // sizes are not looked at at all - they would even prefer a backup copy to the tree the user works in.
+    // The fingerprint of older files ("treeFingerprints": three folders with count, names and sizes) is still
+    // written for older versions; of it only the folders' names are read (a file without tables), and for a tree
+    // that is itself the one stop folder (".") the number of its WAV files, loosely: within a factor of two.
+    int treeScore(const juce::File& tree, const juce::String& identity, juce::String* why)
+    {
+        if (identity.isEmpty()) return 1;
+        juce::StringArray folders;
+        int ownFiles = -1;
+        if (identity.startsWith("rows:")) folders = juce::StringArray::fromTokens(identity.substring(5), "\t", "");
+        else
+            for (const auto& part : juce::StringArray::fromTokens(identity, ";", ""))
+            {
+                const auto fields = juce::StringArray::fromTokens(part, "|", "");
+                if (fields.size() != 4) continue;
+                if (fields[0] == "." || fields[0].isEmpty()) ownFiles = fields[1].getIntValue();
+                else folders.addIfNotAlreadyThere(fields[0]);
+            }
+        folders.removeEmptyStrings();
+        if (folders.isEmpty())
+        {
+            if (ownFiles <= 0) return 1;   // nothing to tell it by
+            int now = 0;
+            for (const auto& name : SampleFiles::fileNames(tree)) if (name.endsWithIgnoreCase(".wav")) ++now;
+            const bool alike = now > 0 && juce::jmin(now, ownFiles) * 2 >= juce::jmax(now, ownFiles);
+            if (why != nullptr) *why = alike ? juce::String() : juce::String(now) + " WAV files, the configuration's stop folder had " + juce::String(ownFiles);
+            return alike ? 1 : 0;
+        }
+        int found = 0;
+        juce::String firstMissing;
+        for (const auto& relative : folders)
+        {
+            if (SampleFiles::isDirectory(folderOfPrint(tree, relative))) ++found;
+            else if (firstMissing.isEmpty()) firstMissing = relative;
+        }
+        if (why != nullptr)
+            *why = found == folders.size() ? juce::String()
+                 : found == 0 ? "none of the " + juce::String(folders.size()) + " stop folders of this tree, e.g. no " + firstMissing
+                 : juce::String(found) + " of the " + juce::String(folders.size()) + " stop folders of this tree, e.g. no " + firstMissing;
+        return found;
+    }
+    // Is the folder this tree at all? (the catalog's question; the lookup of a load compares the scores)
     bool treeMatchesFingerprint(const juce::File& tree, const juce::String& fingerprint, juce::String* why)
     {
-        if (fingerprint.isEmpty()) return true;
-        for (const auto& part : juce::StringArray::fromTokens(fingerprint, ";", ""))
-        {
-            const auto fields = juce::StringArray::fromTokens(part, "|", "");
-            if (fields.size() != 4) continue;
-            const juce::File folder = folderOfPrint(tree, fields[0]);
-            if (!SampleFiles::isDirectory(folder)) { if (why != nullptr) *why = "no folder " + fields[0]; return false; }
-            const auto print = folderPrintOf(folder);
-            if (print.files != fields[1].getIntValue())
-            { if (why != nullptr) *why = fields[0] + ": " + juce::String(print.files) + " WAV files, the configuration's tree had " + fields[1]; return false; }
-            if (juce::String(print.nameHash) != fields[2])
-            { if (why != nullptr) *why = fields[0] + ": other file names"; return false; }
-            if (fields[3] != "-" && print.sizes && juce::String(print.sizeHash) != fields[3])
-            { if (why != nullptr) *why = fields[0] + ": the same file names, other sizes"; return false; }
-        }
-        return true;
+        return treeScore(tree, fingerprint, why) > 0;
     }
-    juce::String fingerprintOfTree(const juce::var& configuration, const juce::String& relativeText)
+    // The file's own entry of "treeFingerprints" (kept and written back for a tree that is not here at a save).
+    juce::String legacyFingerprintOfTree(const juce::var& configuration, const juce::String& relativeText)
     {
         return configuration.getProperty("treeFingerprints", juce::var()).getProperty(juce::Identifier(relativeText), "").toString();
+    }
+    // Every folder the configuration's Stop List rows play in that tree (relative to the tree).
+    juce::StringArray rowFoldersOfTreeInVar(const juce::var& configuration, const juce::String& relativeText)
+    {
+        juce::StringArray folders;
+        const auto* pool = configuration.getProperty("sampleTrees", juce::var()).getArray();
+        const auto* divisions = configuration.getProperty("manualKeyboards", juce::var()).getArray();
+        if (pool == nullptr || divisions == nullptr) return folders;
+        int index = -1;
+        for (int i = 0; i < pool->size() && index < 0; ++i)
+            if (pool->getReference(i).toString().replaceCharacter('\\', '/') == relativeText) index = i;
+        if (index < 0) return folders;
+        for (const auto& division : *divisions)
+            if (const auto* entries = division.getProperty("stopBuild", juce::var()).getProperty("entries", juce::var()).getArray())
+                for (const auto& entry : *entries)
+                    if (const auto* rowFolders = entry.getProperty("folders", juce::var()).getArray())
+                        for (const auto& folder : *rowFolders)
+                        {
+                            if ((int)folder.getProperty("tree", 0) != index) continue;
+                            const auto path = folder.getProperty("path", "").toString().replaceCharacter('\\', '/');
+                            if (path.isNotEmpty() && path != ".") folders.addIfNotAlreadyThere(path);
+                            if (const auto* more = folder.getProperty("morePaths", juce::var()).getArray())
+                                for (const auto& other : *more)
+                                    if (other.toString().isNotEmpty()) folders.addIfNotAlreadyThere(other.toString().replaceCharacter('\\', '/'));
+                        }
+        return folders;
+    }
+    // What the lookup tells a tree by. Empty for a file that carries no fingerprint of the tree (an older file:
+    // everything as it always was - the first folder of the name is taken).
+    juce::String fingerprintOfTree(const juce::var& configuration, const juce::String& relativeText)
+    {
+        const auto legacy = legacyFingerprintOfTree(configuration, relativeText);
+        if (legacy.isEmpty()) return {};
+        const auto rows = rowFoldersOfTreeInVar(configuration, relativeText);
+        return rows.isEmpty() ? legacy : "rows:" + rows.joinIntoString("\t");
     }
 }
 
@@ -19852,7 +19922,7 @@ namespace
     std::map<juce::String, bool> gIsDirectoryMemo;
     std::map<juce::String, bool> gIsDiskDirectoryMemo;   // 0.9.125: the disk alone (no archive asked)
     std::map<juce::String, std::vector<juce::File>> gChildDirectoriesMemo;
-    std::map<juce::String, std::pair<bool, juce::String>> gFingerprintMemo;   // 0.9.160: a tree's fingerprint verdict (see lookupTreeMatches)
+    std::map<juce::String, std::pair<int, juce::String>> gFingerprintMemo;   // 0.9.160: a tree's verdict per place (0.9.178: its score - see lookupTreeScore)
     void setLookupMemo(bool on)
     {
         const std::lock_guard<std::mutex> lock(gLookupMemoLock);
@@ -19939,21 +20009,47 @@ namespace
     // window did not answer): a tree's fingerprint - three folders listed with their files' sizes - was checked
     // again for every candidate path that led to the same place, and all of it once more when the organ was
     // applied on the message thread. The verdict is kept for the load, per place and fingerprint.
-    bool lookupTreeMatches(const juce::File& tree, const juce::String& fingerprint, juce::String* why)
+    // 0.9.178: the SCORE of a place for a tree - how many of the tree's stop folders lie there (treeScore); 0 = it
+    // is not this tree. Kept for the load, per place and identity.
+    int lookupTreeScore(const juce::File& tree, const juce::String& fingerprint, juce::String* why)
     {
-        if (fingerprint.isEmpty()) return true;
-        if (!gLookupMemoOn.load()) return treeMatchesFingerprint(tree, fingerprint, why);
+        if (fingerprint.isEmpty()) return 1;
+        if (!gLookupMemoOn.load()) return treeScore(tree, fingerprint, why);
         const auto key = tree.getFullPathName() + "\n" + fingerprint;
         {
             const std::lock_guard<std::mutex> lock(gLookupMemoLock);
             if (const auto it = gFingerprintMemo.find(key); it != gFingerprintMemo.end()) { if (why != nullptr) *why = it->second.second; return it->second.first; }
         }
         juce::String reason;
-        const bool result = treeMatchesFingerprint(tree, fingerprint, &reason);
+        const int result = treeScore(tree, fingerprint, &reason);
         if (why != nullptr) *why = reason;
         const std::lock_guard<std::mutex> lock(gLookupMemoLock);
         if (gLookupMemoOn.load()) gFingerprintMemo[key] = { result, reason };
         return result;
+    }
+    bool lookupTreeMatches(const juce::File& tree, const juce::String& fingerprint, juce::String* why)
+    {
+        return lookupTreeScore(tree, fingerprint, why) > 0;
+    }
+    // The place holding the MOST of the tree's stop folders among those given (the first of equals); the others -
+    // the ones holding none of them, and the ones holding fewer - are named in 'refused' with what they lack.
+    juce::File bestScoringTree(const juce::Array<juce::File>& places, const juce::String& fingerprint, juce::StringArray* refused, int* scoreOut = nullptr)
+    {
+        juce::File best;
+        int bestScore = 0;
+        std::vector<std::pair<juce::File, juce::String>> seen;
+        for (const auto& place : places)
+        {
+            juce::String why;
+            const int score = lookupTreeScore(place, fingerprint, &why);
+            seen.push_back({ place, why });
+            if (score > bestScore) { best = place; bestScore = score; }
+        }
+        if (refused != nullptr)
+            for (const auto& [place, why] : seen)
+                if (place != best && why.isNotEmpty()) refused->addIfNotAlreadyThere(place.getFullPathName() + " (" + why + ")");
+        if (scoreOut != nullptr) *scoreOut = bestScore;
+        return best;
     }
 
     juce::File firstExistingDirectory(const juce::Array<juce::File>& candidates)
@@ -19976,18 +20072,20 @@ namespace
     {
         if (fingerprint.isEmpty()) return firstExistingDirectory(candidates);
         // Pass 0: on the disk (0.9.125: the disk first); 1: served by an archive; 2: by the name ignoring the case.
+        // 0.9.178: within a pass the place holding the MOST of the tree's stop folders, not the first that "fits".
         for (int pass = 0; pass < 3; ++pass)
+        {
+            juce::Array<juce::File> places;
             for (const auto& candidate : candidates)
             {
                 juce::File found;
                 if (pass == 0) { if (lookupIsDiskDirectory(candidate)) found = candidate; }
                 else if (pass == 1) { if (!lookupIsDiskDirectory(candidate) && lookupIsDirectory(candidate)) found = candidate; }
                 else found = resolveCaseInsensitive(candidate);
-                if (found == juce::File()) continue;
-                juce::String why;
-                if (lookupTreeMatches(found, fingerprint, &why)) return found;
-                if (refused != nullptr) refused->addIfNotAlreadyThere(found.getFullPathName() + " (" + why + ")");
+                if (found != juce::File()) places.addIfNotAlreadyThere(found);
             }
+            if (const auto best = bestScoringTree(places, fingerprint, refused); best != juce::File()) return best;
+        }
         return {};
     }
     // 0.9.136: the user's own lines of Locations.txt, in his order - a folder line is a folder on the disk (found
@@ -20077,16 +20175,17 @@ namespace
     // one could beat the folder found (never for an organ lying unpacked on an NVMe disk).
     juce::File fastestMatchingTree(const juce::Array<juce::File>& candidates, const juce::String& fingerprint, juce::StringArray* refused)
     {
-        auto fits = [&](const juce::File& found)
-        {
-            juce::String why;
-            if (lookupTreeMatches(found, fingerprint, &why)) return true;
-            if (refused != nullptr) refused->addIfNotAlreadyThere(found.getFullPathName() + " (" + why + ")");
-            return false;
-        };
+        // 0.9.178: on the disk the place holding the MOST of the tree's stop folders (the first of equals) - an
+        // older copy of the organ that lacks some of them never wins over the tree the user works in, and no place
+        // is refused for its files' sizes or names.
         juce::File onDisk, inArchive;
-        for (const auto& candidate : candidates)
-            if (lookupIsDiskDirectory(candidate) && fits(candidate)) { onDisk = candidate; break; }
+        int diskScore = 0;
+        {
+            juce::Array<juce::File> places;
+            for (const auto& candidate : candidates)
+                if (lookupIsDiskDirectory(candidate)) places.addIfNotAlreadyThere(candidate);
+            onDisk = bestScoringTree(places, fingerprint, refused, &diskScore);
+        }
         const double diskSpeed = onDisk != juce::File() ? sourceSpeed(onDisk, false) : 0.0;
         // 0.9.160: the fastest any archive that is READ here could be - of the archives chosen, on the disks they lie
         // on. Before, "an archive on an NVMe disk" was assumed, so with archives remembered on a hard disk every
@@ -20101,12 +20200,18 @@ namespace
                 if (bestArchive > diskSpeed) break;
             }
         if (onDisk == juce::File() || bestArchive > diskSpeed)
+        {
+            juce::Array<juce::File> places;
             for (const auto& candidate : candidates)
                 if (!lookupIsDiskDirectory(candidate) && lookupIsDirectory(candidate))
                 {
-                    if (onDisk != juce::File() && sourceSpeed(candidate, true) <= diskSpeed) continue;   // (never faster: not even fingerprinted)
-                    if (fits(candidate)) { inArchive = candidate; break; }
+                    if (onDisk != juce::File() && sourceSpeed(candidate, true) <= diskSpeed) continue;   // (never faster: not even looked into)
+                    places.addIfNotAlreadyThere(candidate);
                 }
+            int archiveScore = 0;
+            const auto best = bestScoringTree(places, fingerprint, refused, &archiveScore);
+            if (best != juce::File() && archiveScore >= diskScore) inArchive = best;   // (an archive holding less of the tree than the folder is no better source)
+        }
         if (inArchive != juce::File())
         {
             if (onDisk != juce::File())
@@ -20119,9 +20224,10 @@ namespace
             return inArchive;
         }
         if (onDisk != juce::File()) return onDisk;
+        juce::Array<juce::File> places;
         for (const auto& candidate : candidates)
-            if (const auto found = resolveCaseInsensitive(candidate); found != juce::File() && fits(found)) return found;
-        return {};
+            if (const auto found = resolveCaseInsensitive(candidate); found != juce::File()) places.addIfNotAlreadyThere(found);
+        return bestScoringTree(places, fingerprint, refused);
     }
     juce::File firstExistingDirectory(const TreeCandidates& candidates)
     {
@@ -20142,6 +20248,71 @@ namespace
     }
 }
 
+// 0.9.178 dev: the lookup of a load for every tree of a configuration, without the program's window (--treecheck).
+// Locations.txt is read as the program reads it (read only: the user's lines above the marker first, "!" lines
+// forbid a place); no archive is registered, so folders on the disk alone are looked at.
+juce::String MainComponent::treeCheckReport(const juce::File& configurationFile)
+{
+    const auto configuration = juce::JSON::parse(configurationFile.loadFileAsString());
+    if (!configuration.isObject()) return "Not a configuration: " + configurationFile.getFullPathName() + "\n";
+    gUserLocations.clear();
+    gForbiddenLocations.clear();
+    juce::StringArray folderLines;
+    const auto locations = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LibreOrgan").getChildFile("Locations.txt");
+    if (locations.existsAsFile())
+    {
+        juce::StringArray lines;
+        lines.addLines(locations.loadFileAsString());
+        bool hasMarker = false;
+        for (const auto& line : lines) if (isLocationsMarker(line)) hasMarker = true;
+        for (const auto& line : lines)
+        {
+            const auto text = line.trim();
+            if (text.startsWithChar('!') && text.substring(1).trim().unquoted().isNotEmpty()) gForbiddenLocations.addIfNotAlreadyThere(text.substring(1).trim().unquoted());
+        }
+        bool above = hasMarker;
+        for (const auto& line : lines)
+        {
+            if (isLocationsMarker(line)) { above = false; continue; }
+            const auto text = line.trim().unquoted();
+            if (text.isEmpty() || text.startsWithChar('#') || text.startsWithChar('!') || pathIsForbidden(juce::File(text))) continue;
+            const bool archive = text.endsWithIgnoreCase(".rar");
+            if (above) gUserLocations.push_back({ text, archive });
+            if (!archive) folderLines.addIfNotAlreadyThere(text);
+        }
+    }
+    gSampleLocations = folderLines;
+    juce::String report;
+    report << "Tree check of " << configurationFile.getFullPathName() << "\nLocations.txt: " << folderLines.size() << " folder line(s), "
+           << (int)gUserLocations.size() << " of yours first; the library root is named \"" << configuration.getProperty("sampleLibraryRootName", "").toString() << "\"\n";
+    setLookupMemo(true);
+    int found = 0, total = 0;
+    if (const auto* pool = configuration.getProperty("sampleTrees", juce::var()).getArray())
+        for (const auto& entry : *pool)
+        {
+            const auto text = slashes(entry.toString());
+            if (text.isEmpty()) continue;
+            ++total;
+            const auto identity = fingerprintOfTree(configuration, text);
+            const int folderCount = identity.startsWith("rows:") ? juce::StringArray::fromTokens(identity.substring(5), "\t", "").size() : 0;
+            juce::StringArray refused;
+            juce::File place;
+            if (juce::File::isAbsolutePath(entry.toString())) { if (juce::File(entry.toString()).isDirectory()) place = juce::File(entry.toString()); }
+            else place = firstMatchingTree(portableFolderCandidates(configuration, configurationFile, juce::File(), text, {}), identity, &refused);
+            juce::String why;
+            const int score = place != juce::File() ? treeScore(place, identity, &why) : 0;
+            report << "  " << text << " -> " << (place != juce::File() ? place.getFullPathName() : juce::String("NOT FOUND"));
+            if (place != juce::File() && folderCount > 0) report << "  (" << score << " of its " << folderCount << " stop folders" << (why.isNotEmpty() ? "; " + why : juce::String()) << ")";
+            else if (identity.isEmpty()) report << "  (the file carries no fingerprint of this tree: the first folder of the name)";
+            report << "\n";
+            for (const auto& place2 : refused) report << "      not taken: " << place2 << "\n";
+            if (place != juce::File()) ++found;
+        }
+    setLookupMemo(false);
+    report << found << " of " << total << " tree(s) found\n";
+    return report;
+}
+
 // 0.9.145, the Organ catalog's column "Samples on this computer": how many of an organ's folder trees the search of a
 // load would find - the same candidates in the same order (the user's lines of Locations.txt, the place the
 // configuration would stand in, the remembered locations, the drives), each checked against the tree's fingerprint.
@@ -20157,18 +20328,21 @@ int MainComponent::catalogTreesHere(const juce::File& configurationFile, const j
     const juce::var configuration(object);
     bool archivesCheap = true;
     for (const auto& archive : SampleFiles::archivesNotRead()) archivesCheap = archivesCheap && SampleFiles::hasIndexOnDisk(archive);
-    // (the fingerprint of a folder on the disk, without a look into any archive)
+    // (a folder on the disk, without a look into any archive. 0.9.178: the fingerprint's stop folders must be there -
+    // their files' names and sizes are not compared: samples the user edited are still his samples; a tree that is
+    // itself the stop folder is told by the number of its WAV files, within a factor of two)
     auto fitsOnDisk = [](const juce::File& tree, const juce::String& fingerprint)
     {
         for (const auto& part : juce::StringArray::fromTokens(fingerprint, ";", ""))
         {
             const auto fields = juce::StringArray::fromTokens(part, "|", "");
             if (fields.size() != 4) continue;
-            const juce::File folder = fields[0] == "." || fields[0].isEmpty() ? tree : tree.getChildFile(fields[0].replaceCharacter('/', juce::File::getSeparatorChar()));
-            if (!folder.isDirectory()) return false;
-            const auto print = folderPrintOf(folder);
-            if (print.files != fields[1].getIntValue() || juce::String(print.nameHash) != fields[2]) return false;
-            if (fields[3] != "-" && print.sizes && juce::String(print.sizeHash) != fields[3]) return false;
+            if (fields[0] == "." || fields[0].isEmpty())
+            {
+                const int had = fields[1].getIntValue(), now = tree.getNumberOfChildFiles(juce::File::findFiles, "*.wav");
+                if (had > 0 && (now <= 0 || juce::jmin(now, had) * 2 < juce::jmax(now, had))) return false;
+            }
+            else if (!tree.getChildFile(fields[0].replaceCharacter('/', juce::File::getSeparatorChar())).isDirectory()) return false;
         }
         return true;
     };
@@ -21127,16 +21301,22 @@ void MainComponent::applyPortableConfiguration(juce::var configuration,
             // 0.9.5: a candidate must hold the samples the configuration's fingerprint describes; a folder of
             // the right name with other samples is refused and said so (rather "not found" than another organ).
             const auto fingerprint = fingerprintOfTree(configuration, text);
-            if (fingerprint.isNotEmpty()) loadedTreeFingerprints[text] = fingerprint;
+            if (const auto legacy = legacyFingerprintOfTree(configuration, text); legacy.isNotEmpty()) loadedTreeFingerprints[text] = legacy;
             juce::StringArray refused;
             juce::File found = firstMatchingTree(candidates, fingerprint, &refused);
+            lookedAtForMissingTree.erase(slashes(text));
             if (!refused.isEmpty())
             {
-                CrashHandler::note("Sample folder tree \"" + text + "\": folder(s) of that name with OTHER samples refused - " + refused.joinIntoString("; ")
+                // 0.9.178: a tree is told by the stop folders of its rows - the place holding the most of them is
+                // taken; what the other places of that name lack is said here, never a file's size or name.
+                CrashHandler::note("Sample folder tree \"" + text + "\": folder(s) of that name not taken - " + refused.joinIntoString("; ")
                     + (found != juce::File() ? " - taken: " + found.getFullPathName() : juce::String(" - not found on this computer")));
                 if (found == juce::File())
+                {
+                    lookedAtForMissingTree[slashes(text)] = refused;
                     queueNotice(juce::MessageBoxIconType::InfoIcon, "Sample folders", "The folder tree \"" + text + "\" was not taken from " + refused.joinIntoString(", ")
-                        + ": the samples there are not the ones this configuration was saved with. Point the program to the right folder (Load folder..., or the notice under the division).");
+                        + ": none of the stop folders of this configuration is there. Point the program to the right folder (Load folder..., or the notice under the division).");
+                }
             }
             else if (found != juce::File() && fingerprint.isEmpty())
             {
@@ -32994,6 +33174,20 @@ juce::String MainComponent::missingTreeNotice(int manual, bool detail) const
     {
         const juce::File tree(path);
         if (path.isEmpty() || SampleFiles::isDirectory(tree)) continue;
+        // 0.9.178 (the user: "proč ho hledá tam, kde není (LibreOrgans\OrganInstallationPackages)?"): a missing
+        // tree's path in the pool is only a PLACEHOLDER (the configuration's folder + the library root's name) -
+        // it was shown as if the tree had been looked for there. The tree is named by its path below the library
+        // root (what the configuration itself calls it), and the detail says where the program did look.
+        const auto relative = knownRelativeOf(path);
+        if (relative.isNotEmpty())
+        {
+            names.add(relative.replaceCharacter('/', juce::File::getSeparatorChar()));
+            juce::String line = "\"" + relative + "\"" + (libraryRootName.isNotEmpty() ? " (below the library root \"" + libraryRootName + "\")" : juce::String());
+            if (const auto looked = lookedAtForMissingTree.find(relative.replaceCharacter('\\', '/')); looked != lookedAtForMissingTree.end() && !looked->second.isEmpty())
+                line << "\n   folders of that name were found but not taken:\n   " << looked->second.joinIntoString("\n   ");
+            paths.add(line);
+            continue;
+        }
         // The last three components ("003136\pipe\HW"): a set's trees often share
         // their leaf names (PE, HW of two editions), so the leaf alone would not say which.
         juce::StringArray parts;

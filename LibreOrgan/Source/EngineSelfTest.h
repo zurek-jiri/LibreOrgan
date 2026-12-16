@@ -741,8 +741,14 @@ namespace EngineSelfTest
             // a place (60 and 64 are the same place of two or of four), by key and stop with an offset of one they
             // share ANOTHER place, by speaker load they stand apart (a third is "similar"), and switched OFF every
             // place plays both. A place = a speaker for a mono sample, a pair for a stereo one.
+            // 0.9.178: then THREE outputs, switched OFF, keys 60 + 61 + 62: the speakers are left, right, left - the
+            // first and the third must carry the same, and of mono samples all three the same. Dev:
+            // ORGAN_SELFTEST_DIST=<part of the stop's name> chooses the stop, ORGAN_SELFTEST_DIST_RATIO=<energy of
+            // the right speaker / of a left one> is checked for a test tree whose two channels differ in level.
             Stop* probe = nullptr;
-            for (auto* stop : engine.getStops()) if (probe == nullptr && !stop->container && stop->hasNote(60) && stop->hasNote(64)) probe = stop;
+            const juce::String wantedProbe = juce::SystemStats::getEnvironmentVariable("ORGAN_SELFTEST_DIST", juce::String());
+            for (auto* stop : engine.getStops())
+                if (probe == nullptr && !stop->container && stop->hasNote(60) && stop->hasNote(64) && (wantedProbe.isEmpty() || stop->name.containsIgnoreCase(wantedProbe))) probe = stop;
             if (probe != nullptr)
             {
                 const int division = juce::jlimit(0, divisions - 1, probe->primaryManual);
@@ -750,11 +756,21 @@ namespace EngineSelfTest
                 juce::Array<Stop*> wereOn;
                 for (auto* stop : engine.getStops()) if (stop != probe && stop->enabled) { wereOn.add(stop); engine.setStopEnabled(stop, false); }
                 for (const auto& p : perspectives) engine.setPerspectiveOutputChannels(division, p, { 0, 1, 2, 3 });
+                // 0.9.178: ONE route alone is measured - the stop's own. This test renders every route of a division
+                // into one buffer, and a second route (the auxiliary's copies) would sum the first one's finished
+                // sound once more when the distribution is OFF (in the program every route has a buffer of its own).
+                const juce::String ownPerspective = probe->perspective.isEmpty() ? juce::String("default") : probe->perspective;
+                for (const auto& p : perspectives) if (!p.equalsIgnoreCase(ownPerspective)) engine.setPerspectiveDeviceKey(division, p, {});
+                bool auxiliaryListed = false;
+                for (const auto& p : perspectives) auxiliaryListed = auxiliaryListed || p.equalsIgnoreCase(SamplerEngine::auxiliaryPerspectiveName());
+                if (!auxiliaryListed) engine.setPerspectiveDeviceKey(division, SamplerEngine::auxiliaryPerspectiveName(), {});
                 int kinds = 0;
-                for (const auto& p : perspectives) kinds |= engine.perspectiveSampleKinds(division, p);
+                for (const auto& variants : probe->samplesByNote)
+                    for (const auto& sample : variants) if (sample != nullptr) kinds |= sample->numChannels >= 2 ? 2 : 1;
                 const bool mono = kinds == 1;
                 const int places = mono ? 4 : 2;
                 juce::AudioBuffer<float> wide(4, blockSize);
+                bool perSpeaker = false;   // the energy of every output by itself (else of every place)
                 auto renderWide = [&](int blocks, double* energy)
                 {
                     blocks = blocks * 256 / blockSize;
@@ -767,7 +783,7 @@ namespace EngineSelfTest
                             for (int ch = 0; ch < 4; ++ch)
                             {
                                 const float* d = wide.getReadPointer(ch);
-                                for (int i = 0; i < blockSize; ++i) energy[mono ? ch : ch / 2] += (double)d[i] * (double)d[i];
+                                for (int i = 0; i < blockSize; ++i) energy[mono || perSpeaker ? ch : ch / 2] += (double)d[i] * (double)d[i];
                             }
                         const double deadline = start + 1000.0 * blockSize / 48000.0;
                         while (juce::Time::getMillisecondCounterHiRes() < deadline) {}
@@ -776,7 +792,7 @@ namespace EngineSelfTest
                 struct Result { int sounding = 0, loudest = -1; double evenness = 0.0; };
                 auto play = [&](int mode, bool off) -> Result
                 {
-                    for (const auto& p : perspectives) engine.setPerspectiveDistribution(division, p, mode, off);
+                    engine.setPerspectiveDistribution(division, ownPerspective, mode, off);   // the measured route alone (the others would sum the shared buffer again)
                     engine.noteOn(60, 127, division);
                     renderWide(8, nullptr);
                     engine.noteOn(64, 127, division);
@@ -805,15 +821,64 @@ namespace EngineSelfTest
                 const Result off = play(0, true);
                 const Result byLoad = play(2, false);
                 probe->distOffset = savedOffset;
-                for (const auto& p : perspectives) { engine.setPerspectiveDistribution(division, p, 0, false); engine.setPerspectiveOutputChannels(division, p, { 0, 1 }); }
+                // Three outputs, OFF, three neighbouring keys.
+                double three[4]{};
+                {
+                    for (const auto& p : perspectives) engine.setPerspectiveOutputChannels(division, p, { 0, 1, 2 });
+                    engine.setPerspectiveDistribution(division, ownPerspective, 0, true);
+                    renderWide(20, nullptr);   // the switch has glided
+                    for (const int key : { 60, 61, 62 }) if (probe->hasNote(key)) engine.noteOn(key, 127, division);
+                    renderWide(64, nullptr);
+                    perSpeaker = true;
+                    renderWide(40, three);
+                    perSpeaker = false;
+                    for (const int key : { 60, 61, 62 }) engine.noteOff(key, division);
+                    for (int drain = 0; drain < 400 && engine.getCurrentPolyphony() > 0; ++drain) renderWide(1, nullptr);
+                }
+                // The switch under held keys: OFF and back, twice, while 60 + 64 sound through four outputs - the
+                // engine's own detector of output discontinuities must count nothing (the switch glides).
+                int switchJumps = 0;
+                {
+                    for (const auto& p : perspectives) engine.setPerspectiveOutputChannels(division, p, { 0, 1, 2, 3 });
+                    engine.setPerspectiveDistribution(division, ownPerspective, 0, false);
+                    renderWide(20, nullptr);
+                    engine.noteOn(60, 127, division); engine.noteOn(64, 127, division);
+                    renderWide(60, nullptr);
+                    juce::String detail; int noScratch = 0;
+                    engine.takeOutputDiscontinuities(detail, noScratch);   // what came before does not count
+                    for (int round = 0; round < 4; ++round)
+                    {
+                        engine.setPerspectiveDistribution(division, ownPerspective, 0, (round & 1) == 0);
+                        renderWide(30, nullptr);
+                    }
+                    switchJumps = engine.takeOutputDiscontinuities(detail, noScratch);
+                    engine.noteOff(60, division); engine.noteOff(64, division);
+                    for (int drain = 0; drain < 400 && engine.getCurrentPolyphony() > 0; ++drain) renderWide(1, nullptr);
+                }
+                const double threeMost = juce::jmax(three[0], three[1], three[2]);
+                const double sidesApart = threeMost > 0.0 ? std::abs(three[0] - three[2]) / threeMost : 1.0;
+                const double rightOfLeft = three[0] > 0.0 ? three[1] / three[0] : 0.0;
+                const double wantedRatio = juce::SystemStats::getEnvironmentVariable("ORGAN_SELFTEST_DIST_RATIO", "0").getDoubleValue();
+                bool threeOk = sidesApart < 0.05 && three[1] > 0.001 * threeMost && three[3] <= 1.0e-12;
+                if (mono) threeOk = threeOk && std::abs(rightOfLeft - 1.0) < 0.05;
+                if (wantedRatio > 0.0) threeOk = threeOk && std::abs(rightOfLeft - wantedRatio) < 0.1 * wantedRatio;
+                for (const auto& p : perspectives)
+                {
+                    engine.setPerspectiveDistribution(division, p, 0, false);
+                    engine.setPerspectiveOutputChannels(division, p, { 0, 1 });
+                    engine.setPerspectiveDeviceKey(division, p, "selftest|" + p + "|" + juce::String(division));
+                }
                 for (auto* stop : wereOn) engine.setStopEnabled(stop, true);
                 { BlockStats t; renderBlocks(20, t); }
                 const bool ok = byKey.sounding == 1 && byStop.sounding == 1 && byStop.loudest != byKey.loudest && byLoad.sounding == 2
-                    && off.sounding == places && off.evenness > 0.5;
+                    && off.sounding == places && off.evenness > 0.5 && threeOk && switchJumps == 0;
                 report << "Pipe distribution (" << probe->name << ", " << (mono ? "mono" : kinds == 3 ? "mono and stereo" : "stereo") << " samples, keys 60 + 64 through four outputs = "
                        << places << " places): by key " << byKey.sounding << " place sounds (place " << byKey.loudest + 1 << "), by key and stop with offset 1 "
                        << byStop.sounding << " (place " << byStop.loudest + 1 << "), by speaker load " << byLoad.sounding << " places, OFF " << off.sounding
-                       << " places (the quietest at " << juce::String(off.evenness, 2) << " of the loudest) -> " << (ok ? "OK" : "WRONG") << "\n";
+                       << " places (the quietest at " << juce::String(off.evenness, 2) << " of the loudest); three outputs, OFF, keys 60-62: the third speaker differs from the first by "
+                       << juce::String(100.0 * sidesApart, 1) << " %, the right one has " << juce::String(rightOfLeft, 3) << " of a left one's energy"
+                       << (wantedRatio > 0.0 ? " (" + juce::String(wantedRatio, 3) + " expected)" : juce::String())
+                       << "; switched OFF and on twice under held keys: " << switchJumps << " output discontinuities -> " << (ok ? "OK" : "WRONG") << "\n";
             }
         }
         if (selfTestIr.existsAsFile() && divisions >= 2)

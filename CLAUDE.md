@@ -8606,3 +8606,66 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   discontinuity line. NOT run: a stereo organ (Hauptwerk set) on several pairs in the program, OFF by ear and its
   +6 dB per doubled pair in a RECORDING (the recorder adds every channel), the mono <-> stereo glide of a mixed route,
   LINKED off on one division, the routing file's round trip, MIDI learn of the switch, a real mouse, Linux / macOS (CI).
+  v0.9.177 RELEASED (16 Dec 2026): commit c68dd4e, CI green on all five, five archives (the Intel mac "late symbols"
+  check was NOT done for it).
+  0.9.178 (16 Dec 2026, his questions on 0.9.177 + "udělej do nové verze. pozor na regresy a bugy, postupuj opatrně";
+  then his furious "proč má LibreOrgan problém najít Nijmegen? Proč ho hledá tam, kde není" + "udělej."; LOCAL commit,
+  NOT pushed - his word): (A) PIPE DISTRIBUTION, three faults of 0.9.177 found by his questions: the load tables are per
+  SPEAKER (kDistPlaces 64; Voice::distPlace = the first speaker, distSecond = the second or -1): a mono pipe loads one
+  speaker, a stereo one two, so mixed mono + stereo stops and the overlapping pairs of an odd number of speakers see
+  each other; OFF ("every speaker plays every pipe") NEVER merges stereo: the speakers are left, right, left ... in the
+  order of the cables, every left speaker = the sum of the lefts, every right one = the sum of the rights (the sum at
+  the START of the route's chain, distAllMix glides 60 ms), an odd last speaker plays ITS side (left) - his rule: "lichá
+  bedna má hrát tu stranu, ke které patří, nikoli L+R"; with an odd number of speakers and OFF a stereo voice is put on
+  the first pair at its start (a pair wrapping around the end had its right channel in a left speaker); a MONO voice
+  under OFF is rendered into its own speaker AND the neighbouring speaker of the other side (renderVoice's private
+  path, BlockContext::distSpreadStart / End), so it comes from every speaker whatever else the perspective holds
+  (Route::distStereo / distStereoMix are gone). SELF-TEST LESSON: renderBlockForManual renders EVERY route of a
+  division into ONE buffer (in the program each route has its own) - a probe of route-level processing gives only the
+  measured perspective a device and sets the switch on that route alone (three wrong readings before: 0.444, 0.111,
+  0.062 instead of 1.0 / 0.25); env ORGAN_SELFTEST_DIST=<stop part>, ORGAN_SELFTEST_DIST_RATIO=<right / left energy
+  of the test samples>; test tree F:\temp\dist_test\tree (stereo8: right channel at half amplitude; mono8) by
+  %TEMP%\retune_survey\make_dist_tree.py. (B) THE TREE LOOKUP. THE CAUSE OF HIS "NijMegen not found": MY OWN tuning
+  chunks of the morning (+44 bytes in 43 files) changed a file's size in one of the three fingerprinted stop folders
+  (02-suchy_-PE_OCtava4_Upraveno\047-B_instable.wav 1 592 828 -> 1 592 872) - the 0.9.5 fingerprint (count, names,
+  SIZES) then refused the whole tree at the next load ("the same file names, other sizes", 8 of 13 trees), and the
+  notice showed the PLACEHOLDER path of a missing tree (<LibreOrgans>\OrganInstallationPackages\NijMegen) = "it looks
+  where the organ never was". Not a regression of 0.9.177 (the rule is 0.9.5's; every load on 15 Dec worked because he
+  saved before each reload); I had written this very danger down for the retune (0.9.168: "the load would REFUSE the
+  trees") and did not think of it when writing the chunks. RULE: ANY tool that writes into sample files changes what a
+  configuration knew of them - before writing, list what depends on the files' state. THE FIX: a tree is told by the
+  STOP FOLDERS the configuration's Stop List plays in it: `fingerprintOfTree(configuration, tree)` = "rows:" + the
+  rows' folders of that tree (`rowFoldersOfTreeInVar`: sampleTrees index -> manualKeyboards[].stopBuild.entries[].
+  folders[] "tree" / "path" / "morePaths"), ONLY for a file that carries a "treeFingerprints" entry of the tree (a
+  file without one: the first folder of the name, as ever); no rows of the tree -> the legacy entry's folder names
+  (never its hashes; a tree that IS the stop folder ".": the WAV count within a factor of two). `treeScore(tree,
+  identity, &why)` = how many of those folders exist there; `bestScoringTree(places, ...)` = the place with the MOST
+  (the first of equals - the candidates stand fastest disk first), only score 0 is refused; firstMatchingTree per
+  pass (disk / archive / case-insensitive), fastestMatchingTree (an archive only when it holds at least as much as
+  the folder on the disk); the user's own lines of Locations.txt keep his order (the first with any of the folders);
+  the catalog's "samples on this computer" asks the same (`treeMatchesFingerprint` = score > 0). The save still
+  writes the old "treeFingerprints" (older versions read them). `lookedAtForMissingTree` (tree -> the places looked at
+  and why not taken) feeds the log ("Sample folder tree X: folder(s) of that name not taken - ... - taken: Y") and
+  `missingTreeNotice`, which names a missing tree by its relative path as the configuration names it (never the
+  placeholder path). DEV SWITCH `LibreOrgan.exe --treecheck "<configuration.json>"` (Main.cpp; may run beside a
+  running instance; reads the file and Locations.txt, loads nothing, writes <settings>\treecheck.txt): per tree the
+  place taken with "N of its M stop folders" and every place not taken. RUN: his configuration (still saved with the
+  old sizes): 4 of 4 trees, NijMegen 44 of 44 from Davka2026_12_samply, the older F:\Suchy_rejstrik\Davka2026_12
+  copies "none of the stop folders"; a real load of a COPY of his file: "13 of 13 tree(s) found in 0.0 s", 73 stops,
+  his file untouched; nine Hauptwerk configurations of his LibreOrgans folder: every tree where it was, N of N;
+  Rural (no fingerprints): as before; crafted cases (%TEMP%\tc178_tools\make_cases.py): a folder beside the copy with
+  3 of 44 stop folders loses to the real tree, a tree only there with 3 of 44 is taken, a folder with none is "NOT
+  FOUND" and named. NOT run: an archive against a folder with different scores, a user's own Locations line, the
+  catalog's column, the notice's text on the screen, the merge path, Linux / macOS. BROKEN BY THIS, a dev tool only:
+  Tools/make_video_config.py kept the Oberwerk "missing" by a bogus fingerprint ("video_missing_folder|1|0|-") - the
+  rows' folders decide now, so that tree is FOUND; the next video run needs another way (a tree name that exists
+  nowhere, as the test cases B / C above). FINAL BUILD (10:01, deployed as C:\LibreOrgan\LibreOrgan_0.9.178.exe):
+  self-tests stereo tree 71 lines / 35 OK / 0 WRONG, mono tree 35 OK / 0 WRONG, TA;NW 82 / 36 OK / 0 WRONG - the
+  probe's new part "switched OFF and on twice under held keys: 0 output discontinuities" in all three; kerneltest
+  exit 0; the notice pictured for a tree that is nowhere: "Sample folder not found: NijMegenX" in every division's
+  header (the configuration's own name, no placeholder path). KNOWN GAP, not touched (the same before 0.9.178): a
+  folder that was REFUSED and lies exactly at the placeholder's place (<configuration's folder>\<root name>\<tree>)
+  makes `missingTreeNotice` and the relocation menu take the tree for present (they ask isDirectory of the pool
+  path) - no notice, the stops just missing; the log's "Sample folder tree X: ... not found on this computer" and
+  the Messages note say it. The log line "Load Configuration: N sample folder tree(s) not on this computer" still
+  names a tree by the tail of its placeholder path.

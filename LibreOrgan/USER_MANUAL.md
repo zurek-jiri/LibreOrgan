@@ -1298,7 +1298,10 @@ the chain: where a pipe plays is decided when it starts.
   similar pipes sound: neighbouring notes, the same note and its octaves are
   kept apart. A pipe keeps its speaker while it sounds and a few seconds after.
 
-**OFF**: every speaker plays every pipe. With nothing to distribute (stereo
+**OFF**: every speaker plays every pipe. A stereo pipe stays stereo - its
+left channel in the left speakers, its right in the right ones; the speakers
+are left, right, left ... in the order of the cables, so an odd last speaker
+is a left one. With nothing to distribute (stereo
 samples through one pair of speakers) the module is OFF and cannot be
 switched on.
 
