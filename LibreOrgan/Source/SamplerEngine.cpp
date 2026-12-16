@@ -11645,31 +11645,54 @@ namespace
     }
 
     // One channel resampled by 'ratio' (output frame i reads input position i *
-    // ratio): a 32-tap Blackman-windowed sinc. For ratio > 1 the input must be
+    // ratio): a 64-tap Kaiser-windowed sinc. For ratio > 1 the input must be
     // low-passed first (makeAntiAliasCopy), the sinc here interpolates only.
-    // The sinc kernels for 1024 fractional positions, normalised, computed once
-    // (a pipe's copy is hundreds of thousands of frames: no transcendental
-    // functions per frame).
+    // The sinc kernels for 1024 fractional positions (and one row more, the next
+    // frame's first), normalised, computed once (a pipe's copy is hundreds of
+    // thousands of frames: no transcendental functions per frame).
+    // 0.9.181 (the user, 16 Dec 2026, on the filled pipes written by the retune: "mají velmi mnoho podharmonických
+    // pod sebou"): until now the NEAREST of the 1024 rows was taken (32 taps, Blackman, float). The position error of
+    // up to 1/1024 frame is a sawtooth over the copy: a comb of foreign lines whose size grows with the frequency -
+    // 93 dB under a 1.5 kHz tone, 76 dB under one of 11.8 kHz, 73 dB under one of 16.7 kHz, spread from 0.2 kHz up
+    // (measured in the written fills of a 1' rank and reproduced to the Hz and the dB outside the program). Now the
+    // two rows around the position are BLENDED, the kernel has 64 taps under a Kaiser window (beta 12) and the sums
+    // are doubles: nothing foreign within 129 dB of the tone. (The 0.9.172 lesson of the play kernel, here too.)
     struct SincTable
     {
-        static constexpr int half = 16, taps = 2 * half, phases = 1024;
-        std::vector<float> table;   // [phase][tap]
-        SincTable() : table((size_t)phases * taps)
+        static constexpr int half = 32, taps = 2 * half, phases = 1024;
+        std::vector<double> table;   // [phase 0 .. phases][tap]
+        static double besselI0(double x)
         {
-            for (int p = 0; p < phases; ++p)
+            double sum = 1.0, term = 1.0;
+            for (int k = 1; k < 200; ++k)
+            {
+                const double f = x / (2.0 * k);
+                term *= f * f;
+                sum += term;
+                if (term < 1.0e-17 * sum) break;
+            }
+            return sum;
+        }
+        SincTable() : table((size_t)(phases + 1) * taps)
+        {
+            constexpr double beta = 12.0;
+            const double i0Beta = besselI0(beta);
+            for (int p = 0; p <= phases; ++p)
             {
                 const double frac = (double)p / phases;
                 double weight = 0.0;
+                double* row = table.data() + (size_t)p * taps;
                 for (int t = 0; t < taps; ++t)
                 {
                     const int k = t - half + 1;
                     const double x = (double)k - frac;
-                    const double w = 0.42 + 0.5 * std::cos(juce::MathConstants<double>::pi * x / half) + 0.08 * std::cos(2.0 * juce::MathConstants<double>::pi * x / half);
+                    const double u = x / half;
+                    const double w = std::abs(u) < 1.0 ? besselI0(beta * std::sqrt(1.0 - u * u)) / i0Beta : 0.0;
                     const double sinc = std::abs(x) < 1.0e-9 ? 1.0 : std::sin(juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x);
-                    table[(size_t)p * taps + (size_t)t] = (float)(sinc * w);
+                    row[t] = sinc * w;
                     weight += sinc * w;
                 }
-                if (weight > 1.0e-6) for (int t = 0; t < taps; ++t) table[(size_t)p * taps + (size_t)t] /= (float)weight;
+                if (weight > 1.0e-6) for (int t = 0; t < taps; ++t) row[t] /= weight;
             }
         }
     };
@@ -11683,22 +11706,25 @@ namespace
         {
             const double position = (double)i * ratio;
             const int centre = (int)std::floor(position);
-            const int phase = juce::jlimit(0, SincTable::phases - 1, (int)((position - centre) * SincTable::phases));
-            const float* kernel = table.table.data() + (size_t)phase * taps;
+            const double phasePosition = (position - centre) * SincTable::phases;
+            const int phase = juce::jlimit(0, SincTable::phases - 1, (int)phasePosition);
+            const double blend = juce::jlimit(0.0, 1.0, phasePosition - (double)phase);   // towards the next row
+            const double* kernel = table.table.data() + (size_t)phase * taps;
+            const double* next = kernel + taps;
             const int first = centre - half + 1;
-            float sum = 0.0f;
+            double sum = 0.0;
             if (first >= 0 && first + taps <= frames)
             {
                 const float* s = in + first;
-                for (int t = 0; t < taps; ++t) sum += kernel[t] * s[t];
+                for (int t = 0; t < taps; ++t) sum += (kernel[t] + (next[t] - kernel[t]) * blend) * (double)s[t];
             }
             else
                 for (int t = 0; t < taps; ++t)
                 {
                     const int index = first + t;
-                    sum += kernel[t] * (index < 0 ? in[0] : (index >= frames ? in[frames - 1] : in[index]));
+                    sum += (kernel[t] + (next[t] - kernel[t]) * blend) * (double)(index < 0 ? in[0] : (index >= frames ? in[frames - 1] : in[index]));
                 }
-            out[i] = sum;
+            out[i] = (float)sum;
         }
     }
 
@@ -13184,7 +13210,8 @@ juce::String SamplerEngine::copyParametersKey() const
     // v6 (0.9.170): the formant filter's envelope no longer falls into the gaps between the partials, and a copy's
     // end no longer bursts (0.9.169) - every copy cached before is built anew.
     // v7 (0.9.172): the copies' loops are exact to a fraction of a frame.
-    juce::String key = "v7;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v8 (0.9.181): the copies' resampler blends its kernel rows (no comb of foreign lines under a high pipe).
+    juce::String key = "v8;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);

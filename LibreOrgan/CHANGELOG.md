@@ -12,6 +12,16 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.181] - 2026-12-16
+
+### Fixed
+- **Filled pipes carried a comb of faint foreign tones under their own tone** - 73 to 76 dB under a pipe of 12 to
+  17 kHz, spread from a few hundred hertz up, weaker the lower the pipe (93 dB under 1.5 kHz). On the highest
+  pipes of a 1' or 2' rank, whose own tone is hardly heard, they were what one heard. The resampler that builds
+  the copies took the nearest of its 1024 kernel positions; it now blends the two around the exact position, with a
+  kernel twice as long: nothing foreign within 129 dB of the tone. This holds for the filled pipes in the memory
+  and for the ones the retune writes into the folders; the filled-pipes cache is built anew once.
+
 ## [0.9.180] - 2026-12-16
 
 ### Fixed

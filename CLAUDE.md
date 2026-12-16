@@ -8735,3 +8735,49 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   old exe run as a test while MSBuild links = LNK1201 (its crash handler opens the PDB of the Builds folder) - never
   run a LibreOrgan exe of the same build tree during a link. A test must also run the path WITHOUT its test switch:
   ORGAN_RETUNE_QUIT had hidden this crash through every run since 0.9.168.
+  16 Dec 2026, HIS COMPLAINT ON THE BAKE'S FILLS ("ty filled pistaly ... maji velmi mnoho podharmonickych pod sebou ...
+  mely byt vyrabeny tim nejlepsim procesem ... navrhni opravdu funkcni reseni"; ANALYSIS + PROPOSAL, nothing coded):
+  MEASURED (%TEMP%\retune_survey\fill_spurs.py <wav>... = every line within 100 dB over the whole sustain): the flageolet's
+  fills 090-096 carry a comb of foreign lines under the tone, the strongest -73..-76 dB (090: 949 Hz -76, 2209 -86; 092:
+  501 Hz -75; 096: 3956 Hz -73, 5676 / 8834 -79, 7113 -82), ~15 lines within 100 dB, spaced 3158 Hz; their sources (on
+  the disk and before the bake) have none. THE CAUSE, PROVEN BY SIMULATION (resample_sim.py <tone Hz> <semitones>: the
+  same lines to the Hz and the dB): `resampleChannel` (SamplerEngine.cpp ~11678, the copy builder's resampler since
+  0.8.49, the only user is makeResampledPitchCopy) takes the NEAREST of 1024 kernel phases (32 taps, Blackman, float) -
+  the position error of up to 1/1024 frame is a sawtooth; its size grows with the frequency: a 1.5 kHz tone -93 dB,
+  11.8 kHz -76, 16.7 kHz -73. So it is in EVERY copy of a filled pipe, in the memory of every organ and in the 862
+  written fills, audible only on the highest pipes (the tone itself at 13-17 kHz is hardly heard, the lines at 0.5-9 kHz
+  are). The 0.9.172 lesson once more (a kernel table read without blending its rows) - I never measured a FILL file
+  below -60 dB (peaks2.py stops there). SIMULATED CURES: the two rows blended (32 taps Blackman, float): -98 dB (its
+  images); 64 taps Kaiser 12, 1025 rows blended, double sums: nothing within 129 dB. Not looked into: 092 has lines
+  81 Hz beside its tone at -59 dB (its source has them at 80.5 Hz before the bake, they should stand 126 Hz off after
+  the shift); the fills' noise floor is ~20 dB under their sources'. FACTS OF HIS DISK: F:\Suchy_rejstrik\
+  Davka2026_12_samplyUprTrochu = the whole tree as it was right before the bake (14 983 WAV, newest 13:05, no fill);
+  Davka2026_12_samply (created 13:22) = 8317 WAV = the baked files and fills alone; he gave loops to 15 files of it
+  after the bake (13:31-13:38, four of them fills). PROPOSED: 0.9.181 = resampleChannel with 64 taps Kaiser 12, rows
+  blended, double; copyParametersKey v8; proof = a fill written on the test copy read by fill_spurs.py, copy-build time
+  before / after, self-test; then HE bakes again from the pre-bake copy (his to run) and his 15 loops are carried over
+  by a script on his word (same frame counts).
+  0.9.181 (16 Dec 2026, his word: "prenes smycky do starych souboru a udelej cely build, dej na gitHub") = the resampler
+  of the copies: SincTable half 32 (64 taps), Kaiser beta 12, phases 1024 + 1 rows of DOUBLES, resampleChannel blends
+  the two rows around the position and sums in double; copyParametersKey "v8". PROOF: (a) the self-test render's
+  .copy.wav of the flageolet's key 92 (render_key.ps1 -Key 92, tree F:\temp\ff_test): old build = the comb (3123 Hz
+  -84 dB ...), new build = nothing within 100 dB but the source's own line beside the tone; (b) TWO IDENTICAL TEST COPIES
+  of 15 folders made from the pre-bake tree (make_test.py -> F:\temp\rt181a / rt181b) baked whole, A by the 0.9.180
+  build, B by 0.9.181: the 1638 files that are no fills are BYTE FOR BYTE the same, the 142 fill files (71 + releases)
+  differ; A's flageolet fills show the comb exactly as in his tree (949 Hz -76 dB, 501 Hz -75, 3956 Hz -73), B's
+  nothing above -90 dB; the bake took 29.3 s against 29.5 s, the load with every copy built 17 s against 16 s (no
+  measurable price). THE TWO THINGS LEFT OPEN in the proposal: the fills' lower "noise floor" is NO fault - his
+  "Upraveno" sources are high-passed (digital silence under ~4 kHz: band_noise.py), the silent band moves up with the
+  shift and the anti-alias filter empties the top; 092's lines 81 Hz beside its tone at -59 dB are there with the new
+  resampler too (they move against the tone under resampling = something folded, not a modulation; masked by the
+  tone, NOT explained). LOOPS CARRIED BACK (his order): %TEMP%\retune_survey\loops_back.py <baked tree> <pre-bake tree>
+  <files.csv> <safety folder> dry|write - the loops he gave to 11 files of the baked tree after the bake are in the same
+  files of F:\Suchy_rejstrik\Davka2026_12_samplyUprTrochu now (position = (baked position - start offset) x 2^(shift /
+  1200), the length = the whole number of frames within one of the scaled length whose seam fits best; data bytes
+  checked unchanged); the files as they were in F:\temp\smycky_do_starych\pred_bake_bez_smycek, his 15 looped baked
+  files (four of them fills) in ...\po_bake_se_smyckami. FACT: those loops of his finder carry the LAST frame of the loop
+  as their end (the fitting lag is end - start + 1: seam_conv.py, -23..-36 dB there against -5..-27 at end - start) -
+  the other convention than his loops of 14 Dec (end - start); the retune's fitLoop finds either. LIST for him:
+  no_loops.py <tree> <configuration> <out> -> F:\temp\bez_smycek_UprTrochu.txt (28 attack files without a loop in the
+  folders the configuration uses, 1 elsewhere, of 7490). The new bake from the pre-bake tree is HIS to run.
+  v0.9.180: pushed and tagged (commit 1c8264b); its CI run was still going when 0.9.181 followed.
