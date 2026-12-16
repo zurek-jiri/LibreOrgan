@@ -8669,3 +8669,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   path) - no notice, the stops just missing; the log's "Sample folder tree X: ... not found on this computer" and
   the Messages note say it. The log line "Load Configuration: N sample folder tree(s) not on this computer" still
   names a tree by the tail of its placeholder path.
+  v0.9.178 RELEASED on his word ("kurva ihned na gitHub"): commit e591a58, tag v0.9.178, CI green on all five at the
+  first attempt, five archives, Intel mac "late symbols: 0". RX AGAIN the same hour: %TEMP%\retune_survey\
+  scan_no_smpl.py <tree> <backup> <out list> (every WAV without a smpl chunk + where its tuning can come from; the
+  list feeds add_tuning.py) found 2 new files (flageolet1 rel99999\048-C, novavwes Octava2 082-A#) - tuning added,
+  0 loops, the files as RX left them in F:\temp\rx_pred_opravou_2; the two Octava8 045-A_instable_Check_release
+  stay without (no chunk in the backup).
+  0.9.179 (16 Dec 2026, his "krátký staccato na 079 VoxHumana má najednou dlouhý release, delší držení krátký ...
+  asi je to, že voice s attackem (ustřiženým) vždycky dohraje. Ale to je blbost. Když se klávesa pustí, musí se taky
+  zatlumit, stejně jako hlavní attack, který běží souběžně"; LOCAL, not pushed): his guess was right - BW VoxHumana 8
+  Upraveno key 79 has "Attack per key" -147 ms, and the 0.9.175 voice of the cut beginning (startCutBeginning:
+  ctlReleasing = true so that the note-off pass skips it) played its 147 ms out whatever the key did. NOW
+  `Voice::cutBeginning` (control thread; set in startCutBeginning, copied by copyVoiceSetup to the auxiliary copy,
+  cleared in allocVoice): pass 1 of finishNoteOff sends such a voice CmdFreeze | CmdRelease with the SAME fade time as
+  the attack (releaseFadeOut x fadeScale x the stop's Release xfade), once, without an entry in releasePitches (no
+  release sample of its own); `releasedBeginnings` carries it to startReleaseSamples, where the short releases' cap
+  (0.9.164) shortens its fade like the attack's; startFade already keeps a waiting / running fade that ends sooner.
+  Self-test render option `|hold=<ms>` (the key held that long; 2 s without it). MEASURED (copy of his folder in
+  F:\temp\vox_test\tree, key 78 - the render WAV is the left channel: an odd key is silent -, "pure|cut=147|keep=1|
+  hold=30", env10.py <ms> <wav> = dB per 10 ms): staccato with the beginning on = with it off: the sound is under
+  -40 dB from 100 ms on in both (the release comes at the 80 ms of Attack min. time); held 600 ms: -44 dB 20 ms
+  after the key. NO "before" render of the staccato exists (the old exe has no hold option): the old behaviour is
+  from the code and his ears. NOT run: by ear in the program, the auxiliary copy, a stop switched off / a tremulant
+  swap while a beginning sounds (it ends by itself within the cut length), Linux / macOS.

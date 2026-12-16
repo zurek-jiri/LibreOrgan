@@ -1646,6 +1646,7 @@ namespace
         int32_t controlIndex = -1;
         int32_t keyPrev = -1, keyNext = -1;
         bool ctlReleasing = false, ctlStolen = false;
+        bool cutBeginning = false;   // 0.9.179 (control thread): the cut beginning of an attack (startCutBeginning) that the key's release has not faded yet
     };
    #if JUCE_MSVC
     #pragma warning(pop)
@@ -4837,6 +4838,7 @@ struct SamplerEngine::Impl
         finishedSwap.reserve((size_t)poolSize);
         keyHeads.fill(-1);
         releasePitches.reserve(4096);
+        releasedBeginnings.reserve(1024);
         releaseTargets.reserve(4096);
         for (auto& g : expressionGain) g.store(1.0f);
         for (auto& g : expressionMaxDb) g.store(13.0f);
@@ -5013,6 +5015,10 @@ struct SamplerEngine::Impl
         uint32_t voice;              // 0.9.150: the attack voice itself (the release may start in its phase)
     };
     std::vector<ReleasePitch> releasePitches;
+    // 0.9.179: the cut beginnings (startCutBeginning) faded by the key release that is being worked on - the short
+    // releases' cap of the fade (startReleaseSamples) reaches them like the attack they belong to.
+    struct ReleasedBeginning { Stop* stop; Stop* rank; int note; uint32_t voice; };
+    std::vector<ReleasedBeginning> releasedBeginnings;
     struct ReleaseTarget { Stop* stop; int pipe; int keyNote; };
     std::vector<ReleaseTarget> releaseTargets;
 
@@ -5480,6 +5486,7 @@ struct SamplerEngine::Impl
         w.releaseFadeMsRequested.store(v.releaseFadeMsRequested.load(std::memory_order_relaxed), std::memory_order_relaxed);
         w.frozenExprRequested.store(v.frozenExprRequested.load(std::memory_order_relaxed), std::memory_order_relaxed);
         w.ctlReleasing = v.ctlReleasing;
+        w.cutBeginning = v.cutBeginning;   // 0.9.179 (the auxiliary route's copy of a cut beginning is one too)
         // Where the original starts in its sample (0.9.150: its sustain at a tremulant switch; 0.9.173: an aligned
         // release; 0.9.175 EVERY start - a cut attack and "Release played from" began at frame 0 on the auxiliary route).
         w.pos = v.pos;
@@ -5497,8 +5504,12 @@ struct SamplerEngine::Impl
     // 0.9.175 THE CUT BEGINNING OF AN ATTACK STILL SOUNDS (the user: with "Attack per key" below zero the chiff was
     // gone). 'v' is the attack that starts 'cutMs' into its sample, prepared and not published yet: a second voice
     // plays the same sample from its first frame at the same pitch and level - a third of the cut length in full,
-    // the other two thirds fading to nothing - and ends there. The key's release does not concern it (ctlReleasing:
-    // no release sample, no release fade); panic and a kill end it like any voice.
+    // the other two thirds fading to nothing - and ends there. It gets no release sample of its own (ctlReleasing);
+    // panic and a kill end it like any voice.
+    // 0.9.179 (the user: a staccato on a key with a cut attack rang on after the key - "když se klávesa pustí, musí
+    // se taky zatlumit, stejně jako hlavní attack, který běží souběžně"): the key's release fades it out with the
+    // attack it belongs to, over the same time (finishNoteOff, Voice::cutBeginning); what is left of its own fade
+    // stays when that ends sooner.
     void startCutBeginning(const Voice& v, Route& route, int manual, double rate, double now, float busCents, uint32_t plainFadeIn, double cutMs)
     {
         makeRoomForVoice();
@@ -5513,6 +5524,7 @@ struct SamplerEngine::Impl
         w.fadeInTotal = w.fadeInRemaining = plainFadeIn;
         w.loopEnabled = false;
         w.ctlReleasing = true;
+        w.cutBeginning = true;
         const double frames = juce::jmax(3.0, cutMs * 0.001 * rate);
         w.fadeOutDelay = (uint32_t)(frames / 3.0);
         w.fadeOutTotal = w.fadeOutRemaining = (uint32_t)juce::jmax(1.0, frames - (double)w.fadeOutDelay);
@@ -6192,6 +6204,7 @@ struct SamplerEngine::Impl
         v.curTremPitch.store(0.0f, std::memory_order_relaxed);
         v.controlIndex = -1; v.keyPrev = v.keyNext = -1;
         v.ctlReleasing = v.ctlStolen = false;
+        v.cutBeginning = false;
         v.detachedRelease = false; v.loopEnabled = true; v.couplingUsed = false; v.startFrozen = false;
         v.noise = false;
         v.distShift = 0; v.distPlace = -1; v.distSecond = -1; v.distPitch = 0;
@@ -8063,6 +8076,7 @@ struct SamplerEngine::Impl
         // on any division, for every shift ever used. Without transpositions this
         // is the key itself on every division, as it always was.
         releasePitches.clear();
+        releasedBeginnings.clear();
         std::bitset<128> pipes;
         for (const auto& target : releaseTargets) pipes.set((size_t)target.pipe);
         std::bitset<128> keysSearched;
@@ -8079,6 +8093,19 @@ struct SamplerEngine::Impl
                     for (int32_t i = keyHeads[(size_t)makeSourceKey(key, m)]; i >= 0; i = voices[(size_t)i].keyNext)
                     {
                         Voice& v = voices[(size_t)i];
+                        if (v.cutBeginning && v.stop != nullptr && v.stop->releasing.test((size_t)v.note))
+                        {
+                            // 0.9.179: the cut beginning of this pipe's attack still sounds - it goes out with the
+                            // attack, over the same time (no release sample of its own, no entry among the pitches).
+                            v.cutBeginning = false;
+                            const int vm = v.manual;
+                            v.frozenExprRequested.store(vm >= 0 && vm < maxManuals ? releaseGains[(size_t)vm] : 1.0f, std::memory_order_relaxed);
+                            v.releaseFadeMsRequested.store(releaseFadeOut * fadeScale(v.rank != nullptr ? v.rank : v.stop, v.note)
+                                * v.stop->releaseCrossfade, std::memory_order_relaxed);
+                            if (releasedBeginnings.size() < releasedBeginnings.capacity()) releasedBeginnings.push_back({ v.stop, v.rank, (int)v.note, (uint32_t)i });
+                            sendCommand(v, CmdFreeze | CmdRelease);
+                            continue;
+                        }
                         if (v.detachedRelease || v.ctlReleasing || v.stop == nullptr) continue;
                         if (!v.stop->releasing.test((size_t)v.note)) continue;
                         if (releasePitches.size() < releasePitches.capacity())
@@ -8292,6 +8319,12 @@ struct SamplerEngine::Impl
                     if (sounding.stop == stop && sounding.rank == rank && (int)sounding.note == pipe && sounding.voice < (uint32_t)poolSize)
                     {
                         auto& fadeOut = voices[(size_t)sounding.voice].releaseFadeMsRequested;
+                        if (fadeOut.load(std::memory_order_relaxed) > cap) fadeOut.store(cap, std::memory_order_relaxed);
+                    }
+                for (const auto& beginning : releasedBeginnings)   // 0.9.179: the cut beginning of that attack, the same
+                    if (beginning.stop == stop && beginning.rank == rank && beginning.note == pipe && beginning.voice < (uint32_t)poolSize)
+                    {
+                        auto& fadeOut = voices[(size_t)beginning.voice].releaseFadeMsRequested;
                         if (fadeOut.load(std::memory_order_relaxed) > cap) fadeOut.store(cap, std::memory_order_relaxed);
                     }
             }

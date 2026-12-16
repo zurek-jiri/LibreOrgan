@@ -577,6 +577,7 @@ namespace EngineSelfTest
                 // |late: the transposition applied AFTER the transmission exists (the GUI's
                 // order when the box is changed on a stop that has extensions).
                 const bool late = parts.size() > 6 && parts[6] == "late";
+                int heldBlocksWanted = 375;   // 2 s; |hold=<ms>: the key held that long (0.9.179: a staccato)
                 // |pitch=<cents>: the global pitch (a retune bus beyond 25 cents, 0.8.163).
                 for (int i = 6; i < parts.size(); ++i)
                 {
@@ -598,6 +599,11 @@ namespace EngineSelfTest
                         target->attackRandomize = false;
                         target->setNoteAttackMs(key + shift, -parts[i].fromFirstOccurrenceOf("=", false, false).getFloatValue());
                         report << "RENDER: attack of pipe " << juce::String(key + shift) << " cut by " << parts[i].fromFirstOccurrenceOf("=", false, false) << " ms\n";
+                    }
+                    if (parts[i].startsWith("hold="))
+                    {
+                        heldBlocksWanted = juce::jlimit(1, 4000, juce::roundToInt(parts[i].fromFirstOccurrenceOf("=", false, false).getDoubleValue() * 48.0 / 256.0));
+                        report << "RENDER: the key held for " << juce::String(heldBlocksWanted) << " blocks = " << juce::String(juce::roundToInt(heldBlocksWanted * 256.0 / 48.0)) << " ms\n";
                     }
                     if (parts[i].startsWith("keep="))
                     {
@@ -659,7 +665,7 @@ namespace EngineSelfTest
                 std::vector<float> audio;
                 capture = &audio;
                 engine.noteOn(key, velocity, division);
-                BlockStats held; renderBlocks(375, held);   // 2 s
+                BlockStats held; renderBlocks(heldBlocksWanted, held);   // 2 s unless |hold= says otherwise
                 engine.noteOff(key, division);
                 BlockStats tail; renderBlocks(190, tail);   // 1 s
                 capture = nullptr;

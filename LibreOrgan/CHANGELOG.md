@@ -12,6 +12,14 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.179] - 2026-12-16
+
+### Fixed
+- **A staccato on a key whose attack is cut rang on after the key was released.** With "Attack per key" below zero
+  and "Attack cut: the cut beginning still sounds" on, the cut beginning is played by a voice of its own - and that
+  voice always played to its end, whatever the key did: a short note ended later than a long one. The key's release
+  now fades it out together with the attack it belongs to, over the same time.
+
 ## [0.9.178] - 2026-12-16
 
 ### Fixed
