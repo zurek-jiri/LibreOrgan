@@ -226,6 +226,7 @@ namespace
     // tremulant 0.187 dB per cent of pitch change, wind sag 0.2 dB per cent of sag.
     constexpr int kMaxRoutes = 128;
     constexpr int kSourceKeys = 7 * 128;           // manuals -1..5
+    const bool gDistDebug = std::getenv("ORGAN_DIST_DEBUG") != nullptr;   // 0.9.177: a log line per voice the pipe distribution places (dev; it allocates)
     constexpr int kWindVariations = 16;
     constexpr int kTremBuckets = 128;
     constexpr double kFixedOne = 4294967296.0;    // 32.32 fixed point
@@ -1535,6 +1536,11 @@ namespace
         uint8_t windPitchVar = 0, windGainVar = 0, tremBucket = 0;
         bool detachedRelease = false, loopEnabled = true, couplingUsed = false, startFrozen = false;
         bool noise = false;   // 0.9.127: a NOISE (key action, drawknob, blower ...): the file as it is - no tuning, wind, tremulant, swell or dynamic tone
+        // 0.9.177 pipe distribution: the place of the voice among its route's places is (note + distShift) - 0 = by
+        // key, as ever; distPlace / distPitch = where "By speaker load" counted it (-1 = not counted).
+        uint16_t distShift = 0;
+        int8_t distPlace = -1;
+        uint8_t distPitch = 0;
         bool recordedTrem = false;   // 0.9.150: a sample recorded with the tremulant running - the model leaves its sustain alone (its release gets a share)
         // 0.9.150 THE CROSSFADE of a tremulant switch: the shape of this voice's fade-in (1 = linear; 0.5 = equal power:
         // gain = progress ^ curve) and, once it fades out in such a switch, of its fade-out; modelOff = the plain pipe
@@ -1768,6 +1774,21 @@ namespace
         std::atomic<int> blockSize{ 256 };          // the device's buffer size (reverb partitioning)
         std::atomic<float> volumeGain{ 1.0f };
         std::atomic<bool> volumeOff{ false }, separationOff{ false }, eqOff{ false };   // 0.9.101: the modules' ON / OFF
+        // 0.9.177 PIPE DISTRIBUTION. distMode: 0 by key, 1 by key and stop, 2 by speaker load (read when a voice
+        // starts); distAll = the module OFF: every speaker plays every pipe (the route's channels summed at the
+        // start of its chain - distAllMix glides, render thread). distStereo = a stereo sample has played here:
+        // then the left speakers get the sum of the lefts and the right ones of the rights, else every speaker the
+        // sum of all (distStereoMix glides). The load table of "By speaker load" belongs to the CONTROL thread
+        // alone (a voice is counted at its publication and taken off when it is reclaimed): sounding voices per
+        // place and sounding pitch, per place, and when a place was last given.
+        static constexpr int kDistPlaces = 32;
+        std::atomic<int> distMode{ 0 };
+        std::atomic<bool> distAll{ false }, distStereo{ false };
+        float distAllMix = 0.0f, distStereoMix = 0.0f;
+        uint16_t distLoad[kDistPlaces][128]{};
+        uint16_t distCount[kDistPlaces]{};
+        uint32_t distLastUsed[kDistPlaces]{};
+        uint32_t distUse = 0;
         // 0.9.102: the chain with plug-ins (nullptr = none). The audio thread reads the raw pointer; the owner and
         // the chains replaced lately are kept by the control side until no block can still be inside them.
         std::atomic<SamplerEngine::RouteChain*> chain{ nullptr };
@@ -3217,7 +3238,7 @@ namespace
         int firstSlot = 0;
         if (c.outCount > 0)
         {
-            firstSlot = ((int)v.note * sampleChans) % c.outCount;
+            firstSlot = (((int)v.note + (int)v.distShift) * sampleChans) % c.outCount;
             const int ch0 = c.outChannels[firstSlot];
             if (ch0 >= 0 && ch0 < lanes.numOuts) { out0 = lanes.out[ch0]; if (lanes.wet[ch0] != nullptr) wet0 = lanes.wet[ch0]; }
             if (sampleChans > 1)
@@ -4022,7 +4043,7 @@ namespace
         int ch0 = -1, ch1 = -1;
         if (toneActive && sampleChans <= 2 && c.outCount > 0)
         {
-            const int firstSlot = ((int)v.note * sampleChans) % c.outCount;
+            const int firstSlot = (((int)v.note + (int)v.distShift) * sampleChans) % c.outCount;
             ch0 = c.outChannels[firstSlot];
             if (ch0 < 0 || ch0 >= lanes.numOuts) ch0 = -1;
             if (sampleChans > 1)
@@ -6145,6 +6166,7 @@ struct SamplerEngine::Impl
         v.ctlReleasing = v.ctlStolen = false;
         v.detachedRelease = false; v.loopEnabled = true; v.couplingUsed = false; v.startFrozen = false;
         v.noise = false;
+        v.distShift = 0; v.distPlace = -1; v.distPitch = 0;
         v.recordedTrem = false; v.alignPartner = 0xffffffffu;   // 0.9.150
         v.fadeInCurve = v.fadeOutCurve = 1.0f; v.modelOff = false; v.swapCurveRequested.store(0.0f, std::memory_order_relaxed);
         v.layerCents = 0.0f; v.attackLayerCents = 0.0f; v.attackLayerIndex = 0;
@@ -6196,9 +6218,130 @@ struct SamplerEngine::Impl
             finishedQueue.push_back(idx);
             return;
         }
+        assignPlace(v, route);
         v.state.store(VoicePending, std::memory_order_release);
         route.addRing[tail % cap] = idx;
         route.addTail.store(tail + 1, std::memory_order_release);
+    }
+
+    // 0.9.177 PIPE DISTRIBUTION: where among its route's places a starting voice plays (control thread, called by
+    // publishVoice for every voice that really goes to a route). A place = one speaker for a mono sample, a pair
+    // for a stereo one; the kernel puts the voice on place (note + distShift).
+    //   by key           - shift 0: each pipe its place in turn (as ever);
+    //   by key and stop  - the stop's order in its division's grid as a speaker offset;
+    //   by speaker load  - the place where the fewest SIMILAR pipes sound now (by the sounding pitch: neighbouring
+    //                      notes weigh most - they beat in one speaker -, then the same note and its octaves, a
+    //                      fifth and a third hardly); a tie: the place with the fewest pipes, then the one that
+    //                      waited longest - a single line walks through every speaker. A pipe keeps its place
+    //                      while it sounds, for its release and four seconds after; every perspective of the pipe
+    //                      gets the same place number (the stop remembers it, a recording with its stop).
+    // A noise keeps the place of its number.
+    static float distWeight(int semitones) noexcept
+    {
+        switch (std::abs(semitones))
+        {
+            case 0: return 0.6f;
+            case 1: return 1.0f;
+            case 2: return 0.9f;
+            case 3: case 4: return 0.05f;
+            case 7: case 19: return 0.1f;
+            case 12: return 0.6f;
+            case 24: return 0.4f;
+            default: return 0.0f;
+        }
+    }
+    void assignPlace(Voice& v, Route& route) noexcept
+    {
+        v.distShift = 0; v.distPlace = -1;
+        if (v.noise || v.sample == nullptr || v.stop == nullptr) return;
+        const int chans = juce::jmax(1, v.sample->numChannels);
+        if (chans >= 2 && !route.distStereo.load(std::memory_order_relaxed)) route.distStereo.store(true, std::memory_order_relaxed);
+        const int mode = route.distMode.load(std::memory_order_relaxed);
+        if (mode <= 0) return;
+        const int outs = juce::countNumberOfBits((juce::uint64)route.channelMask.load(std::memory_order_relaxed));
+        const int places = (outs % chans == 0) ? outs / chans : outs;
+        if (places < 2) return;
+        Stop* home = const_cast<Stop*>(routeOwner(v.stop));
+        const int pipe = (int)v.note;
+        if (mode == 1)
+        {
+            v.distShift = (uint16_t)(((home->distOffset % places) + places) % places);
+            if (gDistDebug) CrashHandler::note("Pipe distribution (by key and stop): " + home->name + " pipe " + juce::String(pipe) + " -> place "
+                + juce::String((pipe + (int)v.distShift) % places + 1) + " of " + juce::String(places) + " (" + route.perspective + ")");
+            return;
+        }
+        const int usable = juce::jmin(places, (int)Route::kDistPlaces);
+        const double now = nowMs();
+        const Stop* footageOf = v.rank != nullptr ? v.rank : v.stop;
+        const int pitch = juce::jlimit(0, 127, pipe + (footageOf->footageKnown ? footageOf->footageSemitones + footageOf->sampleOffset : 0));
+        int place = -1;
+        bool kept = false;
+        if (home->distPlace1[(size_t)pipe] != 0)
+        {
+            bool sounding = now - home->distPlaceMs[(size_t)pipe] < 4000.0 || v.stop->speaking.test((size_t)pipe);
+            for (const auto& rank : v.stop->ranks) sounding = sounding || rank->speaking.test((size_t)pipe);
+            if (sounding) { place = ((int)home->distPlace1[(size_t)pipe] - 1) % usable; kept = true; }
+        }
+        if (place < 0)
+        {
+            static const int kSteps[] = { 0, 1, 2, 3, 4, 7, 12, 19, 24 };
+            float bestCost = 0.0f;
+            for (int candidate = 0; candidate < usable; ++candidate)
+            {
+                const uint16_t* load = route.distLoad[candidate];
+                float cost = 0.0f;
+                if (route.distCount[candidate] != 0)
+                    for (const int step : kSteps)
+                    {
+                        const float weight = distWeight(step);
+                        if (pitch - step >= 0) cost += weight * (float)load[pitch - step];
+                        if (step != 0 && pitch + step < 128) cost += weight * (float)load[pitch + step];
+                    }
+                bool better = place < 0;
+                if (!better)
+                {
+                    if (cost < bestCost - 1.0e-4f) better = true;
+                    else if (cost <= bestCost + 1.0e-4f)
+                    {
+                        if (route.distCount[candidate] != route.distCount[place]) better = route.distCount[candidate] < route.distCount[place];
+                        else better = route.distLastUsed[candidate] < route.distLastUsed[place];
+                    }
+                }
+                if (better) { place = candidate; bestCost = cost; }
+            }
+            if (place < 0) return;
+            home->distPlace1[(size_t)pipe] = (uint8_t)(place + 1);
+        }
+        home->distPlaceMs[(size_t)pipe] = now;
+        v.distShift = (uint16_t)(((place - pipe % places) % places + places) % places);
+        const int routeIndex = v.routeIndex;
+        if (routeIndex >= 0 && routeIndex < routeCount.load(std::memory_order_acquire) && routes[(size_t)routeIndex].get() == &route)
+        {
+            if (route.distLoad[place][pitch] < 65535) ++route.distLoad[place][pitch];
+            if (route.distCount[place] < 65535) ++route.distCount[place];
+            route.distLastUsed[place] = ++route.distUse;
+            v.distPlace = (int8_t)place; v.distPitch = (uint8_t)pitch;
+        }
+        if (gDistDebug) CrashHandler::note("Pipe distribution (by speaker load): " + home->name + " pipe " + juce::String(pipe) + " (sounding " + juce::String(pitch)
+            + ") -> place " + juce::String(place + 1) + " of " + juce::String(places) + (kept ? " (kept)" : "") + " (" + route.perspective + "); pipes there now "
+            + juce::String((int)route.distCount[place]));
+    }
+    // The voice leaves the load table of its route (when it is reclaimed).
+    void forgetPlace(Voice& v) noexcept
+    {
+        if (v.distPlace < 0) return;
+        const int routeIndex = v.routeIndex;
+        if (routeIndex >= 0 && routeIndex < routeCount.load(std::memory_order_acquire))
+        {
+            Route& route = *routes[(size_t)routeIndex];
+            const int place = (int)v.distPlace;
+            if (place < (int)Route::kDistPlaces)
+            {
+                if (route.distLoad[place][v.distPitch] > 0) --route.distLoad[place][v.distPitch];
+                if (route.distCount[place] > 0) --route.distCount[place];
+            }
+        }
+        v.distPlace = -1;
     }
 
     void unlinkKey(Voice& v, uint32_t idx) noexcept
@@ -6222,6 +6365,7 @@ struct SamplerEngine::Impl
             if (idx >= (uint32_t)poolSize) continue;
             Voice& v = voices[idx];
             if (v.state.load(std::memory_order_acquire) != VoiceFinished) continue;
+            forgetPlace(v);
             unlinkKey(v, idx);
             const int32_t ci = v.controlIndex;
             if (ci >= 0 && ci < (int32_t)controlActive.size() && controlActive[(size_t)ci] == idx)
@@ -6330,6 +6474,10 @@ struct SamplerEngine::Impl
             r.addHead.store(r.addTail.load(std::memory_order_acquire), std::memory_order_release);
             r.activeCount.store(0, std::memory_order_relaxed);
             r.finishedScratch.clear();
+            // 0.9.177: nothing sounds any more - the load table of the pipe distribution empty, and whether a
+            // stereo sample has played here is found anew.
+            std::memset(r.distLoad, 0, sizeof(r.distLoad)); std::memset(r.distCount, 0, sizeof(r.distCount));
+            r.distStereo.store(false, std::memory_order_relaxed);
         }
         {
             const juce::SpinLock::ScopedLockType lk(finishedLock);
@@ -7911,6 +8059,7 @@ struct SamplerEngine::Impl
 
         stop->speaking.reset((size_t)pipe);
         for (auto& rank : stop->ranks) rank->speaking.reset((size_t)pipe);
+        const_cast<Stop*>(routeOwner(stop))->distPlaceMs[(size_t)pipe] = now;   // 0.9.177: the release (and a repeated note) plays where the pipe stood
         double pipeSoundingTimeMs = keySoundingTimeMs;
         if (stop->pipeStartMs[(size_t)pipe] >= 0.0)
         {
@@ -8259,6 +8408,7 @@ struct SamplerEngine::Impl
             sendCommand(v, CmdRelease);
             v.rank->speaking.reset((size_t)v.note);
             v.stop->speaking.reset((size_t)v.note);
+            const_cast<Stop*>(routeOwner(v.stop))->distPlaceMs[(size_t)v.note] = nowMs();   // 0.9.177: the other variant takes the same place
             changed = true;
         }
         if (!changed) return;
@@ -8960,6 +9110,59 @@ struct SamplerEngine::Impl
                 if (ch >= 0 && ch < numOuts) juce::FloatVectorOperations::multiply(buffer.getWritePointer(ch), gain, totalSamples);
             }
         };
+        // 0.9.177 PIPE DISTRIBUTION switched OFF: every speaker plays every pipe. The route's channels are summed
+        // before anything else works on them: with stereo samples the left speakers get the sum of the lefts and
+        // the right ones of the rights, a route of mono samples the sum of all in every speaker. Both the switch
+        // and the kind of the samples glide (60 ms).
+        {
+            const float allTarget = route.distAll.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+            const float stereoTarget = route.distStereo.load(std::memory_order_relaxed) ? 1.0f : 0.0f;
+            if (ctx.outCount < 2 || (allTarget <= 0.0f && route.distAllMix <= 0.0f))
+            {
+                route.distAllMix = ctx.outCount < 2 ? allTarget : route.distAllMix;
+                route.distStereoMix = stereoTarget;
+            }
+            else
+            {
+                alignas(16) static thread_local float sumLeft[8192];
+                alignas(16) static thread_local float sumRight[8192];
+                const float step = (float)(1.0 / (0.06 * juce::jmax(1000.0, ctx.routeRate)));
+                float all = route.distAllMix, stereo = route.distStereoMix;
+                for (int offset = 0; offset < totalSamples; offset += 8192)
+                {
+                    const int n = juce::jmin(8192, totalSamples - offset);
+                    std::fill(sumLeft, sumLeft + n, 0.0f);
+                    std::fill(sumRight, sumRight + n, 0.0f);
+                    for (int ci = 0; ci < ctx.outCount; ++ci)
+                    {
+                        const int ch = ctx.outChannels[ci];
+                        if (ch < 0 || ch >= numOuts) continue;
+                        const float* data = buffer.getReadPointer(ch) + offset;
+                        float* sum = (ci & 1) != 0 ? sumRight : sumLeft;
+                        for (int i = 0; i < n; ++i) sum[i] += data[i];
+                    }
+                    float allEnd = all, stereoEnd = stereo;
+                    for (int ci = 0; ci < ctx.outCount; ++ci)
+                    {
+                        const int ch = ctx.outChannels[ci];
+                        if (ch < 0 || ch >= numOuts) continue;
+                        float* data = buffer.getWritePointer(ch) + offset;
+                        const float* own = (ci & 1) != 0 ? sumRight : sumLeft;
+                        const float* other = (ci & 1) != 0 ? sumLeft : sumRight;
+                        float a = all, s = stereo;
+                        for (int i = 0; i < n; ++i)
+                        {
+                            data[i] += a * (own[i] + (1.0f - s) * other[i] - data[i]);
+                            a += juce::jlimit(-step, step, allTarget - a);
+                            s += juce::jlimit(-step, step, stereoTarget - s);
+                        }
+                        allEnd = a; stereoEnd = s;
+                    }
+                    all = allEnd; stereo = stereoEnd;
+                }
+                route.distAllMix = all; route.distStereoMix = stereo;
+            }
+        }
         if (chain == nullptr || outputGain < 1.0e-6f) { applySeparation(); applyEq(); }   // (a route muted by its volume or the master: nothing for a plug-in to work on)
         else
         {
@@ -10665,6 +10868,39 @@ void SamplerEngine::setPerspectiveEffectsOff(int manualIndex, const juce::String
         r->separationOff.store(separationOff, std::memory_order_relaxed);
         r->eqOff.store(eqOff, std::memory_order_relaxed);
     }
+}
+
+void SamplerEngine::setPerspectiveDistribution(int manualIndex, const juce::String& perspective, int mode, bool everySpeakerPlaysAll)
+{
+    if (manualIndex < 0 || manualIndex >= maxManuals || perspective.isEmpty()) return;
+    const juce::ScopedLock sl(controlLock);
+    if (Route* r = impl->ensureRoute(manualIndex, perspective))
+    {
+        r->distMode.store(juce::jlimit(0, 2, mode), std::memory_order_relaxed);
+        r->distAll.store(everySpeakerPlaysAll, std::memory_order_relaxed);
+    }
+}
+
+int SamplerEngine::perspectiveSampleKinds(int manualIndex, const juce::String& perspective) const
+{
+    int kinds = 0;
+    const juce::ScopedLock sl(controlLock);
+    for (auto* stop : stops)
+    {
+        if (stop == nullptr || stop->primaryManual != manualIndex) continue;
+        const auto look = [&kinds, &perspective](const Stop* rank)
+        {
+            const juce::String name = rank->perspective.isEmpty() ? juce::String("default") : rank->perspective;
+            if (!name.equalsIgnoreCase(perspective) || rank->samplesUnloaded) return;
+            for (const auto& variants : rank->samplesByNote)
+                for (const auto& sample : variants)
+                    if (sample != nullptr) { kinds |= sample->numChannels >= 2 ? 2 : 1; return; }   // the first sample tells: a rank is of one kind
+        };
+        look(stop);
+        for (const auto& rank : stop->ranks) look(rank.get());
+        if (kinds == 3) break;
+    }
+    return kinds;
 }
 
 void SamplerEngine::setPerspectiveChannelSeparation(int manualIndex, const juce::String& perspective, float separation)

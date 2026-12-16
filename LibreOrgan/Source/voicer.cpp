@@ -2633,7 +2633,20 @@ void Voicer::rebuildUI(juce::Component& container, juce::Viewport& viewport)
         reserve[1] = taller1;
     }
     {
-        static juce::String lastWorkspaceNote;   // one line per change (the tests read it; the console relays out often)
+        // 0.9.177 Pipe distribution "By key and stop": the speaker offset of a stop = its order among the stops of
+        // its division's grid (row by row; the rows of a stop folder follow their folder). A transmission plays
+        // its stop's pipes and has none of its own.
+        int next[SamplerEngine::maxManuals + 1]{};
+        for (const auto& item : gridItems())
+        {
+            if (item.stop == nullptr || item.transmission >= 0) continue;
+            int& counter = next[juce::jlimit(0, (int)SamplerEngine::maxManuals, item.manual)];
+            item.stop->distOffset = counter++;
+            for (auto* child : groupChildren(item.stop)) if (child != nullptr) child->distOffset = counter++;
+        }
+    }
+    {
+        static juce::String lastWorkspaceNote;  // one line per change (the tests read it; the console relays out often)
         const juce::String note = "Workspace: content " + juce::String(container.getWidth()) + " x " + juce::String(container.getHeight())
             + " in a viewport of " + juce::String(viewport.getWidth()) + " x " + juce::String(viewport.getHeight())
             + ", scrollbars: " + (viewport.getHorizontalScrollBar().isVisible() ? "horizontal " : "") + (viewport.getVerticalScrollBar().isVisible() ? "vertical" : "")

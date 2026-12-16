@@ -50,11 +50,13 @@ public:
         // text musí být větší ... ale zase o to stručnější"; Shift explained - a multi-channel output of a division,
         // the C / C# sides -, Alt = one channel, "mono"): short sentences at 15 px times Button size (layout()); when
         // the header has no room for it a "?" stands there instead (the text in its tooltip, a click = the manual).
-        help.setText("Drag a perspective onto an output of a card: it plays through that stereo pair. "
-            "Shift + drag adds another pair for the same source - a multi-channel output of a division: its pipes alternate between the pairs by key (C side / C# side). "
+        // 0.9.177 (the user: "Jaká row, lze ji nazvat nějak lépe?"): a line of "Organ out" is an ORGAN OUTPUT in every
+        // text - never "row" or "source".
+        help.setText("Drag an organ output onto a card's output: it plays through that stereo pair. "
+            "Shift + drag adds another cable from the same organ output - a multi-channel output: its pipes are spread over the speakers (fx > Pipe distribution). "
             "Alt + drag takes one channel (mono). "
             "Press a cable to move it to another output; Delete removes the selected cable. Drag a card by its title. "
-            "fx = the effects of a row. F1 = the manual.",
+            "fx = the effects of an organ output. F1 = the manual.",
             juce::dontSendNotification);
         help.setFont(juce::FontOptions(15.0f));
         help.setMinimumHorizontalScale(1.0f);
@@ -569,7 +571,7 @@ public:
     }
 
 private:
-    static const char* otherCardsCaption() { return "Other sound cards - drop a perspective onto one to open it"; }
+    static const char* otherCardsCaption() { return "Other sound cards - drop an organ output onto one to open it"; }
     struct Route { int manual = 0; juce::String perspective; };
     struct Row
     {

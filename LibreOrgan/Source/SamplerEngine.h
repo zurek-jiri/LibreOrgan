@@ -213,6 +213,14 @@ struct Stop
     // not a noise's button indented under a stop (its button starts its noise).
     bool folderRowOn = true;
     bool folderChild() const noexcept { return groupMasterPtr != nullptr && tremmedManual < 0 && noiseButton == 0; }
+    // 0.9.177 PIPE DISTRIBUTION (a route with several places to play from: a speaker for a mono sample, a pair for
+    // a stereo one). distOffset = the stop's order in its division's grid ("By key and stop": the speaker offset
+    // of the stop; set by the Voicer at every layout). distPlace1 / distPlaceMs = the place "By speaker load" gave
+    // a pipe last (place + 1, 0 = none) and when a voice of the pipe last started - the pipe keeps it while it
+    // sounds, for its release and a few seconds after (control thread).
+    int distOffset = 0;
+    uint8_t distPlace1[128]{};
+    double distPlaceMs[128]{};
     bool container = false;     // a stop folder's master without samples of its own (only its children sound)
     // 0.9.150 RECORDED TREMULANTS: a row of the SECOND level of the Stop List - the same pipes recorded with a
     // tremulant running. It sounds INSTEAD of the stop it stands under (tremmedOfPtr, the nearest row above that is
@@ -1366,6 +1374,13 @@ public:
     // 0.9.101: the ON / OFF switches of a route's Volume, Channel separation and Equalizer - off, the module lets
     // the sound through untouched and keeps its values (the IR reverb is switched by its file, in MainComponent).
     void setPerspectiveEffectsOff(int manualIndex, const juce::String& perspective, bool volumeOff, bool separationOff, bool eqOff);
+    // 0.9.177 PIPE DISTRIBUTION of a route over its places (a speaker for a mono sample, a pair for a stereo one):
+    // mode 0 by key (each key its place in turn - as ever), 1 by key and stop (a speaker offset per stop), 2 by
+    // speaker load (where the fewest similar pipes sound); everySpeakerPlaysAll = the module switched OFF: every
+    // speaker plays every pipe. New voices take a mode; the OFF sum glides.
+    void setPerspectiveDistribution(int manualIndex, const juce::String& perspective, int mode, bool everySpeakerPlaysAll);
+    // Which kinds of samples the loaded ranks of a route hold: bit 1 = mono, bit 2 = stereo (0 = nothing loaded).
+    int perspectiveSampleKinds(int manualIndex, const juce::String& perspective) const;
     float takeOutputPeak(bool& clipped) noexcept;
     // 0.9.99: the SUM of the routes playing into the same outputs of a card (measured by the device callbacks,
     // before the sum's limiter) joins the meter: the routes alone may each stay far below the clip while their sum is over it.

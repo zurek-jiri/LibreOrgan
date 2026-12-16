@@ -735,6 +735,87 @@ namespace EngineSelfTest
             report << "Attack delay (" << probe->name << " waits 300-1000 ms, key 60 of division " << division << "): " << early
                    << " voices 100 ms after the key, " << late << " voices after 1100 ms -> " << (late > early && early > 0 ? "OK" : "WRONG") << "\n";
         }
+        if (!engine.getStops().isEmpty())
+        {
+            // Pipe distribution (0.9.177): one stop alone through FOUR outputs, keys 60 and 64 held. By key they share
+            // a place (60 and 64 are the same place of two or of four), by key and stop with an offset of one they
+            // share ANOTHER place, by speaker load they stand apart (a third is "similar"), and switched OFF every
+            // place plays both. A place = a speaker for a mono sample, a pair for a stereo one.
+            Stop* probe = nullptr;
+            for (auto* stop : engine.getStops()) if (probe == nullptr && !stop->container && stop->hasNote(60) && stop->hasNote(64)) probe = stop;
+            if (probe != nullptr)
+            {
+                const int division = juce::jlimit(0, divisions - 1, probe->primaryManual);
+                const auto perspectives = engine.getPerspectivesForManual(division);
+                juce::Array<Stop*> wereOn;
+                for (auto* stop : engine.getStops()) if (stop != probe && stop->enabled) { wereOn.add(stop); engine.setStopEnabled(stop, false); }
+                for (const auto& p : perspectives) engine.setPerspectiveOutputChannels(division, p, { 0, 1, 2, 3 });
+                int kinds = 0;
+                for (const auto& p : perspectives) kinds |= engine.perspectiveSampleKinds(division, p);
+                const bool mono = kinds == 1;
+                const int places = mono ? 4 : 2;
+                juce::AudioBuffer<float> wide(4, blockSize);
+                auto renderWide = [&](int blocks, double* energy)
+                {
+                    blocks = blocks * 256 / blockSize;
+                    for (int b = 0; b < blocks; ++b)
+                    {
+                        wide.clear();
+                        const double start = juce::Time::getMillisecondCounterHiRes();
+                        engine.renderBlockForManual(wide, 0.1f, division);
+                        if (energy != nullptr)
+                            for (int ch = 0; ch < 4; ++ch)
+                            {
+                                const float* d = wide.getReadPointer(ch);
+                                for (int i = 0; i < blockSize; ++i) energy[mono ? ch : ch / 2] += (double)d[i] * (double)d[i];
+                            }
+                        const double deadline = start + 1000.0 * blockSize / 48000.0;
+                        while (juce::Time::getMillisecondCounterHiRes() < deadline) {}
+                    }
+                };
+                struct Result { int sounding = 0, loudest = -1; double evenness = 0.0; };
+                auto play = [&](int mode, bool off) -> Result
+                {
+                    for (const auto& p : perspectives) engine.setPerspectiveDistribution(division, p, mode, off);
+                    engine.noteOn(60, 127, division);
+                    renderWide(8, nullptr);
+                    engine.noteOn(64, 127, division);
+                    renderWide(56, nullptr);
+                    double energy[4]{};
+                    renderWide(40, energy);
+                    engine.noteOff(60, division); engine.noteOff(64, division);
+                    for (int drain = 0; drain < 400 && engine.getCurrentPolyphony() > 0; ++drain) renderWide(1, nullptr);
+                    Result r;
+                    double total = 0.0, most = 0.0, least = 1.0e30;
+                    for (int i = 0; i < places; ++i) total += energy[i];
+                    for (int i = 0; i < places; ++i)
+                    {
+                        if (energy[i] > 0.001 * total && total > 0.0) ++r.sounding;
+                        if (energy[i] > most) { most = energy[i]; r.loudest = i; }
+                        least = juce::jmin(least, energy[i]);
+                    }
+                    r.evenness = most > 0.0 ? least / most : 0.0;
+                    return r;
+                };
+                const int savedOffset = probe->distOffset;
+                probe->distOffset = 0;
+                const Result byKey = play(0, false);
+                probe->distOffset = 1;
+                const Result byStop = play(1, false);
+                const Result off = play(0, true);
+                const Result byLoad = play(2, false);
+                probe->distOffset = savedOffset;
+                for (const auto& p : perspectives) { engine.setPerspectiveDistribution(division, p, 0, false); engine.setPerspectiveOutputChannels(division, p, { 0, 1 }); }
+                for (auto* stop : wereOn) engine.setStopEnabled(stop, true);
+                { BlockStats t; renderBlocks(20, t); }
+                const bool ok = byKey.sounding == 1 && byStop.sounding == 1 && byStop.loudest != byKey.loudest && byLoad.sounding == 2
+                    && off.sounding == places && off.evenness > 0.5;
+                report << "Pipe distribution (" << probe->name << ", " << (mono ? "mono" : kinds == 3 ? "mono and stereo" : "stereo") << " samples, keys 60 + 64 through four outputs = "
+                       << places << " places): by key " << byKey.sounding << " place sounds (place " << byKey.loudest + 1 << "), by key and stop with offset 1 "
+                       << byStop.sounding << " (place " << byStop.loudest + 1 << "), by speaker load " << byLoad.sounding << " places, OFF " << off.sounding
+                       << " places (the quietest at " << juce::String(off.evenness, 2) << " of the loudest) -> " << (ok ? "OK" : "WRONG") << "\n";
+            }
+        }
         if (selfTestIr.existsAsFile() && divisions >= 2)
         {
             // Shared IR: every route has the same output channels, IR and settings

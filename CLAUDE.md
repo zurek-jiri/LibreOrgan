@@ -8535,3 +8535,74 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   `~/.config/LibreOrgan/CrashLogs/activity.log` (Windows: `%APPDATA%\LibreOrgan\CrashLogs\activity.log`).
 
 - TEST HOOK LESSON (8 Dec 2026): ORGAN_LOAD_TREE SAVES the organ into `currentConfigurationFile` 10 s after the load - with the user's settings that is HIS last configuration (settings key "configurationFile"), whatever `configurationsFolder` the test sets: a run of mine overwrote `Documents\LibreOrgan\LibreOrgans\Fleiter, Billerbeck, 8 chan..json` with a dry test organ (put back from its own .bak, equal to the settings state of the same minute but for the path form). A test that loads a tree uses ORGAN_TEST_DROP_FILES (saves nothing) and `-Settings "configurationFile="`; after any hook run look for "organ saved to" / "saved" lines naming a path outside %TEMP%. Also: the user renames / edits his sample folders WHILE I test (KevelarIV lost its time stamps between two runs) - list the folder before every run; and he plays in my test instances (his keyboard reaches them).
+
+  15 Dec 2026 evening, HIS QUESTION (answered, NOTHING coded): "Quinta 223 (Kobrle) key 082 makes an extreme undertone
+  with the 440 switch, the others do not; ~600, ~1100, ~1700 Hz in the recording". MEASURED in his recording of 20:14
+  (%TEMP%\retune_survey\q82.py files|rec, q82low2.py): under the 2797 Hz tone lines at 581 Hz (-62 dB), 1689 (-49),
+  3905 (-52), 4486 (-52) = the images of the LINEAR kernel to the Hz and to the dB ((f/(fs-f))^2 = -49 dB at fs-f,
+  -62 dB at 2fs-f). Files (the configuration uses "Quinta223-261021_2314_Upraveno"): 081 sounds 2583.1 Hz (needs
+  +37.7 c to 3 x 880), 082 2676.3 (+76.4 c), 083 2897.2 (+39 c), chunks honest: key 82 stands ~39 c under its rank;
+  the rank's common ~38 c go through the retune bus (fine kernel), the pipe's own 39 c stay in the VOICE, and the
+  voice of a pipe sounding under "Full kernel from" (3000 Hz; key 82 = 2797 Hz, key 84 = 3139 Hz is above) is
+  rendered by the linear kernel. Not a change of 0.9.176 (the kernel choice is 0.8.164's). PROPOSED, his word: the
+  fine kernel also for any voice whose own static retune exceeds a few cents (whatever its pitch), threshold
+  default lower; at once for him: the Editor slider "Full kernel from (sounding pitch)" down (0 = every pipe).
+  NOT run: a render with the slider at 0 (the conclusion rests on his recording + the arithmetic).  16 Dec 2026 (his order "Do 42 souboru dopln chunky smpl pouze ladeni, ale smycky se stejne musi udelat znova"; RX 11 had
+  saved 43 files on 15 Dec with fmt + data alone - list F:\temp\rx_ztracena_metadata.txt): %TEMP%\retune_survey\
+  add_tuning.py <tree> <backup> <list> <safety folder> dry|write [exclude part] appended a 36-byte smpl chunk (unity note +
+  pitch fraction of the backup's same-named file, sample period by the file's rate, 0 loops) to 42 files of
+  F:\Suchy_rejstrik\Davka2026_12_samply (37 of the same length + 5 shortened releases); every file checked (data and fmt
+  bytes unchanged, the chunk reads back, RIFF size); the files as they were before lie in F:\temp\rx_pred_opravou;
+  NOT written: NijMegen\02-suchy_-HW_GemsHorn8_Upraveno\058-A#.wav (his shortened file with SyLp _PMX DISP; ask) and the two
+  Octava8 045-A_instable_Check_release (no chunk in the backup either). These 42 have NO loops until he makes them.
+  MULTI-CHANNEL SPREAD - A DESIGN GIVEN (16 Dec 2026, nothing coded, his word): today renderVoiceSpans (~3220) puts a voice
+  on firstSlot = (v.note * sampleChans) % outCount, v.note = the PIPE (7511 / 8025), i.e. a mono sample on ONE channel
+  (pipe mod channels), a stereo one on a pair (pipe mod pairs) - decided in the kernel, BEFORE every effect. Proposed:
+  three choices "By key" (today) / "By key, each stop shifted" (+ the stop's order in the division's grid) / "By speaker
+  load" (the shifted place preferred, another one taken only when it is clearly less loaded; a pipe keeps its place
+  while it sounds, for its release and for a few seconds after; load = predicted from the voices' gains, never a
+  measured meter); the choice = a FIXED FIRST item of the Effects chain (no ON/OFF, not movable, LINKED like the other
+  modules), shown only when the route has more than one place to choose from.  LATER THE SAME DAY (his word "Gemshorn ladeni dopis"): GemsHorn8_Upraveno\058-A#.wav got its tuning chunk too (57.251, 0 loops; the chunk appended after SyLp _PMX DISP) - 43 files in all, safety copies in F:\temp\rx_pred_opravou. PIPE DISTRIBUTION (the name he took; modes By key / By key and stop / By speaker load; OFF = every speaker plays every pipe; always in the chain, greyed OFF when there is nothing to distribute; a place = a SPEAKER for a mono sample, a PAIR for a stereo one; the relatedness of two pipes = unison, octaves, fifths ... as the pipe coupling's table) - design rounds 2-3 given, nothing coded.
+  0.9.177 (16 Dec 2026, his word after four design rounds: "udelej vsecko a dej na gitHub") = PIPE DISTRIBUTION. HIS RULES:
+  the name "Pipe distribution"; the choice is ALWAYS in the chain ("nechci, aby se volba schovavala a objevovala, to je
+  pro blbecky"), it is OFF by itself and cannot be switched on when there is nothing to distribute, with a sentence that
+  says how a multi-channel output is made; "By speaker load" spreads ALWAYS (also in sparse playing), no weight for the
+  bass; neighbouring notes (semitone, whole tone) weigh MORE than the octave ("zazneje jsou brutalni"), unison = octave,
+  fifth and thirds hardly, seventh / ninth nothing; OFF = every speaker plays every pipe, said as a sentence; a line of
+  "Organ out" is an ORGAN OUTPUT in every text (never "row" / "source"); "speaker offset" for the stop shift; texts must
+  guide ("co nejvic navodni, intuitivni"). ENGINE (SamplerEngine.cpp): the kernel's place = ((note + Voice::distShift) x
+  sample channels) % outCount (was note alone; two sites); `assignPlace(v, route)` in publishVoice (every voice that
+  really goes to a route; noises keep the place of their number) - Route::distMode 0 by key / 1 by key and stop
+  (routeOwner(stop)->distOffset, set by Voicer::rebuildUI from gridItems(): the stops of a division in grid order, a
+  folder's rows after it, transmissions none) / 2 by speaker load: places = outs / channels (odd: outs), at most
+  kDistPlaces 32; cost of a place = sum over sounding voices there of distWeight(|sounding pitch difference|): 1 -> 1.0,
+  2 -> 0.9, 0 and 12 -> 0.6, 24 -> 0.4, 7 and 19 -> 0.1, 3 and 4 -> 0.05; ties: fewest voices, then the place given
+  longest ago; tables Route::distLoad[place][pitch] / distCount / distLastUsed belong to the CONTROL thread alone
+  (counted in assignPlace, taken off in reclaimFinished through forgetPlace, zeroed in resetAllVoicesUnsafe);
+  Stop::distPlace1[pipe] + distPlaceMs = the pipe's place (kept while a rank's speaking bit is set or 4 s after the
+  last voice of it started; stamped in startReleaseSamples and at a tremulant swap so the release / the other variant
+  land there; every perspective and the auxiliary copy take the same place number). OFF = Route::distAll: at the START
+  of the route's chain every channel gets the sum of the lefts / rights (Route::distStereo = a stereo sample was
+  published here, sticky until resetAllVoicesUnsafe) or of all channels (mono samples), both glide 60 ms (distAllMix,
+  distStereoMix). `setPerspectiveDistribution(manual, perspective, mode, off)`, `perspectiveSampleKinds` (bit 1 mono,
+  2 stereo: the first sample of each loaded rank). ORGAN_DIST_DEBUG=1 logs every placement. MODEL (MainComponent):
+  EffectModule::Distribution - EVERY switch over EffectModule with `default:` = IR needed its own case (linkedFlagOf,
+  effectSwitchOf, copyEffectModule, effectModuleAgrees, effectModuleName, applyRouteEffect, resetEffectModule,
+  setEffectModuleForAllPerspectives; a NEW module must go through all of them and the loops { Volume, Separation, Eq,
+  Ir }); EffectSwitches::distribution ("distribution" in "effectsOff"), PerspectiveAudioConfig::distribution +
+  linkedDistribution, PerspectiveEffects::distribution (keys "distribution", "linkedDistribution" - written only when
+  not default; the routing file too, there "distributionOff"); applyRouteSwitches sends it; rebuildPerspectiveAudioRoutes
+  gives a linked route its perspective's and tells every route's to the engine; `distributionPlaces(manual or -1,
+  perspective, &detail)` (mono samples: every output a place, stereo: a pair). DIALOG (EffectsDialog.h): the chain's
+  first item id "distribution" (panel base + 5, not movable), DistributionPanel (three ToggleButtons + their sentences +
+  the state line), showSwitch shows OFF / disabled when places < 2; the default selection is index 2 (route) / 1
+  (perspective). Hook act ORGAN_TEST_TREMMED "<s>|dist|<division or -1>|<perspective>|<mode>|<1 on / 0 off>".
+  VERIFIED: self-test probe "Pipe distribution (...)" = one stop through FOUR outputs, keys 60 + 64: by key 1 place, by
+  key and stop (offset 1) another single place, by speaker load 2 places, OFF all 4 at equal level -> OK (82 lines /
+  36 OK / 0 WRONG; baseline now %TEMP%\retune_survey\selftest_0177.txt); kerneltest 0 MISMATCH; Rural in the program
+  (mono samples: one stereo cable = 2 places): by speaker load put 7 stops of key 60 alternately left / right, releases
+  "kept"; I. on four speakers by ORGAN_TEST_ROUTE "...|3|add": by key and stop = the grid order's offsets; the dialog
+  pictured in four states (perspective ON, route LINKED, OFF, nothing to distribute with one speaker); no output
+  discontinuity line. NOT run: a stereo organ (Hauptwerk set) on several pairs in the program, OFF by ear and its
+  +6 dB per doubled pair in a RECORDING (the recorder adds every channel), the mono <-> stereo glide of a mixed route,
+  LINKED off on one division, the routing file's round trip, MIDI learn of the switch, a real mouse, Linux / macOS (CI).

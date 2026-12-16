@@ -1176,22 +1176,20 @@ orange line shows between which two cards it lands (the others move aside),
 the dashed strip under the last row makes a new row; the cables run in the
 aisles between the rows, never across a card.
 
-**Drag a perspective onto an output**: while the mouse is over a card its
+**Drag an organ output** (a line of *Organ out*) **onto a card's output**:
+while the mouse is over a card its
 output and the pair partner glow orange and the label under the cursor says
 what will land there ("7+8"); let go and that stereo pair replaces the
-route's channels, with **Shift** the pair is *added* (a multi-channel output
-of a division: the pipes alternate between the pairs by key, C side / C#
-side), with **Alt** a single channel is taken (mono). Press a **cable** and it is yours: it
+route's channels, with **Shift** another cable is *added* (a multi-channel
+output: the pipes are spread over its speakers as
+[Pipe distribution](#pipe-distribution) says), with **Alt** a single channel is taken (mono). Press a **cable** and it is yours: it
 leaves its output and follows the mouse - let go on another output (or
 card) to plug it there, anywhere else and it returns; a click alone selects
 it (the others dim), Delete or the x at its end removes it; the last cable
-gone, the source is silent. Several cables into the same outputs stripe the
-output in all their colours and clamp it one ring outside the other. The
-channels of a route may be any number: the pipes are spread over them by key,
-so a chord spreads across the speakers like pipes across a windchest (a mono
-sample to one channel in turn, a stereo sample to a pair).
+gone, the organ output is silent. Several cables into the same outputs stripe the
+output in all their colours and clamp it one ring outside the other.
 
-**Every row** of *Organ out* ends with a small **meter** (the large meter
+**Every organ output** ends with a small **meter** (the large meter
 in miniature: four green segments, three orange, red for three seconds
 after a clip of the row or of its card's sum) and the **fx** button -
 grey while everything of it is default, orange when an effect is set or a
@@ -1247,10 +1245,11 @@ file does not know takes the cables of its nearest one, and the
 
 ## 5.3 Effects
 
-The **fx** button of a row in [Audio routing](#audio-routing) opens the
-effects of that **route** (a division row: "Effects: I. Front") or of the
+The **fx** button of an organ output in [Audio routing](#audio-routing) opens the
+effects of that **route** (a division's: "Effects: I. Front") or of the
 whole **perspective** ("Effects: Front"). On the left stands the chain in the
-order the engine applies it - *Division volume* (a route's only), *Volume*,
+order the engine applies it - [Pipe distribution](#pipe-distribution),
+*Division volume* (a route's only), *Volume*,
 *Channel separation*, *Equalizer*, *IR reverb* - on the right the module you
 chose. Every slider has MIDI learn (right-click) and F1. The dialog opens on
 the module you looked at last.
@@ -1262,7 +1261,7 @@ route's linked module shows the perspective's switch and is locked like its
 sliders. The order of *Volume*, *Channel separation* and *Equalizer* is
 yours: hold a module down for two seconds - or right-click the chain and
 choose *Arrange the chain* - then drag a framed module to its place and
-click anywhere else to finish. *Division volume* stays first
+click anywhere else to finish. *Pipe distribution* and *Division volume* stay first
 and the *IR reverb* last; the order belongs to the perspective and all its
 routes share it. *Reset* in a module's header and *Reset all
 effects* at the top put things back: a route's module is LINKED to the
@@ -1282,6 +1281,26 @@ says how many routes follow each module and opens any route set apart. Nothing
 is summed and nothing is a second path: a perspective's effect is the same
 effect on each of its routes, each rendered alone - with four divisions, four
 times the DSP of one.
+
+### Pipe distribution
+
+How the pipes are spread over the speakers of a **multi-channel output** -
+an organ output with several cables (Shift + drag additional cables from the
+same organ output in [Audio routing](#audio-routing)). A mono sample plays
+from one speaker, a stereo one from a pair. It is always the first item of
+the chain: where a pipe plays is decided when it starts.
+
+- **By key** - each key has its speaker, in turn: C, C#, D ... (the C and C#
+  sides of an organ).
+- **By key and stop** - as by key, with a speaker offset per stop: each
+  further stop of the division's grid is offset by one speaker.
+- **By speaker load** - every pipe goes to the speaker where the fewest
+  similar pipes sound: neighbouring notes, the same note and its octaves are
+  kept apart. A pipe keeps its speaker while it sounds and a few seconds after.
+
+**OFF**: every speaker plays every pipe. With nothing to distribute (stereo
+samples through one pair of speakers) the module is OFF and cannot be
+switched on.
 
 ### Volume
 

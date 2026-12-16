@@ -546,7 +546,8 @@ private:
         struct EffectSwitches
         {
             bool volume = true, separation = true, eq = true, ir = true;
-            bool operator== (const EffectSwitches& o) const { return volume == o.volume && separation == o.separation && eq == o.eq && ir == o.ir; }
+            bool distribution = true;   // 0.9.177: Pipe distribution (off = every speaker plays every pipe)
+            bool operator== (const EffectSwitches& o) const { return volume == o.volume && separation == o.separation && eq == o.eq && ir == o.ir && distribution == o.distribution; }
         };
         struct PerspectiveAudioConfig
         {
@@ -563,6 +564,10 @@ private:
             // (perspectiveEffects) while linked - the values above are then copies of the perspective's and the
             // dialog's sliders are locked; switched off, the route keeps its own. New routes are born linked.
             bool linkedVolume = true, linkedSeparation = true, linkedEq = true, linkedIr = true;
+            // 0.9.177 PIPE DISTRIBUTION (the first, fixed item of the chain): how the pipes are spread over the
+            // route's places - 0 by key, 1 by key and stop, 2 by speaker load (SamplerEngine::setPerspectiveDistribution).
+            int distribution = 0;
+            bool linkedDistribution = true;
         };
         juce::String deviceIdentifier;
         int midiChannel = 1;
@@ -678,7 +683,7 @@ private:
     // 0.9.89: the effects of a PERSPECTIVE (organ-wide, keyed by the lower-case name): what every linked route of
     // it plays. Saved with the organ ("perspectiveEffects"); an old file without the block takes each
     // perspective's values from its first route, and a route stays linked only where its values agree.
-    enum class EffectModule { Volume, Separation, Eq, Ir };
+    enum class EffectModule { Volume, Separation, Eq, Ir, Distribution };
     // 0.9.102: a plug-in of a perspective's chain ("vst:<id>" in PerspectiveEffects::chain). What travels with the
     // organ is its description and its state - never the plug-in itself; where it is not installed the slot stays
     // (grey, its state kept and written back).
@@ -742,8 +747,9 @@ private:
         float volumeDb = 0.0f, channelSeparation = 1.0f;
         juce::String reverbIrPath; float reverbWet = 0.3f; SamplerEngine::ReverbTone reverbTone;
         SamplerEngine::EqSettings eq;
+        int distribution = 0;              // 0.9.177: Pipe distribution (0 by key, 1 by key and stop, 2 by speaker load)
         ManualConfig::EffectSwitches on;   // 0.9.101
-        juce::StringArray chain;           // 0.9.101: the order of the movable modules ("volume", "separation", "eq", later the plug-ins); empty = that order. One per perspective: its routes share it.
+        juce::StringArray chain;          // 0.9.101: the order of the movable modules ("volume", "separation", "eq", later the plug-ins); empty = that order. One per perspective: its routes share it.
     };
     static bool& effectSwitchOf(ManualConfig::EffectSwitches& s, EffectModule m);
     static juce::String effectsOffText(const ManualConfig::EffectSwitches& s);
@@ -751,6 +757,10 @@ private:
     bool effectOn(const juce::String& perspective, int manual, EffectModule module);                 // manual < 0: the perspective's
     void setEffectOn(const juce::String& perspective, int manual, EffectModule module, bool on);
     void applyRouteSwitches(int manual, const juce::String& perspective);                             // the route's ON / OFF into the engine
+    // 0.9.177 Pipe distribution: the places a route has to spread its pipes over (a speaker for a mono sample, a
+    // pair for a stereo one; fewer than 2 = nothing to distribute), and the same asked of a perspective (manual -1:
+    // the most of its routes; 'detail' = one line per division for the panel).
+    int distributionPlaces(int manual, const juce::String& perspective, juce::String* detail = nullptr);
     juce::StringArray effectChain(const juce::String& perspective);                                   // the movable modules in their order
     void moveEffectInChain(const juce::String& perspective, const juce::String& id, const juce::String& beforeId);
     std::map<std::string, PerspectiveEffects> perspectiveEffects;

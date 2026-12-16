@@ -2838,8 +2838,33 @@ MainComponent::MainComponent()
                 }
                 else if (act == "fxall")
                 {
-                    const auto module = parts[3] == "volume" ? EffectModule::Volume : parts[3] == "separation" ? EffectModule::Separation : parts[3] == "eq" ? EffectModule::Eq : EffectModule::Ir;
+                    const auto module = parts[3] == "volume" ? EffectModule::Volume : parts[3] == "separation" ? EffectModule::Separation : parts[3] == "eq" ? EffectModule::Eq
+                        : parts[3] == "distribution" ? EffectModule::Distribution : EffectModule::Ir;
                     o.setEffectModuleForAllPerspectives(parts[2], module);
+                }
+                else if (act == "dist")   // 0.9.177 "<s>|dist|<division or -1 = the perspective>|<perspective>|<mode 0 by key, 1 by key and stop, 2 by speaker load>|<1 on, 0 off>": the Pipe distribution as its panel sets it
+                {
+                    const int manual = parts[2].getIntValue();
+                    const int mode = juce::jlimit(0, 2, parts[4].getIntValue());
+                    const bool on = parts[5] != "0";
+                    if (manual < 0)
+                    {
+                        auto& p = o.effectsOfPerspective(parts[3]);
+                        p.distribution = mode; p.on.distribution = on;
+                        o.perspectiveEffectChanged(parts[3], EffectModule::Distribution);
+                    }
+                    else if (manual < SamplerEngine::maxManuals)
+                    {
+                        o.unlinkRouteEffect(manual, parts[3], EffectModule::Distribution);
+                        auto& c = o.manualConfigs[(size_t)manual].perspectiveAudio[o.perspectiveRouteKey(manual, parts[3])];
+                        c.distribution = mode; c.on.distribution = on;
+                        o.applyRouteEffect(manual, parts[3], EffectModule::Distribution);
+                        o.saveSettings();
+                    }
+                    juce::String detail;
+                    const int places = o.distributionPlaces(manual, parts[3], &detail);
+                    CrashHandler::note("ORGAN_TEST_TREMMED dist: " + (manual < 0 ? juce::String("the perspective ") : "division " + juce::String(manual) + " ") + parts[3]
+                        + " -> mode " + juce::String(mode) + (on ? ", on" : ", OFF (every speaker plays every pipe)") + "; places " + juce::String(places) + " (" + detail + ")");
                 }
                 else if (act == "midi")   // 0.9.161 "<s>|midi|<division>|<stop name part>|<0 or 1>": the stop switched as a MIDI-learned message does (activateMidiTarget) - a stop folder, a row of one, a plain stop
                 {
@@ -5625,6 +5650,10 @@ void MainComponent::rebuildPerspectiveAudioRoutes()
                 if (fresh) { copyEffectModule(p, c, module); applyRouteEffect(manual, perspective, module); taken.add(what); }
                 else { linkedFlagOf(c, module) = false; apart.add(what); }
             }
+            // 0.9.177: the pipe distribution of a linked route is its perspective's, always; and every route's is
+            // told to the engine here (a route made now has none yet).
+            if (c.linkedDistribution && !effectModuleAgrees(p, c, EffectModule::Distribution)) copyEffectModule(p, c, EffectModule::Distribution);
+            applyRouteSwitches(manual, perspective);
         }
     rebuildPluginChains();   // 0.9.102: every route of a perspective with plug-ins gets its instances and its chain
     if (!taken.isEmpty() || !apart.isEmpty())
@@ -6186,6 +6215,7 @@ bool& MainComponent::linkedFlagOf(ManualConfig::PerspectiveAudioConfig& c, Effec
         case EffectModule::Volume: return c.linkedVolume;
         case EffectModule::Separation: return c.linkedSeparation;
         case EffectModule::Eq: return c.linkedEq;
+        case EffectModule::Distribution: return c.linkedDistribution;
         default: return c.linkedIr;
     }
 }
@@ -6196,6 +6226,7 @@ bool& MainComponent::effectSwitchOf(ManualConfig::EffectSwitches& s, EffectModul
         case EffectModule::Volume: return s.volume;
         case EffectModule::Separation: return s.separation;
         case EffectModule::Eq: return s.eq;
+        case EffectModule::Distribution: return s.distribution;
         default: return s.ir;
     }
 }
@@ -6206,6 +6237,7 @@ juce::String MainComponent::effectsOffText(const ManualConfig::EffectSwitches& s
     if (!s.separation) off.add("separation");
     if (!s.eq) off.add("eq");
     if (!s.ir) off.add("ir");
+    if (!s.distribution) off.add("distribution");
     return off.joinIntoString(",");
 }
 MainComponent::ManualConfig::EffectSwitches MainComponent::effectsOffFrom(const juce::var& v)
@@ -6213,6 +6245,7 @@ MainComponent::ManualConfig::EffectSwitches MainComponent::effectsOffFrom(const 
     ManualConfig::EffectSwitches s;
     const auto off = juce::StringArray::fromTokens(v.toString(), ",", "");
     s.volume = !off.contains("volume"); s.separation = !off.contains("separation"); s.eq = !off.contains("eq"); s.ir = !off.contains("ir");
+    s.distribution = !off.contains("distribution");
     return s;
 }
 bool MainComponent::effectOn(const juce::String& perspective, int manual, EffectModule module)
@@ -6247,6 +6280,43 @@ void MainComponent::applyRouteSwitches(int manual, const juce::String& perspecti
     if (found == manualConfigs[(size_t)manual].perspectiveAudio.end()) return;
     const auto& on = found->second.on;
     engine.setPerspectiveEffectsOff(manual, perspective, !on.volume, !on.separation, !on.eq);
+    engine.setPerspectiveDistribution(manual, perspective, found->second.distribution, !on.distribution);   // 0.9.177
+}
+
+// 0.9.177 PIPE DISTRIBUTION: how many places a route has to spread its pipes over - a mono sample plays from ONE
+// speaker (every output is a place), a stereo one from a pair. Fewer than two = nothing to distribute: the module
+// shows OFF and cannot be switched on. manual < 0 = the perspective (the most of its routes).
+int MainComponent::distributionPlaces(int manual, const juce::String& perspective, juce::String* detail)
+{
+    static const juce::String numerals[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+    const auto placesOf = [this, &perspective](int m, juce::String& how)
+    {
+        const int outs = juce::countNumberOfBits((juce::uint64)engine.perspectiveChannelMask(m, perspective));
+        const int kinds = engine.perspectiveSampleKinds(m, perspective);
+        const bool mono = (kinds & 1) != 0;
+        const int places = mono ? outs : ((outs & 1) == 0 ? outs / 2 : outs);
+        how = juce::String(outs) + (outs == 1 ? " speaker" : " speakers") + (kinds == 3 ? ", mono and stereo samples" : mono ? ", mono samples" : kinds == 2 ? ", stereo samples" : ", nothing loaded");
+        return places;
+    };
+    juce::String how;
+    if (manual >= 0)
+    {
+        const int places = placesOf(manual, how);
+        if (detail != nullptr) *detail = numerals[juce::jlimit(0, 7, manual)] + " plays through " + how;
+        return places;
+    }
+    int most = 0;
+    juce::StringArray lines;
+    for (int m = 0; m <= manualCount && m < SamplerEngine::maxManuals; ++m)
+        for (const auto& name : engine.getPerspectivesForManual(m))
+            if (name.equalsIgnoreCase(perspective))
+            {
+                const int places = placesOf(m, how);
+                most = juce::jmax(most, places);
+                lines.add(numerals[juce::jlimit(0, 7, m)] + " " + how);
+            }
+    if (detail != nullptr) *detail = lines.joinIntoString("; ");
+    return most;
 }
 // The movable modules of a perspective in their order (Division volume stands before them, the IR reverb after).
 juce::StringArray MainComponent::effectChain(const juce::String& perspective)
@@ -7024,6 +7094,7 @@ void MainComponent::copyEffectModule(const PerspectiveEffects& p, ManualConfig::
         case EffectModule::Volume: c.volumeDb = p.volumeDb; break;
         case EffectModule::Separation: c.channelSeparation = p.channelSeparation; break;
         case EffectModule::Eq: c.eq = p.eq; break;
+        case EffectModule::Distribution: c.distribution = p.distribution; break;
         default: c.reverbIrPath = p.reverbIrPath; c.reverbWet = p.reverbWet; c.reverbTone = p.reverbTone; break;
     }
 }
@@ -7048,6 +7119,7 @@ juce::StringArray MainComponent::setEffectModuleForAllPerspectives(const juce::S
             case EffectModule::Volume: target.volumeDb = source.volumeDb; break;
             case EffectModule::Separation: target.channelSeparation = source.channelSeparation; break;
             case EffectModule::Eq: target.eq = source.eq; break;
+            case EffectModule::Distribution: target.distribution = source.distribution; break;
             default: target.reverbIrPath = source.reverbIrPath; target.reverbWet = source.reverbWet; target.reverbTone = source.reverbTone; break;
         }
         perspectiveEffectChanged(name, module);
@@ -7067,6 +7139,7 @@ bool MainComponent::effectModuleAgrees(const PerspectiveEffects& p, const Manual
         case EffectModule::Volume: return std::abs(p.volumeDb - c.volumeDb) < 0.01f;
         case EffectModule::Separation: return std::abs(p.channelSeparation - c.channelSeparation) < 0.001f;
         case EffectModule::Eq: return p.eq == c.eq;
+        case EffectModule::Distribution: return p.distribution == c.distribution;
         default:
             return p.reverbIrPath == c.reverbIrPath && std::abs(p.reverbWet - c.reverbWet) < 0.001f
                 && std::abs(p.reverbTone.highCutHz - c.reverbTone.highCutHz) < 0.5f && std::abs(p.reverbTone.lowCutHz - c.reverbTone.lowCutHz) < 0.5f
@@ -7081,6 +7154,7 @@ const char* MainComponent::effectModuleName(EffectModule m)
         case EffectModule::Volume: return "Volume";
         case EffectModule::Separation: return "Channel separation";
         case EffectModule::Eq: return "Equalizer";
+        case EffectModule::Distribution: return "Pipe distribution";
         default: return "IR reverb";
     }
 }
@@ -7105,6 +7179,7 @@ void MainComponent::applyRouteEffect(int manual, const juce::String& perspective
         case EffectModule::Volume: engine.setPerspectiveVolumeDb(manual, perspective, c.volumeDb); break;
         case EffectModule::Separation: engine.setPerspectiveChannelSeparation(manual, perspective, c.channelSeparation); break;
         case EffectModule::Eq: engine.setPerspectiveEq(manual, perspective, c.eq); break;
+        case EffectModule::Distribution: break;   // 0.9.177: its mode goes with the switches below
         default: applyPerspectiveReverb(manual, perspective); break;
     }
     applyRouteSwitches(manual, perspective);   // 0.9.101: the modules' ON / OFF
@@ -7183,6 +7258,7 @@ void MainComponent::resetEffectModule(const juce::String& perspective, int manua
         case EffectModule::Volume: p.volumeDb = defaults.volumeDb; break;
         case EffectModule::Separation: p.channelSeparation = defaults.channelSeparation; break;
         case EffectModule::Eq: p.eq = defaults.eq; break;
+        case EffectModule::Distribution: p.distribution = defaults.distribution; break;
         default: p.reverbIrPath = defaults.reverbIrPath; p.reverbWet = defaults.reverbWet; p.reverbTone = defaults.reverbTone; break;
     }
     for (int m = 0; m <= manualCount && m < SamplerEngine::maxManuals; ++m)
@@ -7195,7 +7271,7 @@ void MainComponent::resetEffectModule(const juce::String& perspective, int manua
 
 void MainComponent::resetEffects(const juce::String& perspective, int manual)
 {
-    for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir })
+    for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir, EffectModule::Distribution })
         resetEffectModule(perspective, manual, module);
     CrashHandler::note("Effects: everything of " + (manual >= 0 ? effectsDivisionName(manual) + " " : juce::String("the perspective ")) + perspective + " reset");
 }
@@ -7215,7 +7291,8 @@ bool MainComponent::routeEffectsActive(int manual, const juce::String& perspecti
     if (found == manualConfigs[(size_t)manual].perspectiveAudio.end()) return false;
     const auto& c = found->second;
     // 0.9.101: a module switched OFF does nothing - it does not light the fx button by its values.
-    return !c.linkedVolume || !c.linkedSeparation || !c.linkedEq || !c.linkedIr
+    return !c.linkedVolume || !c.linkedSeparation || !c.linkedEq || !c.linkedIr || !c.linkedDistribution
+        || c.distribution != 0 || !c.on.distribution   // 0.9.177: a pipe distribution other than "by key", or switched off
         || effectsOffDefault(c.on.volume ? c.volumeDb : 0.0f, c.on.separation ? c.channelSeparation : 1.0f, c.on.ir ? c.reverbIrPath : juce::String(), c.on.eq ? c.eq : SamplerEngine::EqSettings());
 }
 
@@ -7224,6 +7301,7 @@ bool MainComponent::perspectiveEffectsActive(const juce::String& perspective) co
     const auto found = perspectiveEffects.find(perspective.toLowerCase().toStdString());
     if (found == perspectiveEffects.end()) return false;
     const auto& p = found->second;
+    if (p.distribution != 0 || !p.on.distribution) return true;   // 0.9.177
     return effectsOffDefault(p.on.volume ? p.volumeDb : 0.0f, p.on.separation ? p.channelSeparation : 1.0f, p.on.ir ? p.reverbIrPath : juce::String(), p.on.eq ? p.eq : SamplerEngine::EqSettings());
 }
 
@@ -10059,6 +10137,7 @@ juce::var MainComponent::routingToVar()
                 effectsIntoObject(*item, c.volumeDb, c.channelSeparation, c.reverbIrPath, c.reverbWet, c.reverbTone, eqToVar(c.eq));
                 item->setProperty("linkedVolume", c.linkedVolume); item->setProperty("linkedSeparation", c.linkedSeparation);
                 item->setProperty("linkedEq", c.linkedEq); item->setProperty("linkedIr", c.linkedIr);
+                item->setProperty("distribution", c.distribution); item->setProperty("linkedDistribution", c.linkedDistribution);   // 0.9.177
                 item->setProperty("effectsOff", effectsOffText(c.on));
             }
             routes.add(juce::var(item.get()));
@@ -10072,6 +10151,8 @@ juce::var MainComponent::routingToVar()
         juce::DynamicObject::Ptr item = new juce::DynamicObject();
         item->setProperty("name", juce::String(lower));
         effectsIntoObject(*item, p.volumeDb, p.channelSeparation, p.reverbIrPath, p.reverbWet, p.reverbTone, eqToVar(p.eq));
+        item->setProperty("distribution", p.distribution);   // 0.9.177
+        if (!p.on.distribution) item->setProperty("distributionOff", true);
         block.add(juce::var(item.get()));
     }
     root->setProperty("perspectiveEffects", block);
@@ -10147,6 +10228,8 @@ void MainComponent::applyRouting(const juce::var& data, bool withEffects, const 
                 c.eq = eqFromVar(entry->getProperty("eq", juce::var()));
                 c.linkedVolume = (bool)entry->getProperty("linkedVolume", true); c.linkedSeparation = (bool)entry->getProperty("linkedSeparation", true);
                 c.linkedEq = (bool)entry->getProperty("linkedEq", true); c.linkedIr = (bool)entry->getProperty("linkedIr", true);
+                c.distribution = juce::jlimit(0, 2, (int)entry->getProperty("distribution", 0));
+                c.linkedDistribution = (bool)entry->getProperty("linkedDistribution", true);
                 c.on = effectsOffFrom(entry->getProperty("effectsOff", ""));
             }
         }
@@ -10167,10 +10250,12 @@ void MainComponent::applyRouting(const juce::var& data, bool withEffects, const 
                 auto& p = effectsOfPerspective(item.getProperty("name", "default").toString());
                 effectsFromVar(item, p.volumeDb, p.channelSeparation, p.reverbIrPath, p.reverbWet, p.reverbTone);
                 p.eq = eqFromVar(item.getProperty("eq", juce::var()));
+                p.distribution = juce::jlimit(0, 2, (int)item.getProperty("distribution", 0));   // 0.9.177
+                p.on.distribution = !(bool)item.getProperty("distributionOff", false);
             }
         for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual)
             for (const auto& perspective : engine.getPerspectivesForManual(manual))
-                for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir })
+                for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir, EffectModule::Distribution })
                     applyRouteEffect(manual, perspective, module);
     }
     const juce::String summary = sourceName + ": " + juce::String(matched) + " route(s), " + juce::String((int)steps.size()) + " cable(s) changed"
@@ -31590,6 +31675,8 @@ void MainComponent::loadSettings()
                     config.linkedSeparation = (bool)route.getProperty("linkedSeparation", true);
                     config.linkedEq = (bool)route.getProperty("linkedEq", true);
                     config.linkedIr = (bool)route.getProperty("linkedIr", true);
+                    config.distribution = juce::jlimit(0, 2, (int)route.getProperty("distribution", 0));   // 0.9.177
+                    config.linkedDistribution = (bool)route.getProperty("linkedDistribution", true);
                     config.on = effectsOffFrom(route.getProperty("effectsOff", ""));   // 0.9.101
                     applyRouteSwitches(i, name);
                     if (!config.on.ir && config.reverbIrPath.isNotEmpty()) applyPerspectiveReverb(i, name);
@@ -31620,6 +31707,7 @@ void MainComponent::loadSettings()
                 auto& p = effectsOfPerspective(item.getProperty("name", "default").toString());
                 p.volumeDb = (float)(double)item.getProperty("volumeDb", 0.0);
                 p.channelSeparation = juce::jlimit(0.0f, 1.0f, (float)(double)item.getProperty("channelSeparation", 1.0));
+                p.distribution = juce::jlimit(0, 2, (int)item.getProperty("distribution", 0));   // 0.9.177
                 p.on = effectsOffFrom(item.getProperty("effectsOff", ""));   // 0.9.101
                 p.chain = juce::StringArray::fromTokens(item.getProperty("chain", "").toString(), ",", "");
                 // 0.9.102: the plug-ins. A safe start (the last session with plug-ins did not end in order, or Shift
@@ -31661,6 +31749,7 @@ void MainComponent::loadSettings()
                     auto& p = perspectiveEffects[lower];
                     p.volumeDb = c.volumeDb; p.channelSeparation = c.channelSeparation;
                     p.reverbIrPath = c.reverbIrPath; p.reverbWet = c.reverbWet; p.reverbTone = c.reverbTone; p.eq = c.eq;
+                    p.distribution = c.distribution;   // 0.9.177
                     ++derived;
                 }
                 if (!present)
@@ -32500,6 +32589,8 @@ void MainComponent::saveSettingsNow()
             routeObject->setProperty("linkedSeparation", entry.second.linkedSeparation);
             routeObject->setProperty("linkedEq", entry.second.linkedEq);
             routeObject->setProperty("linkedIr", entry.second.linkedIr);
+            if (entry.second.distribution != 0) routeObject->setProperty("distribution", entry.second.distribution);   // 0.9.177
+            if (!entry.second.linkedDistribution) routeObject->setProperty("linkedDistribution", false);
             if (!(entry.second.on == ManualConfig::EffectSwitches())) routeObject->setProperty("effectsOff", effectsOffText(entry.second.on));   // 0.9.101
             juce::Array<juce::var> routeOutputs;
             for (int channel : entry.second.outputChannels) routeOutputs.add(channel);
@@ -32522,6 +32613,7 @@ void MainComponent::saveSettingsNow()
             if (!p.plugins.empty()) item->setProperty("plugins", pluginsToVar(p.plugins));   // 0.9.102
             item->setProperty("volumeDb", p.volumeDb);
             item->setProperty("channelSeparation", p.channelSeparation);
+            if (p.distribution != 0) item->setProperty("distribution", p.distribution);   // 0.9.177
             item->setProperty("reverbIr", p.reverbIrPath);
             item->setProperty("reverbWet", p.reverbWet);
             item->setProperty("reverbHighCutHz", p.reverbTone.highCutHz);
@@ -35884,7 +35976,9 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
         const auto afterManual = rest.fromFirstOccurrenceOf(":", false, false);
         const auto key = afterManual.upToFirstOccurrenceOf(":", false, false);
         const auto perspective = afterManual.fromFirstOccurrenceOf(":", false, false);   // last: it may hold ":"
-        const auto module = key == "volume" ? EffectModule::Volume : key == "separation" ? EffectModule::Separation : key == "eq" ? EffectModule::Eq : EffectModule::Ir;
+        const auto module = key == "volume" ? EffectModule::Volume : key == "separation" ? EffectModule::Separation : key == "eq" ? EffectModule::Eq
+            : key == "distribution" ? EffectModule::Distribution : EffectModule::Ir;
+        if (module == EffectModule::Distribution && distributionPlaces(manual, perspective) < 2) return;   // 0.9.177: nothing to distribute - it cannot be switched
         setEffectOn(perspective, manual, module, toggleBehaviour ? !effectOn(perspective, manual, module) : isOn);
         return;
     }

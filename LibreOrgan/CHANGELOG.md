@@ -12,6 +12,29 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.177] - 2026-12-16
+
+### Added
+- **Pipe distribution** - how the pipes are spread over the speakers of a multi-channel output (an organ output
+  with several cables: Shift + drag additional cables from the same organ output in Audio routing). It is the first
+  item of the Effects chain, always there and never movable: where a pipe plays is decided when it starts. A mono
+  sample plays from one speaker, a stereo one from a pair. Three choices:
+  - **By key** - each key has its speaker, in turn: C, C#, D ... (what the program always did).
+  - **By key and stop** - as by key, with a speaker offset per stop: each further stop of the division's grid is
+    offset by one speaker, so the same key of several stops comes from several speakers.
+  - **By speaker load** - every pipe goes to the speaker where the fewest similar pipes sound: neighbouring notes
+    are kept apart first (they beat in one speaker), then the same note and its octaves. A single line walks through
+    every speaker; a pipe keeps its speaker while it sounds, for its release and four seconds after; every
+    perspective of a pipe gets the same place.
+  - **OFF**: every speaker plays every pipe.
+  With nothing to distribute (stereo samples through one pair of speakers) the module shows OFF, cannot be switched
+  on and says how a multi-channel output is made. LINKED, Reset, Set for all perspectives and MIDI learn of its
+  switch as with the other modules; saved with the effects (configuration, routing file).
+
+### Changed
+- A line of "Organ out" in Audio routing is called an **organ output** in every text (it was "row" here and
+  "source" there).
+
 ## [0.9.176] - 2026-12-15
 
 ### Fixed

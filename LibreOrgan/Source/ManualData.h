@@ -1190,32 +1190,30 @@ static const char* const kManualText_part5 =
     "the dashed strip under the last row makes a new row; the cables run in the\n"
     "aisles between the rows, never across a card.\n"
     "\n"
-    "**Drag a perspective onto an output**: while the mouse is over a card its\n"
+    "**Drag an organ output** (a line of *Organ out*) **onto a card's output**:\n"
+    "while the mouse is over a card its\n"
     "output and the pair partner glow orange and the label under the cursor says\n"
     "what will land there (\"7+8\"); let go and that stereo pair replaces the\n"
-    "route's channels, with **Shift** the pair is *added* (a multi-channel output\n"
-    "of a division: the pipes alternate between the pairs by key, C side / C#\n"
-    "side), with **Alt** a single channel is taken (mono). Press a **cable** and it is yours: it\n"
+    "route's channels, with **Shift** another cable is *added* (a multi-channel\n"
+    "output: the pipes are spread over its speakers as\n"
+    "[Pipe distribution](#pipe-distribution) says), with **Alt** a single channel is taken (mono). Press a **cable** and it is yours: it\n"
     "leaves its output and follows the mouse - let go on another output (or\n"
     "card) to plug it there, anywhere else and it returns; a click alone selects\n"
     "it (the others dim), Delete or the x at its end removes it; the last cable\n"
-    "gone, the source is silent. Several cables into the same outputs stripe the\n"
-    "output in all their colours and clamp it one ring outside the other. The\n"
-    "channels of a route may be any number: the pipes are spread over them by key,\n"
-    "so a chord spreads across the speakers like pipes across a windchest (a mono\n"
-    "sample to one channel in turn, a stereo sample to a pair).\n"
+    "gone, the organ output is silent. Several cables into the same outputs stripe the\n"
+    "output in all their colours and clamp it one ring outside the other.\n"
     "\n"
-    "**Every row** of *Organ out* ends with a small **meter** (the large meter\n"
+    "**Every organ output** ends with a small **meter** (the large meter\n"
     "in miniature: four green segments, three orange, red for three seconds\n"
     "after a clip of the row or of its card's sum) and the **fx** button -\n"
     "grey while everything of it is default, orange when an effect is set or a\n"
     "module set apart; it opens the row's [Effects](#53-effects), a right-click\n"
     "on it resets them to the default. The cables take the primary colours first\n"
     "(yellow, blue, red, then green, magenta, cyan, orange, white) in the order of\n"
-    ;
-static const char* const kManualText_part6 =
     "the perspectives; the auxiliary takes the next one. The header of\n"
     "the dialog carries the **Master volume** (the console's slider itself - one\n"
+    ;
+static const char* const kManualText_part6 =
     "value, two places), the console's **audio meter** with its CLIP dot, and\n"
     "**Measure Polyphony**, the [polyphony measurement](#measure-the-maximum-polyphony).\n"
     "Three or more routes dropped onto an Aggregated WASAPI card at once go one by\n"
@@ -1263,10 +1261,11 @@ static const char* const kManualText_part6 =
     "\n"
     "## 5.3 Effects\n"
     "\n"
-    "The **fx** button of a row in [Audio routing](#audio-routing) opens the\n"
-    "effects of that **route** (a division row: \"Effects: I. Front\") or of the\n"
+    "The **fx** button of an organ output in [Audio routing](#audio-routing) opens the\n"
+    "effects of that **route** (a division's: \"Effects: I. Front\") or of the\n"
     "whole **perspective** (\"Effects: Front\"). On the left stands the chain in the\n"
-    "order the engine applies it - *Division volume* (a route's only), *Volume*,\n"
+    "order the engine applies it - [Pipe distribution](#pipe-distribution),\n"
+    "*Division volume* (a route's only), *Volume*,\n"
     "*Channel separation*, *Equalizer*, *IR reverb* - on the right the module you\n"
     "chose. Every slider has MIDI learn (right-click) and F1. The dialog opens on\n"
     "the module you looked at last.\n"
@@ -1278,7 +1277,7 @@ static const char* const kManualText_part6 =
     "sliders. The order of *Volume*, *Channel separation* and *Equalizer* is\n"
     "yours: hold a module down for two seconds - or right-click the chain and\n"
     "choose *Arrange the chain* - then drag a framed module to its place and\n"
-    "click anywhere else to finish. *Division volume* stays first\n"
+    "click anywhere else to finish. *Pipe distribution* and *Division volume* stay first\n"
     "and the *IR reverb* last; the order belongs to the perspective and all its\n"
     "routes share it. *Reset* in a module's header and *Reset all\n"
     "effects* at the top put things back: a route's module is LINKED to the\n"
@@ -1298,6 +1297,26 @@ static const char* const kManualText_part6 =
     "is summed and nothing is a second path: a perspective's effect is the same\n"
     "effect on each of its routes, each rendered alone - with four divisions, four\n"
     "times the DSP of one.\n"
+    "\n"
+    "### Pipe distribution\n"
+    "\n"
+    "How the pipes are spread over the speakers of a **multi-channel output** -\n"
+    "an organ output with several cables (Shift + drag additional cables from the\n"
+    "same organ output in [Audio routing](#audio-routing)). A mono sample plays\n"
+    "from one speaker, a stereo one from a pair. It is always the first item of\n"
+    "the chain: where a pipe plays is decided when it starts.\n"
+    "\n"
+    "- **By key** - each key has its speaker, in turn: C, C#, D ... (the C and C#\n"
+    "  sides of an organ).\n"
+    "- **By key and stop** - as by key, with a speaker offset per stop: each\n"
+    "  further stop of the division's grid is offset by one speaker.\n"
+    "- **By speaker load** - every pipe goes to the speaker where the fewest\n"
+    "  similar pipes sound: neighbouring notes, the same note and its octaves are\n"
+    "  kept apart. A pipe keeps its speaker while it sounds and a few seconds after.\n"
+    "\n"
+    "**OFF**: every speaker plays every pipe. With nothing to distribute (stereo\n"
+    "samples through one pair of speakers) the module is OFF and cannot be\n"
+    "switched on.\n"
     "\n"
     "### Volume\n"
     "\n"
@@ -1395,6 +1414,8 @@ static const char* const kManualText_part6 =
     "\n"
     "One more route per division: a mixdown of everything the division plays -\n"
     "all its perspectives together - with its own sound card, outputs, volume,\n"
+    ;
+static const char* const kManualText_part7 =
     "separation and IR.\n"
     "\n"
     "**What it is for:** a dry set gets a second room - the auxiliary route on the\n"
@@ -1414,8 +1435,6 @@ static const char* const kManualText_part6 =
     "\n"
     "LibreOrgan Sampler plays through **several sound cards at the same time**, every\n"
     "route on the device you choose, and can mix kinds of driver in one organ.\n"
-    ;
-static const char* const kManualText_part7 =
     "\n"
     "### Audio on Windows\n"
     "\n"
@@ -1597,6 +1616,8 @@ static const char* const kManualText_part7 =
     "note, a control change, a program change or an NRPN.\n"
     "\n"
     "**The LED of a taught button.** A Novation Launchpad whose pads were taught\n"
+    ;
+static const char* const kManualText_part8 =
     "this way lights them by itself: every pad in the colour of its division, full\n"
     "when the stop is on, dim when it is off, dark when the organ has no such\n"
     "stop. Launchpad X, Mini Mk3 and Pro must stand in a lighting custom mode\n"
@@ -1616,8 +1637,6 @@ static const char* const kManualText_part7 =
     "\n"
     "The mechanical sounds of the organ: the keys (press and release), the\n"
     "drawknobs, the couplers, a running tremulant, the blower, and the effects with\n"
-    ;
-static const char* const kManualText_part8 =
     "a button of their own (calcant bell, rossignol, zimbelstern, drum ...). A noise\n"
     "is played as its file is - never tuned, never touched by the wind, the\n"
     "tremulant or the swell - through the route of its division and perspective, so\n"
@@ -1799,6 +1818,8 @@ static const char* const kManualText_part8 =
     "pipes a stop can be asked to play are filled (its division's compass and\n"
     "every transmission's shifted compass). A filled pipe has everything a real\n"
     "pipe has (voicing slider, detune, wind, tremulant, releases) and costs\n"
+    ;
+static const char* const kManualText_part9 =
     "nothing while silent. *Missing pipes: neighbours borrowed as a group* (12 by\n"
     "default) makes every missing pipe the octave transposition of a real one, so\n"
     "the rank keeps its chromatic variety; in a sparse rank the neighbouring\n"
@@ -1818,8 +1839,6 @@ static const char* const kManualText_part8 =
     "stops; compare on the lowest keys of a reed extension.\n"
     "\n"
     "- **Resampling**: the sample played faster or slower, like a tape. Exact,\n"
-    ;
-static const char* const kManualText_part9 =
     "  nothing to build - but an octave down lasts twice as long and the timbre\n"
     "  moves fully with the pitch. (An upward resampled pipe loses 0.1 dB of\n"
     "  level and treble per semitone to sound like a pipe of its pitch.)\n"
@@ -2001,6 +2020,8 @@ static const char* const kManualText_part9 =
     "restores everything. Pressed while\n"
     "the filled pipes are still being built, the window waits for them and the run\n"
     "starts by itself. Save the\n"
+    ;
+static const char* const kManualText_part10 =
     "configuration afterwards; measure again after a change of routes, IRs,\n"
     "buffer or samples. The same button sits in the header of\n"
     "[Audio routing](#audio-routing). Details: [The polyphony measurement](#108-the-polyphony-measurement).\n"
@@ -2020,8 +2041,6 @@ static const char* const kManualText_part9 =
     "\n"
     "The whole organ, -60 to +12 dB (default -18). Lower it when a full\n"
     "registration clips.\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "### Global pitch\n"
     "\n"
@@ -2203,6 +2222,8 @@ static const char* const kManualText_part10 =
     "from the sound by more than 3 cents (6 under 50 Hz) is replaced by the\n"
     "measurement, a file without a smpl chunk gets one; the key's note name turns\n"
     "red in the voicing row and its tooltip says what happened (an orange name\n"
+    ;
+static const char* const kManualText_part11 =
     "still means \"no loop\"; red wins when both). Where no pipe sounds at the\n"
     "chunk's pitch, the same measurement looks up to three semitones around it -\n"
     "a deep bass pipe whose chunk names the neighbouring note - and takes what it\n"
@@ -2222,8 +2243,6 @@ static const char* const kManualText_part10 =
     "this setting says.\n"
     "\n"
     "### Replace pipes off by more than\n"
-    ;
-static const char* const kManualText_part11 =
     "\n"
     "How far a pipe's recorded pitch may lie from its key before the pipe counts\n"
     "as a faulty sample (default 200 cents). Beyond it the pipe is switched off\n"
@@ -2405,6 +2424,8 @@ static const char* const kManualText_part11 =
     "*One window* or *Two windows* ([Two program windows, screens, small\n"
     "screens](#26-two-program-windows-screens-small-screens)).\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Melody/bass couplers: new extreme key only\n"
     "\n"
     "On (default): a melody (bass) coupler couples a key only when it becomes the\n"
@@ -2424,8 +2445,6 @@ static const char* const kManualText_part11 =
     "\n"
     "On by default: the buttons of noises (zimbelstern, birds, bell) are stored\n"
     "and switched like stops. Off: a combination leaves them alone. The blower is\n"
-    ;
-static const char* const kManualText_part12 =
     "never part of a combination ([How a combination works](#how-a-combination-works)).\n"
     "\n"
     "### Combinations hold the couplers\n"
@@ -2607,6 +2626,8 @@ static const char* const kManualText_part12 =
     "kept - it would take every folder that begins with it. \"such\" and\n"
     "\"suchy\" in a prefix mean Dry.\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "## 8.6 Division sections (Pedal, Manual I ... Manual VII)\n"
     "\n"
     "One collapsed section per division, the same settings as the Divisions\n"
@@ -2626,8 +2647,6 @@ static const char* const kManualText_part12 =
     "\n"
     "The division's own name beside its numeral (\"I. Hauptwerk\"); empty = the\n"
     "numeral alone. The same field stands beside the numeral in the Divisions\n"
-    ;
-static const char* const kManualText_part13 =
     "dialog, and a double-click on the name in the division header edits it.\n"
     "\n"
     "### MIDI keyboard device\n"
@@ -2809,6 +2828,8 @@ static const char* const kManualText_part13 =
     "\n"
     "The level of all noises against the pipes (-30 to +12 dB), on top of the level\n"
     "the definition gives each of them. Travels with the organ.\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "### Key noises follow the couplers\n"
     "\n"
@@ -2828,8 +2849,6 @@ static const char* const kManualText_part13 =
     "named after its folder) and the division. It is a guess; what the names did\n"
     "not tell is put right in [The Noises window](#the-noises-window). Drawknob\n"
     "noises are given to the buttons at random.\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "### Noises of this organ\n"
     "\n"
@@ -3011,6 +3030,8 @@ static const char* const kManualText_part14 =
     "division a keyboard's keys reach through the definition's switches joins it\n"
     "(ventil-conditioned ones included; a division reached from several keyboards\n"
     "goes to the one with the most keys; a floating division no keyboard reaches\n"
+    ;
+static const char* const kManualText_part15 =
     "without a coupler is placed stop by stop where the name says); the stops\n"
     "with their sample folders (stop > StopRank rows > ranks > pipe folders); the\n"
     "perspectives from the rank names (\"Front A (direct): ...\" -> Direct, the\n"
@@ -3030,8 +3051,6 @@ static const char* const kManualText_part14 =
     "stop with none becomes a transmission of the owner it borrows the most keys\n"
     "from, with that shift (\"P. Tuba 4\" = the Tuba 16' shifted). A folder is never\n"
     "loaded twice. A stop with several ranks in one perspective (a left and a\n"
-    ;
-static const char* const kManualText_part15 =
     "right component) becomes a stop folder with one child per rank. Ranks\n"
     "without release samples make a one-shot stop; a stop whose release crossfade\n"
     "lengths (around A4) are 1.5 times the organ's usual or more gets the voicing's\n"
@@ -3213,6 +3232,8 @@ static const char* const kManualText_part15 =
     "\n"
     "## 10.11 The render pool and the threads\n"
     "\n"
+    ;
+static const char* const kManualText_part16 =
     "The routes of one device are one stream: the driver's callback calls every\n"
     "route in turn, each route's voices become one job of the render pool, the\n"
     "device thread and the workers take chunks of it (lanes), the device thread\n"
@@ -3232,8 +3253,6 @@ static const char* const kManualText_part15 =
     "logical processor) keeps an eighth of its processors free of waiting workers\n"
     "for the sound card's driver and the system: the workers beyond that sleep\n"
     "between jobs and join the large ones only. And when a job does not close\n"
-    ;
-static const char* const kManualText_part16 =
     "within 0.6 ms of its last voice being taken - the thread that holds it has\n"
     "lost its processor - the idle workers stop waiting and sleep, so that it\n"
     "gets one back at once. The polyphony measurement judges a driver that hands\n"

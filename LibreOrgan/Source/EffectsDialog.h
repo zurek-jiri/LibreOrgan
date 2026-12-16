@@ -159,8 +159,9 @@ public:
         addAndMakeVisible(resetAll);
         buildPanels();
         buildPluginPanel();
+        buildDistributionPanel();   // 0.9.177 (the last panel: base + 5)
         addPlugin.setButtonText("+");
-        addPlugin.setTooltip(manual >= 0 ? "Plug-ins belong to the perspective: add them in the perspective's effects (the fx button of the perspective's row)."
+        addPlugin.setTooltip(manual >= 0 ? "Plug-ins belong to the perspective: add them in the perspective's effects (the fx button of the perspective's organ output in Audio routing)."
             : "Add a plug-in (VST3; Audio Units too on macOS) to this perspective's chain - it works on every route of the perspective, right before the IR reverb unless you arrange it elsewhere.");
         addPlugin.setEnabled(manual < 0);
         addPlugin.getProperties().set("manualChapter", "Plug-ins in the chain");
@@ -169,7 +170,7 @@ public:
         addAndMakeVisible(addPlugin);
         addChildComponent(arranger);
         // 0.9.90: the module shown last is shown again when the dialog is retargeted (the user: "not Division volume every time").
-        int wanted = manual >= 0 ? 1 : 0;
+        int wanted = manual >= 0 ? 2 : 1;   // the first module after Pipe distribution (and a route's Division volume)
         for (size_t i = 0; i < chain.size(); ++i)
             if ((owner.effectsDialogModule < 0 && chain[i].divisionVolume) || (owner.effectsDialogModule >= 0 && !chain[i].divisionVolume && (int)chain[i].module == owner.effectsDialogModule))
                 wanted = (int)i;
@@ -241,7 +242,7 @@ private:
             juce::TextButton::mouseUp(e);
         }
     };
-    static const char* moduleKey(Module m) { return m == Module::Volume ? "volume" : m == Module::Separation ? "separation" : m == Module::Eq ? "eq" : "ir"; }
+    static const char* moduleKey(Module m) { return m == Module::Volume ? "volume" : m == Module::Separation ? "separation" : m == Module::Eq ? "eq" : m == Module::Distribution ? "distribution" : "ir"; }
     juce::String switchTarget(Module m) const { return "fxon:" + juce::String(manual) + ":" + moduleKey(m) + ":" + perspective; }
     static void styleSwitch(juce::TextButton& b)
     {
@@ -262,7 +263,10 @@ private:
     {
         const juce::String selectedId = (size_t)selected < chain.size() ? chain[(size_t)selected].id : juce::String();
         chain.clear(); chainButtons.clear(); switchButtons.clear();
-        const int base = manual >= 0 ? 1 : 0;   // the panels: [division], volume, separation, eq, ir
+        const int base = manual >= 0 ? 1 : 0;   // the panels: [division], volume, separation, eq, ir, plug-in, pipe distribution
+        // 0.9.177: Pipe distribution - always the first item (where a pipe plays is decided when it starts, before
+        // any effect), never movable.
+        chain.push_back({ Module::Distribution, "Pipe distribution", false, base + 5, "distribution" });
         if (manual >= 0) chain.push_back({ Module::Volume, "Division volume", true, 0, "division" });
         for (const auto& id : owner.effectChain(perspective))
         {
@@ -371,7 +375,7 @@ private:
             for (int i = 0; i < content.chainButtons.size(); ++i) { const auto r = rowOf(i); all = all.isEmpty() ? r : all.getUnion(r); }
             if (!all.isEmpty()) repaint(all.expanded(8));
         }
-        bool movable(int i) const { const auto& id = content.chain[(size_t)i].id; return id != "division" && id != "ir"; }
+        bool movable(int i) const { const auto& id = content.chain[(size_t)i].id; return id != "division" && id != "ir" && id != "distribution"; }
         juce::Rectangle<int> rowOf(int i) const
         {
             auto r = content.chainButtons[i]->getBounds();
@@ -389,7 +393,7 @@ private:
                 ArrangeFrame::takeable(g, r.toFloat().expanded(2.0f), ArrangeFrame::phase(), ArrangeFrame::kThickness, i == dragIndex ? 0.25f : 0.8f);   // the frame of every arrange mode
             }
             const juce::Rectangle<int> note(all.getX(), all.getBottom() + 10, juce::jmax(all.getWidth(), 214), 88);
-            NoteBubble::paint(g, note, "Drag a framed module to its place. Division volume stays first, the IR reverb last. The order is the perspective's - all its routes share it. Click anywhere else to finish.",
+            NoteBubble::paint(g, note, "Drag a framed module to its place. Pipe distribution and Division volume stay first, the IR reverb last. The order is the perspective's - all its routes share it. Click anywhere else to finish.",
                 juce::Justification::centredLeft, 6);
             if (dragIndex >= 0 && insertY >= 0) ArrangeFrame::landingLine(g, { all.getX() - 3, insertY - 1, all.getWidth() + 6, 3 });
         }
@@ -946,6 +950,72 @@ private:
         for (auto* c : std::initializer_list<juce::Component*>{ p, &p->open, &p->remove, &p->status }) c->getProperties().set("manualChapter", "Plug-ins in the chain");
         addChildComponent(p);
     }
+    // 0.9.177 PIPE DISTRIBUTION: the first, fixed item of the chain - how the pipes are spread over the speakers of
+    // a multi-channel output. Three choices, each with its sentence; a line of the state below them (nothing to
+    // distribute and how to make a multi-channel output / what OFF does / what the divisions play through).
+    struct DistributionPanel final : public juce::Component
+    {
+        Header* header = nullptr;
+        juce::ToggleButton modes[3];
+        juce::Label hints[3];
+        juce::Label state;
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            if (header) header->setBounds(r.removeFromTop(32));
+            r.removeFromTop(8);
+            for (int i = 0; i < 3; ++i)
+            {
+                modes[i].setBounds(r.removeFromTop(26).removeFromLeft(260));
+                hints[i].setBounds(r.removeFromTop(36).withTrimmedLeft(30));
+                r.removeFromTop(4);
+            }
+            r.removeFromTop(8);
+            state.setBounds(r.removeFromTop(84));
+        }
+    };
+    DistributionPanel* distributionPanel = nullptr;
+    int distributionPlaces = 0;          // asked twice a second (it reads the loaded ranks)
+    juce::String distributionDetail;
+    int distributionTick = 0;
+    int distributionMode() { return manual >= 0 ? routeConfig().distribution : perspectiveConfig().distribution; }
+    void buildDistributionPanel()
+    {
+        auto* p = new DistributionPanel();
+        panels.add(p); distributionPanel = p;
+        p->getProperties().set("manualChapter", "Pipe distribution");
+        p->header = makeHeader(*p, "Pipe distribution", Module::Distribution, false);
+        static const char* names[3]{ "By key", "By key and stop", "By speaker load" };
+        static const char* texts[3]{
+            "Each key has its speaker, in turn: C, C#, D ... (the C and C# sides of an organ).",
+            "As by key, with a speaker offset per stop: each further stop is offset by one speaker.",
+            "Every pipe goes to the speaker where the fewest similar pipes sound: neighbouring notes, the same note and its octaves are kept apart." };
+        for (int i = 0; i < 3; ++i)
+        {
+            p->modes[i].setButtonText(names[i]);
+            p->modes[i].setTooltip(texts[i]);
+            p->modes[i].getProperties().set("manualChapter", "Pipe distribution");
+            p->modes[i].onClick = [this, i]
+            {
+                if (manual >= 0) routeConfig().distribution = i; else perspectiveConfig().distribution = i;
+                CrashHandler::note("Effects: Pipe distribution of " + routeName + " -> " + names[i]);
+                changed(Module::Distribution);
+                refresh();
+            };
+            p->addAndMakeVisible(p->modes[i]);
+            p->hints[i].setText(texts[i], juce::dontSendNotification);
+            p->hints[i].setFont(juce::FontOptions(12.5f));
+            p->hints[i].setColour(juce::Label::textColourId, juce::Colours::lightgrey);
+            p->hints[i].setJustificationType(juce::Justification::topLeft);
+            p->addAndMakeVisible(p->hints[i]);
+        }
+        p->state.setFont(juce::FontOptions(13.5f));
+        p->state.setColour(juce::Label::textColourId, juce::Colours::white);
+        p->state.setJustificationType(juce::Justification::topLeft);
+        p->state.getProperties().set("testName", "distribution state");
+        p->addAndMakeVisible(p->state);
+        addChildComponent(p);
+    }
     void storeEq(const SamplerEngine::EqSettings& e)
     {
         if (manual >= 0) routeConfig().eq = e; else perspectiveConfig().eq = e;
@@ -988,8 +1058,19 @@ private:
         else note.setText("The effects of this route in the order the engine applies them. LINKED (orange) = the module follows the perspective \"" + perspective
             + "\" and its sliders are locked; press it to set the route apart and the sliders are yours; press it again and the perspective's values are back.", juce::dontSendNotification);
         // 0.9.101: the ON / OFF switches (the chain's and the cards'): a linked route shows the perspective's and is locked.
+        // 0.9.177: what the Pipe distribution has to work with (asked twice a second: it reads the loaded ranks).
+        if (distributionTick++ % 5 == 0) distributionPlaces = owner.distributionPlaces(manual, perspective, &distributionDetail);
         auto showSwitch = [this](juce::TextButton& b, Module m)
         {
+            if (m == Module::Distribution && distributionPlaces < 2)
+            {
+                // Nothing to distribute: the module is OFF by itself and cannot be switched on.
+                if (b.getToggleState()) b.setToggleState(false, juce::dontSendNotification);
+                if (b.getButtonText() != "OFF") b.setButtonText("OFF");
+                if (b.isEnabled()) b.setEnabled(false);
+                b.setTooltip("Nothing to distribute. To enable a multi-channel output, Shift + drag additional cables from the same organ output in Audio routing.");
+                return;
+            }
             const bool on = owner.effectOn(perspective, manual, m);
             const bool isLinked = linked(m);
             if (b.getToggleState() != on) b.setToggleState(on, juce::dontSendNotification);
@@ -1037,7 +1118,8 @@ private:
                     continue;
                 }
                 showSwitch(*s, chain[(size_t)i].module);
-                const auto colour = owner.effectOn(perspective, manual, chain[(size_t)i].module) ? juce::Colours::white : juce::Colours::grey;
+                const bool works = owner.effectOn(perspective, manual, chain[(size_t)i].module) && (chain[(size_t)i].module != Module::Distribution || distributionPlaces >= 2);
+                const auto colour = works ? juce::Colours::white : juce::Colours::grey;
                 if (chainButtons[i]->findColour(juce::TextButton::textColourOffId) != colour) chainButtons[i]->setColour(juce::TextButton::textColourOffId, colour);
             }
         auto lockFor = [this, &showSwitch](Module m, Header* h, std::initializer_list<juce::Component*> controls)
@@ -1062,6 +1144,22 @@ private:
             }
             for (auto* c : controls) c->setEnabled(!isLinked);
         };
+        if (distributionPanel != nullptr)
+        {
+            const int mode = distributionMode();
+            for (int i = 0; i < 3; ++i)
+                if (distributionPanel->modes[i].getToggleState() != (i == mode)) distributionPanel->modes[i].setToggleState(i == mode, juce::dontSendNotification);
+            lockFor(Module::Distribution, distributionPanel->header, { &distributionPanel->modes[0], &distributionPanel->modes[1], &distributionPanel->modes[2] });
+            juce::String text;
+            if (distributionPlaces < 2)
+                text = "Nothing to distribute: " + (distributionDetail.isEmpty() ? juce::String("no organ output plays here") : distributionDetail) + ".\n"
+                       "To enable a multi-channel output, Shift + drag additional cables from the same organ output in Audio routing.";
+            else if (!owner.effectOn(perspective, manual, Module::Distribution))
+                text = "Off: every speaker plays every pipe.\n" + distributionDetail + ".";
+            else
+                text = distributionDetail + ".\nA mono sample plays from one speaker, a stereo one from a pair.";
+            if (distributionPanel->state.getText() != text) distributionPanel->state.setText(text, juce::dontSendNotification);
+        }
         if (divisionPanel != nullptr && !divisionPanel->slider.isMouseButtonDown())
             divisionPanel->slider.setValue(owner.manualConfigs[(size_t)manual].divisionVolumeDb, juce::dontSendNotification);
         if (!volumePanel->slider.isMouseButtonDown()) volumePanel->slider.setValue(volumeDb(), juce::dontSendNotification);
