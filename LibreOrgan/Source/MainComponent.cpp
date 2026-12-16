@@ -77,6 +77,19 @@ namespace
 
 namespace
 {
+    // 0.9.180: a function that holds itself (a poll kept in a shared std::function and captured by itself) is let
+    // go of when the call that ends it has RETURNED - the clearing is posted as this object leaves its scope. It
+    // used to be posted at the START of that call, and a call that lets messages through (ShellExecute opening a
+    // folder, a modal loop) had the clearing run inside itself: its captures destroyed while in use (the program
+    // ended so after the finished retune of 16 Dec 2026).
+    template <typename Function>
+    struct LetsGoAfterThisCall
+    {
+        explicit LetsGoAfterThisCall(std::shared_ptr<Function> held) : function(std::move(held)) {}
+        ~LetsGoAfterThisCall() { juce::MessageManager::callAsync([keep = function] { *keep = nullptr; }); }
+        std::shared_ptr<Function> function;
+    };
+
     // A popup menu at the mouse that takes its interface size from 'scaleFrom'
     // (a component of a scaled window; without it the menu would be unscaled,
     // with the component alone it would open below the whole component).
@@ -18353,10 +18366,10 @@ void MainComponent::importHauptwerkOdf(const juce::File& odfFile, bool mergeInto
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [safeThis, job, poll, odfFile, mergeIntoLoaded]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { if (*poll) (*poll)(); }); return; }
         // This lambda lives in *poll: it is cleared only after this call has
         // returned (clearing it here destroyed the captures while in use).
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);
         if (safeThis == nullptr || job->odf == nullptr || !job->planned) return;
         auto odf = job->odf;
         const auto root = job->root;
@@ -19177,7 +19190,7 @@ void MainComponent::runWhenLoaded(std::function<void()> action)
     {
         if (safeThis == nullptr) return;
         const bool loading = safeThis->activeFolderLoader != nullptr || safeThis->searchingSampleFolders || safeThis->engine.getStops().isEmpty();
-        if (!loading && quiet >= 1) { juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; }); (*shared)(); return; }   // cleared after this call, not while it runs
+        if (!loading && quiet >= 1) { const LetsGoAfterThisCall<std::function<void(int)>> letGo(poll); (*shared)(); return; }   // cleared after this call, not while it runs
         juce::Timer::callAfterDelay(5000, [poll, next = loading ? 0 : quiet + 1] { if (*poll) (*poll)(next); });
     };
     juce::Timer::callAfterDelay(5000, [poll] { if (*poll) (*poll)(0); });
@@ -19261,11 +19274,11 @@ void MainComponent::startRetune(bool write)
     const double startedMs = juce::Time::getMillisecondCounterHiRes();
     auto job = std::make_shared<Job>(engine, std::move(plan), options, this);
     job->launchThread();
-    auto poll = std::make_shared<std::function<void()>>();
-    *poll = [safeThis, job, poll, write, midi, startedMs, loadedConfiguration, loadedText]
+    // 0.9.180: what follows the job is a function of its own, run as a message AFTER the poll's timer call has
+    // returned. It opens the report folder (ShellExecute, which lets messages through): inside the timer call JUCE
+    // called the poll a second time from there, cleared meanwhile - the program ended right after a finished run.
+    auto finish = [safeThis, job, write, midi, startedMs, loadedConfiguration, loadedText]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call, not while it runs
         if (safeThis == nullptr) return;
         const auto& result = job->result;
         const auto report = job->options.reportFolder;
@@ -19338,7 +19351,14 @@ void MainComponent::startRetune(bool write)
                          : "\n\nNo file was touched. The program closes now."),
             "Close", safeThis.getComponent(), juce::ModalCallbackFunction::create([](int) { juce::JUCEApplicationBase::quit(); }));
     };
-    juce::Timer::callAfterDelay(200, [poll] { (*poll)(); });
+    auto poll = std::make_shared<std::function<void()>>();
+    *poll = [job, poll, finish]
+    {
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { if (*poll) (*poll)(); }); return; }
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);
+        juce::MessageManager::callAsync(finish);
+    };
+    juce::Timer::callAfterDelay(200, [poll] { if (*poll) (*poll)(); });
 }
 
 juce::String MainComponent::configurationReadme(const juce::var& configuration, const juce::File& file) const
@@ -20786,8 +20806,8 @@ void MainComponent::resolveAndApplyPortableConfiguration(juce::var configuration
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [job, poll, safeThis, configuration, configurationFile, selectedLibraryRoot, afterwards]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(50, [poll] { (*poll)(); }); return; }
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call returns, never while it runs
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(50, [poll] { if (*poll) (*poll)(); }); return; }
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);   // cleared after this call returns, never while it runs
         if (safeThis == nullptr) return;
         safeThis->searchingSampleFolders = false;
         // 0.9.44: the archives the search took for the missing trees are remembered (Locations.txt) and named
@@ -21505,8 +21525,8 @@ void MainComponent::applyPortableConfiguration(juce::var configuration,
         {
             if (safeThis == nullptr || !safeThis->guidedTourAvailable) return;
             if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) { juce::Timer::callAfterDelay(1500, [whenFree] { if (*whenFree) (*whenFree)(); }); return; }
+            const LetsGoAfterThisCall<std::function<void()>> letGo(whenFree);   // cleared after this call, not while it runs
             safeThis->startGuidedTour();
-            juce::MessageManager::callAsync([keep = whenFree] { *keep = nullptr; });   // cleared after this call, not while it runs
         };
         runWhenLoaded([whenFree] { if (*whenFree) (*whenFree)(); });
     }
@@ -22778,8 +22798,8 @@ void MainComponent::startUnpack(const juce::Array<juce::File>& archives, const j
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [safeThis, job, poll, afterwards]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call returns, never while it runs
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { if (*poll) (*poll)(); }); return; }
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);   // cleared after this call returns, never while it runs
         if (safeThis == nullptr) return;
         safeThis->lastSettingsDirectory = job->destination;
         safeThis->saveLastDirectory();
@@ -25410,8 +25430,8 @@ void MainComponent::indexArchivesThen(const std::vector<juce::File>& archives, s
     juce::Component::SafePointer<MainComponent> safeThis(this);
     *poll = [job, poll, then, safeThis, archives]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { (*poll)(); }); return; }
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call returns, never while it runs
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(200, [poll] { if (*poll) (*poll)(); }); return; }
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);   // cleared after this call returns, never while it runs
         if (job->cancelled.load())
         {
             // 0.9.125: a Cancel ends everything - nothing is loaded, nothing loads by itself afterwards. The
@@ -26123,11 +26143,11 @@ void MainComponent::gateTreeJoinsThen(std::vector<std::unique_ptr<TreeJoinPlan>>
     auto poll = std::make_shared<std::function<void()>>();
     *poll = [job, poll, then, shared]
     {
-        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(100, [poll] { (*poll)(); }); return; }
-        juce::MessageManager::callAsync([keep = poll] { *keep = nullptr; });   // cleared after this call returns, never while it runs
+        if (job->isThreadRunning()) { juce::Timer::callAfterDelay(100, [poll] { if (*poll) (*poll)(); }); return; }
+        const LetsGoAfterThisCall<std::function<void()>> letGo(poll);   // cleared after this call returns, never while it runs
         then(std::move(*shared));
     };
-    juce::Timer::callAfterDelay(100, [poll] { (*poll)(); });
+    juce::Timer::callAfterDelay(100, [poll] { if (*poll) (*poll)(); });
 }
 
 juce::String MainComponent::perspectiveLabelForHead(const juce::String& head, const std::vector<juce::String>& patterns)

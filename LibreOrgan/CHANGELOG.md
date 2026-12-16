@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.180] - 2026-12-16
+
+### Fixed
+- **The program ended right after a finished retune of the sample folders** ("bad function call"), as it opened
+  the report folder. Everything had been written by then - the files, the report and the new configuration - only
+  the closing box was lost. Opening a folder lets Windows messages through, and JUCE's delayed call was run a
+  second time from inside itself. A delayed call now runs once (JUCE corrected when the program is built), the
+  closing part of the retune runs after its timer call has returned, and every waiting function of the program
+  (import, search of the sample folders, unpacking, reading of archives, the tuning gate) lets go of itself only
+  after its last call has returned.
+
 ## [0.9.179] - 2026-12-16
 
 ### Fixed

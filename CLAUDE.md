@@ -8691,4 +8691,47 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   -40 dB from 100 ms on in both (the release comes at the 80 ms of Attack min. time); held 600 ms: -44 dB 20 ms
   after the key. NO "before" render of the staccato exists (the old exe has no hold option): the old behaviour is
   from the code and his ears. NOT run: by ear in the program, the auxiliary copy, a stop switched off / a tremulant
-  swap while a beginning sounds (it ends by itself within the cut length), Linux / macOS.
+  swap while a beginning sounds (it ends by itself within the cut length), Linux / macOS.  16 Dec 2026 13:16-13:18 HE RAN THE REAL BAKE HIMSELF (0.9.179, `--retune-bake` on Pridavky_Suche_Nijm_Kev_Poll_Kobrle.json;
+  v0.9.179 was RELEASED before it: commit a8b1daa, CI green on all five, Intel mac "late symbols: 0") - "bezelo az do konce,
+  i filled, ale pak to otevrelo file explorer a spadlo to". READ FROM THE LOGS (nothing coded - he asked for a proposal):
+  EVERYTHING WAS WRITTEN: 3726 attacks + 3728 releases resampled, 431 fills + 431 releases (862 "_fill" files on the disk,
+  8316 files written after 13:16 = the sum exactly), 0 failed, no ".retune-tmp" left, loops 14526 (10 lost, 33 worse), 46
+  files without a loop, 25 overs repaired, 143 s; report whole (retune.txt, files.csv, loops.csv in <settings>\Retune\
+  Pridavky_Suche_Nijm_Kev_Poll_Kobrle-20261216-131622); the organ saved as "... - retuned, voicing in the files.json"
+  (parses, 73 voicing stops, every baked value 0), the loaded configuration untouched (log line), settings.json points at
+  the new file. THE CRASH (crash-20261216-131846.txt: std::terminate, bad function call) came AFTER all that, in
+  startRetune's closing poll at `report.startAsProcess()` (MainComponent.cpp 19333): ShellExecuteW runs a message loop of
+  its own; inside it (a) the callAsync posted at the poll's start ran and set `*poll = nullptr` - while the poll lambda was
+  still executing, the very hazard of the 0.8.116 note - and (b) JUCE's `LambdaInvoker::timerCallback` (juce_Timer.cpp 399:
+  invoke, THEN delete - the 200 ms timer is NOT stopped while the function runs) fired the SAME `[poll] { (*poll)(); }`
+  again -> an empty std::function -> bad_function_call -> terminate. Only the closing box was lost. My tests never met it:
+  every run of mine had ORGAN_RETUNE_QUIT=1, which returns before startAsProcess - THE CLOSING PATH WITHOUT THE TEST SWITCH
+  WAS NEVER RUN (noted as "NOT run: the closing box" in 0.9.172 and left). The same unguarded wrapper `[poll] { (*poll)(); }`
+  stands at MainComponent.cpp 18356, 20789, 22781, 25413, 26126/26130 and the measurement's bash / tick lambdas.
+  PROPOSED (his word): (1) JUCE at configure time (CMakeLists.txt + C:\JUCE9 by hand, as the MIDI and ASIO lines):
+  LambdaInvoker::timerCallback = stopTimer(), the function moved out, delete this, then the call - a callAfterDelay can
+  never run twice, whatever its function does; (2) every poll wrapper `if (*poll) (*poll)()`; (3) the closing part of a
+  poll (box, folder) through callAsync AFTER the poll returned, never a ShellExecute / modal call inside a timer lambda;
+  (4) test of the real closing path on the test copy without ORGAN_RETUNE_QUIT. WARNING TOLD HIM: the old configuration
+  must not be loaded on the retuned files (its voicing would be applied a second time) and the bake must not be run again
+  from it.
+  0.9.180 (16 Dec 2026 afternoon, his word: "udelej, dej na gitHub, ale zadne regresy!") = the crash above: (1) JUCE
+  corrected at configure time (CMakeLists.txt, marker "libreOrganOneShot", FATAL_ERROR when the line is gone; the same
+  line in C:\JUCE9 by hand; the submodule's commit be29c81 has the line - checked in its raw file): LambdaInvoker::
+  timerCallback = `stopTimer(); NullCheckedInvocation::invoke (function); delete this;` - a callAfterDelay runs ONCE.
+  (2) `LetsGoAfterThisCall<Function>` (anonymous namespace at the top of MainComponent.cpp): a local object in the LAST
+  call of a self-holding poll; its destructor posts `*poll = nullptr` when the call's scope ENDS - it replaces every
+  `callAsync([keep = poll] { *keep = nullptr; })` posted at the start of such a call (import, runWhenLoaded, the search
+  of the sample folders, the guided tour's whenFree, unpack, archive index, tuning gate); every wrapper is
+  `[poll] { if (*poll) (*poll)(); }`. RULE (replaces the 0.8.116 wording): a poll never posts its own clearing BEFORE
+  its work - a call that lets messages through (ShellExecute = startAsProcess / launchInDefaultBrowser, a modal loop)
+  runs the clearing inside itself; use LetsGoAfterThisCall. (3) startRetune: the closing part is the lambda `finish`,
+  run by callAsync after the poll's timer call returned. TESTS: the OLD exe crashed the same way on the test copy
+  (F:\temp\retune_test2\RT2.json, ORGAN_RETUNE=write WITHOUT ORGAN_RETUNE_QUIT: crash-20261216-133147, same stack) - a
+  deterministic reproduction; the new build: box "Sample folders retuned" pictured, Close -> quit in order, 0 crash
+  files; St. Carlo import by the hook (import poll, search poll, runWhenLoaded): whole; Samply dropped on I, TA on II
+  (transmissions offered and made), the Adlington rar on III (index job 15 s, then the "Load folder" box): no crash.
+  NOT run: the tuning gate's job with pairs, the unpack job, the guided tour's start, Linux / macOS (CI). LESSON: the
+  old exe run as a test while MSBuild links = LNK1201 (its crash handler opens the PDB of the Builds folder) - never
+  run a LibreOrgan exe of the same build tree during a link. A test must also run the path WITHOUT its test switch:
+  ORGAN_RETUNE_QUIT had hidden this crash through every run since 0.9.168.

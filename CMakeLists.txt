@@ -9,7 +9,7 @@
 # what the GitHub Actions workflow and the macOS/Linux builds use. Both compile
 # the same sources with the same defines.
 cmake_minimum_required(VERSION 3.22)
-project(LibreOrgan VERSION 0.9.179 LANGUAGES C CXX)
+project(LibreOrgan VERSION 0.9.180 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -62,6 +62,24 @@ if(EXISTS "${_juce_asio_windows}")
         endif()
         file(WRITE "${_juce_asio_windows}" "${_juce_asio_new}")
         message(STATUS "JUCE corrected: juce_ASIO_windows.cpp writes silence into the driver's buffers before it stops the driver")
+    endif()
+endif()
+# 0.9.180: JUCE's Timer::callAfterDelay (juce_Timer.cpp, LambdaInvoker) calls its function while its timer still
+# runs: a function that takes longer than the delay and lets messages through (ShellExecute opening a folder, a
+# modal loop) is called A SECOND TIME from inside itself. The program ended so right after a finished retune of the
+# sample folders (16 Dec 2026, "bad function call"). One line is corrected at configure time: the timer is
+# stopped before the function is called - a delayed call runs once.
+set(_juce_timer "${CMAKE_CURRENT_SOURCE_DIR}/JUCE/modules/juce_events/timers/juce_Timer.cpp")
+if(EXISTS "${_juce_timer}")
+    file(READ "${_juce_timer}" _juce_timer_text)
+    string(FIND "${_juce_timer_text}" "libreOrganOneShot" _juce_timer_fixed)
+    if(_juce_timer_fixed EQUAL -1)
+        string(REPLACE "NullCheckedInvocation::invoke (function);" "stopTimer(); /* libreOrganOneShot */ NullCheckedInvocation::invoke (function);" _juce_timer_new "${_juce_timer_text}")
+        if(_juce_timer_new STREQUAL _juce_timer_text)
+            message(FATAL_ERROR "JUCE's juce_Timer.cpp has no 'NullCheckedInvocation::invoke (function);' any more: look at LambdaInvoker::timerCallback and adapt this correction (the timer stopped before the function is called).")
+        endif()
+        file(WRITE "${_juce_timer}" "${_juce_timer_new}")
+        message(STATUS "JUCE corrected: juce_Timer.cpp stops a delayed call's timer before it calls the function")
     endif()
 endif()
 add_subdirectory(JUCE)
