@@ -13948,12 +13948,37 @@ void MainComponent::autoDetectBaseTemperament()
         count(stop);
         for (const auto& rank : stop->ranks) count(rank.get());
     }
-    if (total < 3) return;
-    std::pair<juce::String, int> winner;
-    int winnerVotes = 0;
+    // 0.9.186: an organ just made from a Hauptwerk definition takes the table MOST of its ranks point to - at
+    // least a third of the votes and more than the next table. The two-thirds rule below (unchanged for every
+    // other load) left such an organ at whatever was selected before whenever its ranks spread over similar
+    // tables (Krzeszow: Ordinaire 23 of 47, Schlick 9, Valotti 6 ...), and said nothing.
+    const bool imported = selectDetectedTemperament;
+    auto importNote = [&](const juce::String& why)
+    {
+        if (!imported) return;
+        CrashHandler::note("Temperament of the imported organ: not told from the samples (" + why + ") - " + selectedTemperamentName + " stays selected");
+        queueNotice(juce::AlertWindow::InfoIcon, "Temperament",
+            "The temperament of this organ could not be told from its samples (" + why + "): " + selectedTemperamentName
+            + " stays selected. Choose the organ's temperament in Temperaments.");
+    };
+    if (total < 3) { importNote("fewer than three ranks with a recognisable temperament"); return; }
+    std::pair<juce::String, int> winner, second;
+    int winnerVotes = 0, secondVotes = 0;
     for (const auto& entry : votes)
         if (entry.second > winnerVotes) { winner = entry.first; winnerVotes = entry.second; }
-    if (winnerVotes * 3 < total * 2) return;   // ranks disagree: leave the base temperament alone
+    for (const auto& entry : votes)
+        if (entry.first != winner && entry.second > secondVotes) { second = entry.first; secondVotes = entry.second; }
+    const bool twoThirds = winnerVotes * 3 >= total * 2;
+    const bool mostVotes = winnerVotes * 3 >= total && winnerVotes > secondVotes;
+    CrashHandler::note("Temperament vote: " + winner.first + " (rotation " + juce::String(winner.second) + ") " + juce::String(winnerVotes) + " of " + juce::String(total)
+        + " rank(s)" + (secondVotes > 0 ? ", next " + second.first + " (rotation " + juce::String(second.second) + ") " + juce::String(secondVotes) : juce::String())
+        + (twoThirds ? " - two thirds agree" : imported && mostVotes ? " - the most votes, taken for the imported organ" : " - the ranks disagree, nothing is changed"));
+    if (!twoThirds && !(imported && mostVotes))   // ranks disagree: leave the base temperament alone
+    {
+        importNote("its ranks point to different temperaments: " + winner.first + " " + juce::String(winnerVotes) + " of " + juce::String(total)
+            + (secondVotes > 0 ? ", " + second.first + " " + juce::String(secondVotes) : juce::String()));
+        return;
+    }
     const int index = findTemperament(winner.first);
     if (index < 0) return;
     // 0.9.150: an organ just made from a Hauptwerk definition sounds as recorded - its temperament is the selected

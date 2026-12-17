@@ -12,6 +12,18 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.186] - 2026-12-17
+
+### Fixed
+- **An organ made from a Hauptwerk definition did not always switch to the temperament of its samples.** The
+  temperament found in the samples was selected only when two thirds of the ranks agreed on one table; an organ
+  whose ranks spread over similar tables (Krzeszow: Ordinaire 23 of 47 ranks, Schlick 9, Valotti 6 ...) stayed at
+  whatever had been selected before, and nothing said so. After an import the table with the most votes is now
+  taken - at least a third of the ranks and more than the next table - as the organ's base temperament and as the
+  selected one, so the organ sounds as recorded. When no table leads, a line in the Messages says that the
+  temperament could not be told and which one stays selected. Every other load decides as before (two thirds);
+  the vote and its figures are written to the activity log.
+
 ## [0.9.185] - 2026-12-17
 
 ### Added

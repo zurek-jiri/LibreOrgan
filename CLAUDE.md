@@ -9153,6 +9153,30 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   0.9.185 IN THE SOURCES, NOT BUILT: `Transmission::showFootage` (voicing "Footage" tick on transmissions /
   extensions, "showFootage": false in the transmission entries, Load Voicing, moved with a transmission), the
   import switches it off for extensions at shift +-1 / +-2.
+  HIS DECISION (17 Dec 2026: "strukturálně lepší mít prostě kammerton i v pedálu. Tak jo, udělej to takto") - no
+  "as tuned" flag: 0.9.185 = LOCAL COMMIT 0f03460 (0.9.184 never committed, its exe stays in C:\LibreOrgan), NOT pushed:
+  HauptwerkOdf::plan - a stop whose folders another stop reads at their own keys and which reads them exactly TWO
+  KEYS LOWER (offset difference -2, shift -2) is LEFT OUT (`kammertonLeftOut`, one note "Kammerton: N stop(s) left out
+  - ...") and its division of ours gets the coupler "d-d-kt" (`kammertonDivisions`, label "P Kammerton"); any other
+  difference still makes an extension with that shift. Krzeszow: P. 14, I. 10 (RP), II. 14, III. 12; couplers shown
+  0-0-uoff, 0-0-kt, 1-1-uoff, 2-1-8, 1-1-kt, 2-2-uoff, 3-2-8, 3-3-uoff (import run in the program, Rear off).
+  `Transmission::showFootage` (voicing "Footage" tick on every transmission / extension; transmission entry
+  "showFootage": false; Load Voicing; kept when a transmission moves; the import sets it off for extensions at shift
+  +-1 / +-2): pictured - "Violon (Ext.)" with the tick off loaded from a file, 59 row widths clean. NOT run: the tick
+  by a click (ORGAN_TEST_CLICK "Footage" hits the first row's hidden toggle - every StopRow has one), the two
+  Kammerton couplers BY EAR on Krzeszow, Linux / macOS. hw_compare3 0.9.183 -> 0.9.185: 35 of 36 identical, Krzeszow
+  alone; kerneltest 0. THE WRONG TURN TO REMEMBER: making the "ct" stops transmissions at -2 put them under the
+  pure-interval rule of transpositions (-31 c); a transposition by a second is never a footage.
+  v0.9.185 PUSHED on his word ("gitHub"): main 0f03460, tag v0.9.185, CI watched.
+  TEMPERAMENT AFTER AN IMPORT (17 Dec 2026, his QUESTION "proč se při načtení Hauptwerk konfigurace nepřepne ladění
+  na většinové zjištěné ... tohle jsme už řešili" - answered, NOTHING coded): the 0.9.150 wish
+  (`selectDetectedTemperament`) is served INSIDE autoDetectBaseTemperament (MainComponent.cpp ~13905) and that
+  function returns silently unless one table has TWO THIRDS of the ranks' votes (`winnerVotes * 3 < total * 2`, also
+  `total < 3`) - before `selectIt()`. Krzeszow (import by 0.9.185, 50 ranks, 47 voting): Ordinaire rotated to A# 23,
+  Schlick (Vogel) F 9, Valotti (Tartini) F 3 and C 3, eight others 1-2 each = 49 % -> no base set, nothing selected,
+  no log line. PROPOSED: the table with the MOST votes wins when it has at least a third of them and more than the
+  next one (base and selected alike after an import), and the vote is always logged with its figures; no clear
+  winner -> a Messages note.
   CI v0.9.183: three attempts, the Intel macOS job never got a runner (cancelled, no runner, no step), every other
   job green, the release job skipped - NO release of 0.9.183 (the newest release is v0.9.181).
   NOT run for 0.9.183: a release copy out of the ENGINE (the self-test render writes
