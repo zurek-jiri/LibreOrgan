@@ -12116,7 +12116,10 @@ namespace
         std::vector<std::vector<float>> out((size_t)channels, std::vector<float>((size_t)juce::jmax(0, outFrames), 0.0f));
         if (channels == 0 || inFrames <= 0 || outFrames <= 0) return out;
         period = juce::jmax(8, period);
-        const int window = juce::jmin(inFrames, juce::jmax(64, 3 * period));
+        // 0.9.183: a window of an EVEN length. Three periods are often an odd number of frames; the hop is half of
+        // it rounded down, and two Hann windows half an odd window apart do not add up to one - the laid-out sound
+        // rippled at the windows' rate (lines f0 - that rate under the fundamental, -68 dB).
+        const int window = juce::jmin(inFrames, juce::jmax(64, 3 * period)) & ~1;
         if (inFrames <= window || outFrames <= window)
         {
             // Too short for windows: the frames spread out or squeezed (a few milliseconds at most).
@@ -12187,6 +12190,134 @@ namespace
                     out[(size_t)ch][(size_t)(outPos + i)] += (k == 0 && i < hop ? 1.0f : hann[(size_t)i]) * in[(size_t)ch][(size_t)(best + i)];
         }
         return out;
+    }
+
+    // 0.9.183: UNDER THE FUNDAMENTAL OF A FILLED PIPE THERE IS NOTHING (the user's rule: a sample holds no room
+    // noise, and what the laying out by windows makes there - lines at the fundamental less the windows' rate,
+    // 25-35 dB over what the recorded pipes have - is heard as a thump at the key and as dirt in a release).
+    // Everything under 0.75 x the copy's fundamental is taken out, from 0.9 x on nothing is touched: the band is
+    // computed from the whole copy at once (one transform, the copy continued past both ends by its own first and
+    // last period so that an end is no step) and SUBTRACTED - no phase shift, no frame moves, the loops stay.
+    // 'sourceIsClean' = the pipe the copy is made of has nothing under ITS fundamental (nothingUnderFundamental):
+    // then whatever the copy has there was made by the copying and goes, however strong (the windows leave up to
+    // -20 dB of a short release's energy there). Without it the copy is left alone (false) when its sound under
+    // the fundamental may be a part of the tone - more than -30 dB of its energy under 0.75 x, or more than -20 dB
+    // between 0.75 x and 0.87 x (a pitch named too high). Never touched: a fundamental under 12 Hz.
+    bool nothingUnderFundamental(const std::vector<std::vector<float>>& in, int frames, double sampleRate, double fundamentalHz)
+    {
+        const int channels = (int)in.size();
+        if (channels == 0 || frames < 512 || sampleRate <= 0.0 || fundamentalHz < 12.0) return false;
+        int order = 9;
+        while (order < 16 && (2 << order) <= frames) ++order;
+        const int n = 1 << order, start = (frames - n) / 2;
+        std::vector<float> s((size_t)n * 2, 0.0f);
+        for (int i = 0; i < n; ++i)
+        {
+            float sum = 0.0f;
+            for (int ch = 0; ch < channels; ++ch) sum += in[(size_t)ch][(size_t)(start + i)];
+            s[(size_t)i] = sum * (float)(0.5 - 0.5 * std::cos(2.0 * juce::MathConstants<double>::pi * i / n));
+        }
+        juce::dsp::FFT(order).performRealOnlyForwardTransform(s.data(), true);
+        const double binHz = sampleRate / (double)n;
+        const int firstBin = juce::jmax(2, (int)std::ceil(10.0 / binHz)), lastBin = (int)std::floor(0.87 * fundamentalHz / binHz) - 2;
+        if (lastBin < firstBin) return false;   // too deep a pipe for this look: not known
+        double low = 0.0, all = 0.0;
+        for (int b = firstBin; b <= n / 2; ++b)
+        {
+            const double re = s[(size_t)b * 2], im = s[(size_t)b * 2 + 1];
+            const double power = re * re + im * im;
+            all += power;
+            if (b <= lastBin) low += power;
+        }
+        return all > 0.0 && low <= 1.0e-3 * all;
+    }
+
+    bool silenceUnderFundamental(std::vector<std::vector<float>>& out, int frames, double sampleRate, double fundamentalHz, bool sourceIsClean)
+    {
+        const int channels = (int)out.size();
+        if (channels == 0 || frames < 512 || sampleRate <= 0.0 || fundamentalHz < 12.0 || fundamentalHz > 0.45 * sampleRate) return false;
+        for (const auto& channel : out) if ((int)channel.size() < frames) return false;
+        const double stopHz = 0.75 * fundamentalHz, passHz = 0.9 * fundamentalHz;
+        const int reach = juce::jmin(frames - 1, juce::jlimit(2048, 1 << 19, (int)std::llround(8.0 * sampleRate / (passHz - stopHz))));
+        const int total = frames + 2 * reach;
+        int order = 12;
+        while ((1 << order) < total && order < 22) ++order;
+        if ((1 << order) < total) return false;
+        const int n = 1 << order;
+        const double binHz = sampleRate / (double)n;
+        const int stopBin = (int)std::floor(stopHz / binHz);
+        const int passBin = juce::jmax(stopBin + 1, (int)std::ceil(passHz / binHz));
+        const int guardBin = (int)std::floor(0.87 * fundamentalHz / binHz);
+        const int firstBin = juce::jmax(1, (int)std::ceil(10.0 / binHz));   // under 10 Hz: an offset, no tone
+        if (stopBin < 1 || passBin >= n / 2) return false;
+        const double period = sampleRate / fundamentalHz;
+        const int cycle = juce::jmax(1, (int)std::llround(period));
+        if (frames < 24 * cycle) return false;   // too short to tell an end from the sound
+        juce::dsp::FFT fft(order);
+        std::vector<std::vector<float>> spectra((size_t)channels);
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            auto& s = spectra[(size_t)ch];
+            s.assign((size_t)n * 2, 0.0f);
+            const float* x = out[(size_t)ch].data();
+            // Past both ends the copy goes on as its own first / last PERIOD repeated, its mean taken off: a release
+            // begins and an attack ends in full sound, anywhere in the wave - a mirror image there would be a
+            // step or a kink, sound under the fundamental that is not in the copy; a repeated period of the mean
+            // nought has nothing under it.
+            double firstMean = 0.0, lastMean = 0.0;
+            for (int i = 0; i < cycle; ++i) { firstMean += x[i]; lastMean += x[frames - cycle + i]; }
+            firstMean /= cycle; lastMean /= cycle;
+            for (int i = 0; i < reach; ++i) s[(size_t)i] = x[((i - reach) % cycle + cycle) % cycle] - (float)firstMean;
+            for (int i = 0; i < frames; ++i) s[(size_t)(reach + i)] = x[i];
+            for (int i = 0; i < reach; ++i) s[(size_t)(reach + frames + i)] = x[frames - cycle + (i % cycle)] - (float)lastMean;
+            fft.performRealOnlyForwardTransform(s.data(), true);
+            double low = 0.0, guard = 0.0, all = 0.0;
+            for (int b = firstBin; b <= n / 2; ++b)
+            {
+                const double re = s[(size_t)b * 2], im = s[(size_t)b * 2 + 1];
+                const double power = re * re + im * im;
+                all += power;
+                if (b <= stopBin) low += power; else if (b <= guardBin) guard += power;
+            }
+            if (!sourceIsClean && (low > 1.0e-3 * all || guard > 1.0e-2 * all)) return false;
+        }
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            auto& s = spectra[(size_t)ch];
+            for (int b = 0; b <= n / 2; ++b)
+            {
+                const float take = b <= stopBin ? 1.0f
+                    : (b >= passBin ? 0.0f : 0.5f + 0.5f * std::cos(juce::MathConstants<float>::pi * (float)(b - stopBin) / (float)(passBin - stopBin)));
+                s[(size_t)b * 2] *= take;
+                s[(size_t)b * 2 + 1] *= take;
+            }
+            fft.performRealOnlyInverseTransform(s.data());
+            float* x = out[(size_t)ch].data();
+            // An end that is IN SOUND (a release's start, an attack's end): what is found within a few periods of
+            // it is partly the continuation's doing, and a release begins exactly there - the sound is left as it
+            // is for two periods and the taking comes in over the next ten (measured: recorded releases show as
+            // much under the fundamental in their first periods as filled ones, the difference lies behind them).
+            // An end in silence (an attack's start, a release's end) is cleaned from its first frame.
+            double power = 0.0, firstPower = 0.0, lastPower = 0.0;
+            for (int i = 0; i < frames; ++i) power += (double)x[i] * x[i];
+            for (int i = 0; i < 2 * cycle; ++i) { firstPower += (double)x[i] * x[i]; lastPower += (double)x[frames - 1 - i] * x[frames - 1 - i]; }
+            const double limit = 9.0e-4 * power / (double)frames * (2.0 * cycle);   // 3 % of the copy's level
+            const bool startSounds = firstPower > limit, endSounds = lastPower > limit;
+            auto comesIn = [&](int periodsFrames)
+            {
+                const double position = juce::jlimit(0.0, 1.0, ((double)periodsFrames / period - 2.0) / 10.0);
+                return (float)(0.5 - 0.5 * std::cos(juce::MathConstants<double>::pi * position));
+            };
+            const int edge = (int)std::ceil(12.0 * period) + 1;
+            for (int i = 0; i < frames; ++i)
+            {
+                float weight = 1.0f;
+                if (startSounds && i < edge) weight *= comesIn(i);
+                if (endSounds && frames - 1 - i < edge) weight *= comesIn(frames - 1 - i);
+                x[i] -= weight * s[(size_t)(reach + i)];
+            }
+        }
+        return true;
     }
 
     std::unique_ptr<Sample> makeResampledPitchCopy(const Sample& source, int semitones, double lengthFactor = 1.0,
@@ -12346,6 +12477,15 @@ namespace
                 }
             }
         }
+        // 0.9.183: nothing under the copy's fundamental (attack, sustain and release alike).
+        if (copyHz > 1.0)
+        {
+            const bool sourceIsClean = nothingUnderFundamental(in, frames, source.sampleRate, sourceHz);
+            const bool silenced = silenceUnderFundamental(out, finalFrames, source.sampleRate, copyHz, sourceIsClean);
+            if (copyDebug) CrashHandler::note("Copy build: " + debugText + " | under the fundamental (" + juce::String(copyHz, 1) + " Hz, the source "
+                + (sourceIsClean ? "has nothing under its own) " : "has sound under its own) ")
+                + (silenced ? "taken out" : "LEFT - it may be a part of the tone, or the copy is too short or too long"));
+        }
         double loudnessGain = 1.0;
         if (keepLoudness)
         {
@@ -12472,6 +12612,8 @@ namespace
                 finalFrames = wanted;
             }
         }
+        if (done && copyHz > 1.0)   // 0.9.183: nothing under the copy's fundamental
+            silenceUnderFundamental(out, finalFrames, source.sampleRate, copyHz, nothingUnderFundamental(in, frames, source.sampleRate, sourceHz));
         if (finalFrames != (int)copy->numFrames) copy = std::make_unique<Sample>(channels, finalFrames, source.sampleRate, source.storesFloat);
         copy->smplPitch = source.smplPitch;
         if (done && keepLoudness)
@@ -13218,7 +13360,8 @@ juce::String SamplerEngine::copyParametersKey() const
     // v7 (0.9.172): the copies' loops are exact to a fraction of a frame.
     // v8 (0.9.181): the copies' resampler blends its kernel rows (no comb of foreign lines under a high pipe).
     // v9 (0.9.182): the timing step no longer blends two windows out of phase at the join of attack and sustain.
-    juce::String key = "v9;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v10 (0.9.183): windows of an even length; nothing under the copy's fundamental.
+    juce::String key = "v10;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);

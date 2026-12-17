@@ -9013,3 +9013,79 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   release file was not touched. NOT run: the GUI, a re-bake, Linux / macOS, by ear. RULE: a written fill is measured against
   itself one period later (blemish.py) before it is called clean - the spectrum checks of 0.9.181 could not see a break
   of 24 ms.
+  THE SAME DAY, HIS NEXT COMPLAINT ("proč fill má pod f0 v první části spoustu smetí ... Nechceme generovat pod f0 žádné
+  hluky! Žádné!"; QUESTIONS - answered with measurements and a proposal, NOTHING coded, his word wanted): MEASURED
+  (%TEMP%\loopcheck\sub_f0_time.py <wav> = the band 20 Hz .. 0.6 f0 per 0.25 s, Kaiser 16; sub_f0_scan.py <package> <csv>
+  <groups> -> F:\temp\fill_pod_f0_003133.csv; sub_f0_rel.py): 055-G_fill before its first loop (0-2.04 s) -60..-69 dB under
+  the tone, after it -91..-103 dB like the recorded tones (054, 056: -91..-105 everywhere); the line 64 Hz = f0 minus the
+  windows' rate. It is the "timing kept" step itself: EVERYTHING BEFORE THE FIRST LOOP (2 s of steady tone in his files)
+  of a copy made DOWNWARDS is laid out again by wsolaResize, and EVERY RELEASE copy (both directions) whole. Scope in the
+  package: 9 of 428 fills in their part before the first loop (qdena8 039, Voxcoel 056 / 058, GemsHorn8 039 / 055, Quint6
+  040, Bason8 037, Octava8 043 / 053 = the ones made downwards), and the fills' RELEASES: 413 of 431 are 10 dB or more
+  dirtier under 0.6 f0 than the recorded releases nearest in pitch of the same stop (median +30 dB). WHY (wsola_clean.py
+  <source> <semitones> = the layout in Python with single changes; the plainly resampled tone has -93 dB): (a) the window
+  is 3 periods = often an ODD number of frames, hop = window / 2 rounded down, so the Hann windows do not sum to one: a
+  ripple at the hop's rate (-68 dB; with an even window -82 dB at one semitone); (b) at larger shifts the windows skip
+  periods and what is not exactly periodic in the tone is cut at the hop's rate (-65 dB at seven semitones whatever the
+  window) - no overlap-add of windows reaches the source's -93 dB; placing the windows to 1/8 frame changes nothing. HIS
+  FILES AND SETTINGS: transposeMethod 2, attack 50 %, release 55 % (the defaults). WITH BOTH SLIDERS AT 0 % ("Filled pipes:
+  time stretch of the attack" / "... of the release") NOTHING IS LAID OUT TODAY (read in makeResampledPitchCopy: wanted ==
+  natural, attackIn == attackOut) - the copy is the resampled pipe. PROPOSED: (1) program: an even window (a real fault),
+  the laying out limited to the real speech instead of everything before the first loop, never for a held release of a dry
+  set ... his word; (2) his set: both sliders 0 and the fills made again, or a high-pass under f0 over the 9 parts and the
+  431 releases (takes what is under f0, not the same lines between the partials).
+  HE REFUSED BOTH ("abys opravil chybu, tak zničíš cennou funkcionalitu (posuvníky na 0 %) ... debil"; and laying out the
+  attack alone: "ruchy se vygenerují právě v tomto místě, které je absolutně citlivé ... nesnesitelné bouchance. Toto
+  určitě ne!") - NEVER answer a fault by switching the function off; the key press is the most sensitive place. SECOND
+  PROPOSAL, MEASURED IN PYTHON (wsola_new.py <tone> <semitones> [release], wsola_new2.py <tone> <st> <release> <st>;
+  Gemshorn 056 and 040; nothing coded, his word): (1) THE BAND UNDER f0 IS NEVER BUILT FROM WINDOWS - the windows work on
+  the sound above 0.8 f0 (zero-phase high-pass, elliptic 8th order forward-backward), what they make under it is filtered
+  away again, and the source's own band under f0 is carried over by one slow crossfade; (2) only the SPEECH is laid out
+  (until the sound one period later differs no more than twice what it does in the steady tone, 0.35 s at most), the
+  steady tone before the first loop stays as resampled; (3) even window; (4) a RELEASE gets its length by its ENVELOPE
+  (one smooth exponential gain on the resampled release = what reshapeRelease of the "Pitch shift" method does), never by
+  windows. Figures (dB under the tone, under 0.6 f0 / between the partials): -1 semitone: resampled only -94 / -42, now
+  -68 / -42, proposed -94 / -42 (first 0.37 s) and -95 / -43 (to the first loop; now -68); -7: -90 / -40, now -67,
+  proposed -89 and -92 (now -65); -12: -77, now -65, proposed -79 and -90 (now -63). The sound under 0.6 f0 as a waveform
+  per 25 ms from the key press (-7): resampled -35 -35 -40 -53 -59 -68, now -35 -34 -41 -43 -54 -52, proposed -35 -35 -40
+  -55 -61 -68 = the resampled pipe's. Release +7: resampled -79 / -59, now -41 / -36, by the envelope -81 / -59; -7: -65 /
+  -44, now -40 / -31, envelope -65 / -44. NOT prototyped: the continuation of an upward release beyond its material's end
+  (reshapeRelease has it), stereo, by ear.
+  HIS RULING ON IT (17 Dec 2026): UNDER f0 OF A FILLED PIPE THERE IS NOTHING - "všecko pod f0 se může smazat, žádné
+  prolínání něčeho"; (4) REFUSED: the windows' "pitch shift + time stretch" of RELEASES was devised for the SURROUND sets
+  (high pipes not too short, low ones not too long) and stays - a release's envelope is never reshaped instead ("releasy,
+  dlouhé doznívání, okamžitě zní nerealisticky, pokud se tam něco změní tímto způsobem"); anything about releases is tried
+  on wet sets (Billerbeck, Chemnitz, Frankfurt) and by ear first. PLAN LEFT (waits for his go): the copy builder ends with
+  a zero-phase high-pass under the copy's fundamental (attack, sustain, release alike) + the even window; the timing
+  step otherwise as it is. AND HIS LAST WORD ON IT: "žádný hluk sálu NESMÍ v samplech být, to odstraňujeme pečlivě ...
+  nesnaž se být chytrý" - NEVER argue that a sample may hold room noise under its fundamental; taken as the go.
+  0.9.183 (17 Dec 2026; LOCAL commit, NOT pushed - his word) = THAT PLAN. SamplerEngine.cpp: `wsolaResize` window `& ~1`
+  (even); `nothingUnderFundamental(in, frames, sr, hz)` (the SOURCE: a Hann-windowed middle piece of <= 65536 frames,
+  less than -30 dB of its energy between 10 Hz and 0.87 f0 = clean) and `silenceUnderFundamental(out, frames, sr, hz,
+  sourceIsClean)`, called at the end of BOTH copy builders (makeResampledPitchCopy before the loudness match,
+  makePitchShiftedCopy the same): the copy continued past both ends by its first / last period (whole frames) with the
+  mean taken off, ONE transform of the whole (order <= 22), the band under 0.75 f0 fading out to 0.9 f0 (raised cosine)
+  inverse-transformed and SUBTRACTED; at an end that is IN SOUND (first / last 2 periods over 3 % of the copy's level:
+  a release's start, an attack's end) the taking is nought for 2 periods and comes in over the next 10; a source that is
+  not clean -> the copy is left alone when it has more than -30 dB under 0.75 f0 or -20 dB between 0.75 and 0.87 f0;
+  never under 12 Hz, over 0.45 x the rate, shorter than 24 periods. copyParametersKey "v10". ORGAN_COPY_DEBUG logs
+  "under the fundamental (... Hz, the source has nothing under its own) taken out / LEFT". FOUR WRONG TURNS ON THE WAY,
+  each found by a check on made tones (%TEMP%\loopcheck\podf0_check.py: a clean tone cut at any phase must lose
+  nothing; rel_edges.py: recorded against filled releases): (1) a MIRROR image past an end in sound is a pedestal of
+  twice the first sample = 425 releases "had a tone under f0"; (2) a period repeated at its fractional length by linear
+  interpolation folds the high partials down; (3) a block of whole frames keeps its mean = a pedestal (mean taken
+  off); (4) even so the estimate within ~12 periods of a sounding end is partly the continuation's doing - and MEASURED:
+  RECORDED releases show as much under f0 in their first 12 periods as filled ones (-38..-52 dB of the local level
+  against -27..-45), the filled ones are dirtier BEHIND them (Octava8 053: -37 against -55..-67) - hence the untouched
+  start. RULE: a filter that works on whole files is first run on made tones that have nothing to remove, cut at any
+  phase, steady and decaying - what it takes from them is its own fault. RESULTS: the engine's copy of GemsHorn pipe 55
+  (from 56, band 20 Hz..0.6 f0 per 0.25 s): 0.9.182 -60..-69 dB before the first loop and -90..-103 after, 0.9.183
+  -130..-143 everywhere (the recorded 056: -91..-107); no break (2.7 x the median); from made clean tones the filter
+  takes -76 dB at most. THE PACKAGE TOOL %TEMP%\loopcheck\fill_pod_f0.py <folder> <backup root> dry|write [groups] (the
+  same rule in Python, only the data chunk rewritten, the original copied under the backup root first; without a source
+  at hand its guard is -12 dB): DRY over 19\IV_Man, 23, 24, 25: 862 of 862 "_fill" files would be cleaned, the worst
+  stretch under 0.6 f0 median -73 -> -130 dB; written on 8 scratch copies: sizes and fmt / smpl chunks unchanged, data
+  alone. Listening pairs (A as it is, B cleaned; + the engine's copy by both builds): F:\temp\fill_pod_f0_poslech.
+  THE PACKAGE ITSELF IS NOT WRITTEN - his word. NOT run: a release copy out of the ENGINE (the self-test render writes
+  the attack copy alone; the release rule is checked in the Python twin), the phase-vocoder method, a wet set
+  (Billerbeck, Chemnitz, Frankfurt), the GUI, a bake, by ear, Linux / macOS; the price in build time of the copies.

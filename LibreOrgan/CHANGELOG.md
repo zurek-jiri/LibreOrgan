@@ -12,6 +12,22 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.183] - 2026-12-17
+
+### Fixed
+- **A filled pipe carries nothing under its fundamental any more.** Where a filled pipe's speech or its release is
+  laid out again in overlapping windows ("Pitch shift + time stretch"), the windows left lines under the fundamental -
+  the fundamental less the windows' rate, 25-35 dB over what the recorded pipes have there: a thump at the key and
+  dirt in the release. Two causes, both gone: the window was often an odd number of frames long, so two windows half
+  a window apart did not add up to one (now always even); and whatever the laying out still makes under the
+  fundamental is taken out at the end of every copy - everything under 0.75 x the copy's fundamental, nothing from
+  0.9 x on, without any shift of the sound (the loops stay where they are). Where a copy begins or ends in full sound
+  (the start of a release) its first twelve periods are left as they are, so that nothing new can arise at the
+  moment the key is released. A copy of a pipe that itself has sound under its fundamental is left alone when that
+  sound may be a part of the tone. The time stretch of attack and release works as before. The filled pipes are
+  built once more (their cache made before this version is not used). Measured on a Gemshorn 8' pipe made from the
+  pipe above it: under the fundamental -60 to -69 dB before, -139 dB now (the recorded pipe: -91 to -107 dB).
+
 ## [0.9.182] - 2026-12-17
 
 ### Fixed
