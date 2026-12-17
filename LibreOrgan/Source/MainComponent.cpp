@@ -4899,7 +4899,8 @@ void MainComponent::recomputeCouplersForSource(int sourceManual, int changedNote
             auto addHeld = [&](const std::pair<const int, int>& key)
             {
                 int transpose = coupler.type == CouplerType::subOctave ? -12
-                    : coupler.type == CouplerType::superOctave ? 12 : 0;
+                    : coupler.type == CouplerType::superOctave ? 12
+                    : coupler.type == CouplerType::kammerton ? -2 : 0;
                 const int note = key.first + transpose;
                 if (note >= 0 && note < 128) desired[note] = key.second;
             };
@@ -5137,10 +5138,12 @@ void MainComponent::rebuildCouplerCatalog()
     {
         const juce::String typeId = type == CouplerType::unison ? "8"
             : type == CouplerType::subOctave ? "16" : type == CouplerType::superOctave ? "4"
-            : type == CouplerType::melody ? "mel" : type == CouplerType::bass ? "bass" : "uoff";
+            : type == CouplerType::melody ? "mel" : type == CouplerType::bass ? "bass"
+            : type == CouplerType::kammerton ? "kt" : "uoff";
         Coupler coupler;
         coupler.id = juce::String(target) + "-" + juce::String(source) + "-" + typeId;
-        coupler.label = type == CouplerType::unisonOff ? names[source] + " Unison Off" : names[target] + "/" + names[source] + suffix;
+        coupler.label = type == CouplerType::unisonOff ? names[source] + " Unison Off"
+            : type == CouplerType::kammerton ? names[source] + " Kammerton" : names[target] + "/" + names[source] + suffix;
         coupler.targetManual = target;
         coupler.sourceManual = source;
         coupler.type = type;
@@ -5167,6 +5170,10 @@ void MainComponent::rebuildCouplerCatalog()
         }
         add(source, source, CouplerType::subOctave, " 16'");
         add(source, source, CouplerType::superOctave, " 4'");
+        // 0.9.184: the Kammerton coupler - the keyboard's own division two semitones lower, beside its own
+        // pitch (with "Unison Off" the chamber pitch alone). The pipes under the compass it reaches are the
+        // folder's own (a rank is loaded whole) and the holes between them filled ones.
+        add(source, source, CouplerType::kammerton, "");
     }
     for (int source = 1; source <= manualCount; ++source)
         add(0, source, CouplerType::bass, " bass");
@@ -5299,7 +5306,10 @@ void MainComponent::showCouplersDialog()
                     auto* toggle = toggles.add(new juce::ToggleButton(coupler->label));
                     toggle->getProperties().set("source", source);
                     toggle->setToggleState(coupler->visible, juce::dontSendNotification);
-                    toggle->setTooltip("Ticked: the coupler " + coupler->label + " has its button under the header of this keyboard's division on the console. "
+                    toggle->setTooltip((coupler->type == CouplerType::kammerton   // 0.9.184
+                            ? juce::String("Kammerton: the keyboard also plays its own division two semitones lower (chamber pitch); with its Unison Off on, at chamber pitch alone. ")
+                            : juce::String())
+                        + "Ticked: the coupler " + coupler->label + " has its button under the header of this keyboard's division on the console. "
                         "Not ticked: no button there (a coupler that was on is not switched off by this).");   // 0.9.148: the boxes had no tooltip
                     toggle->onClick = [this, id = coupler->id, toggle]
                     {
@@ -16009,7 +16019,7 @@ void MainComponent::loadVoicingFromFile(const juce::File& file)
                                 if (stop->transmissions[(size_t)index].shift != w.shift) engine.setTransmissionShift(stop, index, w.shift);
                                 engine.setTransmissionDb(stop, index, w.db);
                                 if (std::abs(stop->transmissions[(size_t)index].formantFollow - w.formantFollow) > 0.004f) engine.setTransmissionFormantFollow(stop, index, w.formantFollow);
-                                { const juce::ScopedLock sl(engine.getLock()); stop->transmissions[(size_t)index].alias = w.alias; }
+                                { const juce::ScopedLock sl(engine.getLock()); stop->transmissions[(size_t)index].alias = w.alias; stop->transmissions[(size_t)index].showFootage = w.showFootage; }   // 0.9.185: its "Footage" switch too
                                 if (stop->transmissions[(size_t)index].folderChild() && w.folderChild()) engine.setTransmissionFolderRowOn(stop, index, w.folderRowOn);   // 0.9.161: its own switch under a stop folder
                                 for (int key = 0; key < 128; ++key)
                                 {
@@ -19128,6 +19138,10 @@ void MainComponent::applyHauptwerkVoicing(std::shared_ptr<HauptwerkOdf> odf, con
         if (index < 0) { extensionsMissed.add(extension.alias); continue; }
         std::vector<Stop::Transmission> list = owner->transmissions;
         list[(size_t)index].alias = SamplerEngine::nameWithoutFootage(extension.alias);   // the footage comes from the shift (0.8.158)
+        // 0.9.185: a stop a semitone or a whole tone beside its owner is the same rank at another pitch standard
+        // (Krzeszow's Kammerton stops, -2) - no footage of its own ("17 7/9'"): the name alone; the voicing's
+        // "Footage" switch brings it back.
+        if (std::abs(extension.shift) == 1 || std::abs(extension.shift) == 2) list[(size_t)index].showFootage = false;
         if (extension.lowKey >= 0)   // the keys of its rows alone (0.8.159: a treble-only stop borrowing a bass stop's rank)
         {
             const auto& config = manualConfigs[(size_t)juce::jlimit(0, SamplerEngine::maxManuals - 1, extension.manual)];

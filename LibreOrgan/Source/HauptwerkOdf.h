@@ -95,7 +95,8 @@ struct HauptwerkOdf
     {
         int id = 0, divisionId = 0, lowNote = 0, highNote = 0; juce::String name;
         std::vector<int> divisionIds;
-        std::set<int> unconditionalDivisionIds;   // the divisions its keys reach without a condition switch (a division no keyboard reaches so is a floating one)
+        std::set<int> unconditionalDivisionIds;   // the divisions its keys reach without a condition switch
+        std::set<int> reachedDivisionIds;         // every division its keys reach, with or without a condition (0.9.184)
     };
 
     // A tremulant of the definition: its speed (Hauptwerk gives a range the

@@ -977,6 +977,9 @@ HauptwerkOdf HauptwerkOdf::parse(const juce::File& file, const std::function<boo
                 }
             }
         }
+        for (auto& k : odf.keyboards)
+            if (const auto reached = reachOfKeyboard.find(k.id); reached != reachOfKeyboard.end())
+                for (const auto& [division, reach] : reached->second) if (reach.total > 0) k.reachedDivisionIds.insert(division);
         std::map<int, int> ownerOfDivision;   // division -> keyboard
         for (const auto& [division, d] : odf.divisions)
         {
@@ -1869,12 +1872,22 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
     // through a coupler) and the stop's name says whose it is ("GO. Trompette
     // en chamade 8", "Ped. Clairon en chamade", "5. Tuba 16"): then the
     // division that name points to, where the definition's console has it.
+    // 0.9.184: a keyboard's OWN (primary) division that this keyboard alone reaches is that keyboard's, condition
+    // or not - a ventil or a unison off is no coupler (Krzeszow: every keyboard plays its division through a
+    // ventil only; all its divisions were "floating" and the Rueckpositiv's stops, named "RP ...", were placed on
+    // the pedal). A division a keyboard reaches BESIDE its own under a condition stays floating (Bellevue's
+    // Chamade: the Positif's keys reach it through a coupler switch, the other keyboards through key actions).
     std::set<int> floatingDivisions;
     for (const auto& [divisionId, d] : divisions)
     {
-        bool unconditional = false;
-        for (const auto& k : keyboards) if (k.unconditionalDivisionIds.count(divisionId) > 0) unconditional = true;
-        if (!unconditional) floatingDivisions.insert(divisionId);
+        bool unconditional = false, ownOfItsOnlyKeyboard = false;
+        int reachedFrom = 0;
+        for (const auto& k : keyboards)
+        {
+            if (k.unconditionalDivisionIds.count(divisionId) > 0) unconditional = true;
+            if (k.reachedDivisionIds.count(divisionId) > 0) { ++reachedFrom; ownOfItsOnlyKeyboard = k.divisionId == divisionId; }
+        }
+        if (!unconditional && !(reachedFrom == 1 && ownOfItsOnlyKeyboard)) floatingDivisions.insert(divisionId);
     }
     auto romanValue = [](const juce::String& text)
     {
@@ -1906,20 +1919,27 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             { "so", "solo" }, { "solo", "solo" }, { "ech", "echo fern" }, { "echo", "echo fern" }, { "cham", "chamade" }, { "bom", "bombarde" } };
         juce::StringArray words;
         for (const auto& syn : synonyms) if (token == syn.token) words.addTokens(syn.words, " ", "");
-        for (size_t i = 0; i < ordered.size(); ++i)
-        {
-            juce::StringArray names{ ordered[i].name.toLowerCase() };
-            for (const int divisionId : divisionsOf(ordered[i])) if (divisions.count(divisionId) > 0) names.add(divisions.at(divisionId).name.toLowerCase());
-            for (const auto& name : names)
+        // 0.9.184: a name's beginning or a word of it first, over EVERY division; the initials only when none
+        // matched ("RP" is the Rueckpositiv - the initials of the pedal's "Rohrwerk Pedal" came first).
+        for (const bool byInitials : { false, true })
+            for (size_t i = 0; i < ordered.size(); ++i)
             {
-                if (name.isEmpty()) continue;
-                if (name.startsWith(token) && token.length() >= 2) return (int)i;
-                juce::String initials;
-                for (const auto& word : juce::StringArray::fromTokens(name, " -_", "")) if (word.isNotEmpty()) initials << word[0];
-                if (initials == token && token.length() >= 2) return (int)i;
-                for (const auto& word : words) if (name.contains(word)) return (int)i;
+                juce::StringArray names{ ordered[i].name.toLowerCase() };
+                for (const int divisionId : divisionsOf(ordered[i])) if (divisions.count(divisionId) > 0) names.add(divisions.at(divisionId).name.toLowerCase());
+                for (const auto& name : names)
+                {
+                    if (name.isEmpty()) continue;
+                    if (!byInitials)
+                    {
+                        if (name.startsWith(token) && token.length() >= 2) return (int)i;
+                        for (const auto& word : words) if (name.contains(word)) return (int)i;
+                        continue;
+                    }
+                    juce::String initials;
+                    for (const auto& word : juce::StringArray::fromTokens(name, " -_", "")) if (word.isNotEmpty()) initials << word[0];
+                    if (initials == token && token.length() >= 2) return (int)i;
+                }
             }
-        }
         return -1;
     };
     auto divisionIndexOf = [&](const Stop& stop) -> int
@@ -1960,6 +1980,33 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
     // Flute Treble": two ODF ranks, one folder) becomes a transmission of that
     // stop with the keys of its own rows.
     std::map<juce::String, int> ownerOfFolder;   // lower-case folder path -> ODF stop id
+    // 0.9.184: two ranks of the definition on ONE folder may read it at different keys (Krzeszow's Kammerton
+    // stops: "PED Subbas 16" takes the file of its key, "PED Subbas 16ct" the file two keys below). The folder
+    // then belongs to the stop whose files stand on their own keys, wherever it stands in the file, and the other
+    // stop plays it shifted by the difference - before, the first in the file took the folder and the other
+    // became its transmission at shift 0: both sounded at the first one's pitch.
+    std::set<int> kammertonDivisions;      // divisions of ours whose Kammerton stops were left out for the coupler (0.9.185)
+    juce::StringArray kammertonLeftOut;
+    struct FolderUser { int stopId = 0, offset = 0; };
+    std::map<juce::String, std::vector<FolderUser>> usersOfFolder;   // lower-case folder path -> the stops with a rank of their own there
+    std::map<juce::String, int> straightOwnerOfFolder;
+    for (const auto& [targetIndex, id] : stopOrder)
+        for (const auto& use : stops.at(id).rankUses)
+        {
+            const auto* rank = usableRank(use.rankId);
+            if (rank == nullptr || (ownerOfRank.count(use.rankId) > 0 ? ownerOfRank.at(use.rankId) : id) != id) continue;
+            auto& users = usersOfFolder[rank->folder.getFullPathName().toLowerCase()];
+            bool known = false;
+            for (const auto& user : users) if (user.stopId == id) known = true;
+            if (!known) users.push_back({ id, rank->sampleOffset });
+        }
+    for (const auto& [folder, users] : usersOfFolder)
+    {
+        int straight = 0;
+        bool shifted = false;
+        for (const auto& user : users) { if (user.offset == 0 && straight == 0) straight = user.stopId; if (user.offset != 0) shifted = true; }
+        if (straight > 0 && shifted) straightOwnerOfFolder[folder] = straight;
+    }
     for (const auto& [targetIndex, id] : stopOrder)
     {
         auto& division = result.divisions[(size_t)targetIndex];
@@ -2009,14 +2056,41 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             bool allOwned = true;
             for (const auto& folder : rankFolders)
             {
-                const auto found = ownerOfFolder.find(folder.getFullPathName().toLowerCase());
-                if (found == ownerOfFolder.end() || (folderOwner != 0 && found->second != folderOwner)) { allOwned = false; break; }
-                folderOwner = found->second;
+                const auto key = folder.getFullPathName().toLowerCase();
+                int owner = 0;
+                if (const auto straight = straightOwnerOfFolder.find(key); straight != straightOwnerOfFolder.end())
+                    owner = straight->second == id ? 0 : straight->second;   // the stop on its own keys, also when it comes later
+                else if (const auto found = ownerOfFolder.find(key); found != ownerOfFolder.end())
+                    owner = found->second;
+                if (owner == 0 || (folderOwner != 0 && owner != folderOwner)) { allOwned = false; break; }
+                folderOwner = owner;
             }
             if (allOwned && folderOwner > 0 && folderOwner != id)
             {
-                int shift = 0;
-                for (const auto& use : stop.rankUses) if (usableRank(use.rankId) != nullptr) { shift = use.increment; break; }
+                int shift = 0, offsetDifference = 0;
+                for (const auto& use : stop.rankUses)
+                    if (const auto* rank = usableRank(use.rankId); rank != nullptr)
+                    {
+                        // Its own increment and the difference of the two ranks' file numbering: the owner's
+                        // pipe p is the file p + its offset, this stop's key k wants the file k + its own.
+                        int ownerOffset = rank->sampleOffset;
+                        if (const auto users = usersOfFolder.find(rank->folder.getFullPathName().toLowerCase()); users != usersOfFolder.end())
+                            for (const auto& user : users->second) if (user.stopId == folderOwner) ownerOffset = user.offset;
+                        offsetDifference = rank->sampleOffset - ownerOffset;
+                        shift = use.increment + offsetDifference;
+                        break;
+                    }
+                // 0.9.185 (the user's decision): a stop that is another stop's sample folders read TWO KEYS
+                // LOWER is a Kammerton stop (Krzeszow's "PED Subbas 16ct") - it is left out and the division
+                // gets its Kammerton coupler, which plays every stop of the division from the same pipes. (As
+                // a transmission at -2 it was retuned by the pure-interval rule of transpositions, 31 cents
+                // off the pipes the coupler plays: a pedal and a manual in Kammerton did not agree.)
+                if (offsetDifference == -2 && shift == -2)
+                {
+                    kammertonDivisions.insert(targetIndex);
+                    kammertonLeftOut.add(stop.name);
+                    continue;
+                }
                 borrowed.clear();
                 borrowed[folderOwner][shift] = divisionKeys;
                 rankFolders.clear();
@@ -2358,11 +2432,13 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             else if (c.shift == 0) type = "8";
             else if (c.shift == 12) type = "4";
             else if (c.shift == -12) type = "16";
+            else if (c.shift == -2) type = "kt";   // 0.9.184: the Kammerton coupler - a keyboard's own division two semitones lower
             bool ok = source >= 0 && target >= 0 && source <= top && target <= top && type.isNotEmpty();
+            if (ok && type == "kt" && target != source) ok = false;   // our catalog has it on a keyboard's own division alone
             if (ok)
             {
                 if (target > source) ok = true;
-                else if (target == source) ok = type == "16" || type == "4" || type == "uoff";
+                else if (target == source) ok = type == "16" || type == "4" || type == "uoff" || type == "kt";
                 else ok = (target >= 1 && target < source) || (target == 0 && type == "bass");   // the couplers downwards (I/III, II/III ...), 0.8.139; the pedal from a manual: its bass coupler (Doesburg "bass_1", 0.8.140)
             }
             juce::String label = c.switchName.isNotEmpty() ? c.switchName : c.name;
@@ -2372,7 +2448,7 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             {
                 ++result.couplersUnmapped;
                 result.notes.add("coupler \"" + label + "\" (" + c.name + "): no coupler of ours for it"
-                    + (floating ? juce::String(" - a floating division, its stops lie in several divisions of ours") : target < 0 ? juce::String(" - its division has no keyboard of ours") : type.isEmpty() ? " - " + juce::String(c.shift) + " semitones" : juce::String()));
+                    + (floating ? juce::String(" - a floating division, its stops lie in several divisions of ours") : target < 0 ? juce::String(" - its division has no keyboard of ours") : (type.isEmpty() || type == "kt") ? " - " + juce::String(c.shift) + " semitones" : juce::String()));
                 continue;
             }
             Plan::PlanCoupler pc;
@@ -2383,6 +2459,22 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             for (const auto& existing : result.couplers) if (existing.id == pc.id) known = true;
             if (!known) result.couplers.push_back(pc);
         }
+        // 0.9.185: the Kammerton coupler of every division whose Kammerton stops were left out.
+        static const char* const numerals[]{ "P", "I", "II", "III", "IV", "V", "VI", "VII" };
+        for (const int division : kammertonDivisions)
+        {
+            if (division < 0 || division > top || division > 7) continue;
+            Plan::PlanCoupler pc;
+            pc.id = juce::String(division) + "-" + juce::String(division) + "-kt";
+            pc.label = juce::String(numerals[division]) + " Kammerton";
+            bool known = false;
+            for (const auto& existing : result.couplers) if (existing.id == pc.id) known = true;
+            if (!known) result.couplers.push_back(pc);
+        }
+        if (!kammertonLeftOut.isEmpty())
+            result.notes.add("Kammerton: " + juce::String(kammertonLeftOut.size()) + " stop(s) left out - " + kammertonLeftOut.joinIntoString(", ")
+                + " - each is another stop's sample folders read two keys lower; the division's Kammerton coupler plays every stop of it from those pipes"
+                  " (with Unison Off, at that pitch alone)");
     }
     // 0.9.127: the noises of the definition as ours - the keyboard's division, the stop, our coupler id,
     // the tremulant's division; the files as they lie in their package.

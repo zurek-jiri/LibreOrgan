@@ -21,6 +21,7 @@ juce::var Voicer::transmissionsToVar(const Stop* stop)
         if (t.alias.isNotEmpty()) obj->setProperty("alias", t.alias);
         if (t.groupMaster.isNotEmpty()) obj->setProperty("groupMaster", t.groupMaster);
         if (t.folderChild() && !t.folderRowOn) obj->setProperty("folderRowOff", true);   // 0.9.161: its own switch under a stop folder
+        if (!t.showFootage) obj->setProperty("showFootage", false);                       // 0.9.185: its button without a footage
         obj->setProperty("formantFollowPct", juce::roundToInt(t.formantFollow * 100.0f));
         if (t.keyDisabled.any())
         {
@@ -77,6 +78,7 @@ std::vector<Stop::Transmission> Voicer::transmissionsFromVar(const juce::var& st
             t.alias = item.getProperty("alias", "").toString();
             t.groupMaster = item.getProperty("groupMaster", "").toString();
             t.folderRowOn = !(bool)item.getProperty("folderRowOff", false);   // 0.9.161 (absent = on: an older file's rows all sound with their folder)
+            t.showFootage = (bool)item.getProperty("showFootage", true);   // 0.9.185 (absent = shown)
             t.formantFollow = juce::jlimit(0.0f, 1.0f, (float)(double)item.getProperty("formantFollowPct", 100.0 * SamplerEngine::defaultFormantFollow) / 100.0f);
             if (auto* off = item.getProperty("disabledKeys", juce::var()).getArray())
                 for (const auto& key : *off)
@@ -556,12 +558,18 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
     // 0.9.153 (the user: how to make a stop's label show no footage): on = as ever (the footage typed in the alias,
     // else the measured one); off = the name alone, on the stop's button and on its transmissions.
     footageToggle.setButtonText("Footage");
-    footageToggle.setToggleState(this->stop->showFootage, juce::dontSendNotification);
-    footageToggle.setTooltip("On: the button shows a footage - the one typed in the alias, else the one measured from the pipes. "
-        "Off: the name alone, on this stop's button and on its transmissions (bells, a carillon, effects).");
+    // 0.9.185 (the user: an extension's footage could not be switched off - a Kammerton extension, a tone
+    // lower, would show "17 7/9'"): a transmission or extension has the switch too, its own.
+    footageToggle.setToggleState(transmission() != nullptr ? transmission()->showFootage : this->stop->showFootage, juce::dontSendNotification);
+    footageToggle.setTooltip(transmission() != nullptr
+        ? "On: the button shows a footage - the one typed in the alias, else the stop's footage moved by the transposition. "
+          "Off: the name alone on this button (a Kammerton extension, a transposition that is no organ footage)."
+        : "On: the button shows a footage - the one typed in the alias, else the one measured from the pipes. "
+          "Off: the name alone, on this stop's button and on its transmissions (bells, a carillon, effects).");
     footageToggle.onClick = [this]
     {
-        this->stop->showFootage = footageToggle.getToggleState();
+        if (auto* t = transmission()) t->showFootage = footageToggle.getToggleState();
+        else this->stop->showFootage = footageToggle.getToggleState();
         stopButton.setButtonText(caption());
         if (this->relayout) this->relayout(this->stop);
     };
@@ -1192,7 +1200,7 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
     sourceLabel.setVisible(transmissionControls);
     aliasLabel.setVisible(showVoicing && !tremmedRow());
     aliasBox.setVisible(showVoicing && !tremmedRow());
-    footageToggle.setVisible(showVoicing && !isTransmission() && !stop->container && !tremmedRow());   // 0.9.153: stops with pipes (the walk places it there)
+    footageToggle.setVisible(showVoicing && !stop->container && !tremmedRow());   // 0.9.153: stops with pipes (the walk places it there); 0.9.185: and every transmission / extension, its own
     // The rank-count switch only where the button can show a count (0.8.158): a
     // stop folder, or a stop with items indented under it.
     rankCountToggle.setVisible(showVoicing && !isTransmission() && ((childrenGetter && !childrenGetter(stop).empty())
@@ -3411,7 +3419,10 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
             for (const auto& info : couplerGetter(manual))
             {
                 auto* button = couplerButtons.add(new LeftOnlyTextButton(info.label));
-                button->setTooltip("Coupler " + info.label + ": on or off, like a stop (part of combinations and crescendo steps). Right-click: MIDI learn. Hold for three seconds to arrange the couplers.");
+                button->setTooltip(info.id.endsWith("-kt")   // 0.9.184
+                    ? juce::String("Kammerton: this keyboard also plays its own division two semitones lower (chamber pitch). Switch its Unison Off on as well to play at chamber pitch alone. "
+                                   "On or off like a stop (part of combinations and crescendo steps). Right-click: MIDI learn. Hold for three seconds to arrange the couplers.")
+                    : "Coupler " + info.label + ": on or off, like a stop (part of combinations and crescendo steps). Right-click: MIDI learn. Hold for three seconds to arrange the couplers.");
                 button->getProperties().set("manualChapter", "Couplers");   // F1 (0.8.233): the coupler, not the header
                 button->getProperties().set("couplerId", info.id);
                 button->setToggleState(info.enabled, juce::dontSendNotification);
@@ -4881,7 +4892,7 @@ void Voicer::dropItem(int manual, const juce::String& key, juce::Component* row,
             {
                 const juce::ScopedLock lock(engine.getLock());
                 auto& moved = source->transmissions[(size_t)index];
-                moved.db = old.db; moved.keyDb = old.keyDb; moved.keyTone = old.keyTone; moved.attackKeyMs = old.attackKeyMs; moved.alias = old.alias;
+                moved.db = old.db; moved.keyDb = old.keyDb; moved.keyTone = old.keyTone; moved.attackKeyMs = old.attackKeyMs; moved.alias = old.alias; moved.showFootage = old.showFootage;
             }
             removeTransmission(source, sourceIndex);   // rebuilds asynchronously; later indices move down
             const int newIndex = index > sourceIndex ? index - 1 : index;

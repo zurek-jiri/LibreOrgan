@@ -1562,7 +1562,9 @@ static const char* const kManualText_part7 =
     "coupler rail in the main window, shown like stops (\"II/I 16'\" = division II\n"
     "pulled over keyboard I at 16'); they are registration (combinations,\n"
     "crescendo, MIDI). **Unison Off** silences the division's own pitch; its\n"
-    "couplers still work. A **melody coupler** couples only the highest key held,\n"
+    "couplers still work. **Kammerton** (\"I Kammerton\") makes a keyboard play its own\n"
+    "division two semitones lower as well - the chamber pitch some organs offer\n"
+    "beside their choir pitch; with *Unison Off* on, at that pitch alone. A **melody coupler** couples only the highest key held,\n"
     "a **bass coupler** only the lowest (*Melody/bass couplers: new extreme key\n"
     "only*, *Melody couplers: legato grace time*). *Button size* (small, normal,\n"
     "large) sets the size of every coupler button; it travels with the organ.\n"
@@ -1614,10 +1616,10 @@ static const char* const kManualText_part7 =
     "Everything a console can play is learned by a right-click and *Learn MIDI\n"
     "...*, then a move of the control: stops, transmissions, couplers, tremulants,\n"
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
-    "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
-    "the header). The bindings are part of the configuration. A switch may send a\n"
     ;
 static const char* const kManualText_part8 =
+    "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
+    "the header). The bindings are part of the configuration. A switch may send a\n"
     "note, a control change, a program change or an NRPN.\n"
     "\n"
     "**The LED of a taught button.** A Novation Launchpad whose pads were taught\n"
@@ -1816,10 +1818,10 @@ static const char* const kManualText_part8 =
     "## 7.1 What a filled pipe is\n"
     "\n"
     "Every rank is completed to the full keyboard: pipes it does not have are\n"
-    "played from neighbouring real pipes, transposed - the extra octave of an\n"
-    "extension, missing top or bottom keys, gaps inside the compass. Only the\n"
     ;
 static const char* const kManualText_part9 =
+    "played from neighbouring real pipes, transposed - the extra octave of an\n"
+    "extension, missing top or bottom keys, gaps inside the compass. Only the\n"
     "pipes a stop can be asked to play are filled (its division's compass and\n"
     "every transmission's shifted compass). A filled pipe has everything a real\n"
     "pipe has (voicing slider, detune, wind, tremulant, releases) and costs\n"
@@ -2018,10 +2020,10 @@ static const char* const kManualText_part9 =
     "options of the organ and what each costs in voices (the packing roughly half,\n"
     "the halved releases and the full kernel their share through the sinc) - and\n"
     "keeps the figures (where the time went: the render cores, the pool, the\n"
-    "kernel, the cost per voice, the device thread) under *Advanced analysis*,\n"
-    "folded; it never forecasts other buffer sizes. One to two minutes; *Cancel*\n"
     ;
 static const char* const kManualText_part10 =
+    "kernel, the cost per voice, the device thread) under *Advanced analysis*,\n"
+    "folded; it never forecasts other buffer sizes. One to two minutes; *Cancel*\n"
     "restores everything. Pressed while\n"
     "the filled pipes are still being built, the window waits for them and the run\n"
     "starts by itself. Save the\n"
@@ -2220,10 +2222,10 @@ static const char* const kManualText_part10 =
     "\n"
     "### Measure the pitch of every pipe from its sound\n"
     "\n"
-    "On by default: at the load the pitch of every pipe is measured from the\n"
-    "middle of its loops (the sustain), to about a cent. A smpl chunk that differs\n"
     ;
 static const char* const kManualText_part11 =
+    "On by default: at the load the pitch of every pipe is measured from the\n"
+    "middle of its loops (the sustain), to about a cent. A smpl chunk that differs\n"
     "from the sound by more than 3 cents (6 under 50 Hz) is replaced by the\n"
     "measurement, a file without a smpl chunk gets one; the key's note name turns\n"
     "red in the voicing row and its tooltip says what happened (an orange name\n"
@@ -2422,10 +2424,10 @@ static const char* const kManualText_part11 =
     "\n"
     "The number of pistons in the combination row (0 to 10).\n"
     "\n"
-    "### Program windows\n"
-    "\n"
     ;
 static const char* const kManualText_part12 =
+    "### Program windows\n"
+    "\n"
     "*One window* or *Two windows* ([Two program windows, screens, small\n"
     "screens](#26-two-program-windows-screens-small-screens)).\n"
     "\n"
@@ -2624,10 +2626,10 @@ static const char* const kManualText_part12 =
     "replaced; a prefix that means another perspective in this computer's list is\n"
     "noted in Messages and the organ's own line applies); a perspective renamed in\n"
     "the Stop List (double-click the column header) renames the line. A Hauptwerk\n"
-    "definition's ranks without a perspective in their names take these prefixes\n"
-    "at the import too. A prefix needs a letter: a number alone (\"02-\") is never\n"
     ;
 static const char* const kManualText_part13 =
+    "definition's ranks without a perspective in their names take these prefixes\n"
+    "at the import too. A prefix needs a letter: a number alone (\"02-\") is never\n"
     "kept - it would take every folder that begins with it. \"such\" and\n"
     "\"suchy\" in a prefix mean Dry.\n"
     "\n"
@@ -2826,10 +2828,10 @@ static const char* const kManualText_part13 =
     "### Noises on\n"
     "\n"
     "Every noise of the organ on or off. Travels with the organ.\n"
-    "\n"
-    "### Noises volume\n"
     ;
 static const char* const kManualText_part14 =
+    "\n"
+    "### Noises volume\n"
     "\n"
     "The level of all noises against the pipes (-30 to +12 dB), on top of the level\n"
     "the definition gives each of them. Travels with the organ.\n"
@@ -3028,10 +3030,10 @@ static const char* const kManualText_part14 =
     "pipes, their pitch, footage, tuning and loops come from the folders. What\n"
     "follows is how that arrangement is read.\n"
     "\n"
-    "What the definition gives: the keyboards in their order (the pedal first)\n"
-    "with their key ranges - a division of ours is a keyboard, and every Hauptwerk\n"
     ;
 static const char* const kManualText_part15 =
+    "What the definition gives: the keyboards in their order (the pedal first)\n"
+    "with their key ranges - a division of ours is a keyboard, and every Hauptwerk\n"
     "division a keyboard's keys reach through the definition's switches joins it\n"
     "(ventil-conditioned ones included; a division reached from several keyboards\n"
     "goes to the one with the most keys; a floating division no keyboard reaches\n"
@@ -3230,10 +3232,10 @@ static const char* const kManualText_part15 =
     "per device callback on the driver's buffer, on the route's own channels only.\n"
     "The log line names the route, the stage and the lanes that rendered without a\n"
     "scratch buffer; the counters reset after a render gap, a device start or a\n"
-    "mute. It costs a few microseconds per period; a 15-route organ at idle pays\n"
-    "about 7 % of a 512-sample period for it.\n"
     ;
 static const char* const kManualText_part16 =
+    "mute. It costs a few microseconds per period; a 15-route organ at idle pays\n"
+    "about 7 % of a 512-sample period for it.\n"
     "\n"
     "## 10.11 The render pool and the threads\n"
     "\n"

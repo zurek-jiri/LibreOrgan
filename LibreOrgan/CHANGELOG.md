@@ -12,6 +12,33 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.185] - 2026-12-17
+
+### Added
+- **The Kammerton coupler.** Every division has a new coupler in the *Couplers...* dialog, "I Kammerton": the
+  keyboard plays its own division two semitones lower as well (the chamber pitch some organs offer beside their
+  choir pitch); with the division's *Unison Off* on, at that pitch alone. It is registration like every coupler
+  (combinations, crescendo, MIDI). The two keys at the bottom play the pipes the sample folders hold under the
+  compass, a hole between them is a filled pipe as everywhere. A Hauptwerk definition's coupler of a keyboard to
+  its own division at -2 semitones (Krzeszow: "Copula 2ct") is shown as this coupler.
+- **"Footage" for transmissions and extensions.** The switch that shows or hides the footage on a button
+  (voicing row) was there for stops with pipes alone; a transmission or extension now has its own.
+
+### Fixed
+- **Hauptwerk definitions whose keyboards play their divisions through ventils alone (Krzeszow):** the stops of
+  the Rueckpositiv were placed on the pedal and the first manual stayed empty. A division one keyboard alone
+  reaches is that keyboard's, whatever switch stands in the way; only a division reached from several keyboards
+  (or none) is placed by its stops' names - and there a division's name is asked before any initials ("RP" was
+  taken for the pedal's "Rohrwerk Pedal").
+- **Two stops of a definition on one sample folder, read at different keys (Krzeszow's Kammerton pedal stops):**
+  the folder went to whichever stop stood first in the file and the other became its transmission at the same
+  pitch, so "Subbas 16", "Salicetbass 16" and "Quintadenbass 16" sounded two semitones low like their "ct"
+  partners, and "Octavbass 8ct" was not lowered. The folder now belongs to the stop whose files stand on their
+  own keys. A stop that is another stop's folders read two keys lower - a Kammerton stop - is left out and its
+  division shows the Kammerton coupler instead ("P Kammerton"), so that pedal and manuals in Kammerton play the
+  same pipes at the same tuning; the import report names the stops left out. A definition read before must be
+  read again.
+
 ## [0.9.183] - 2026-12-17
 
 ### Fixed

@@ -9086,6 +9086,75 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   at hand its guard is -12 dB): DRY over 19\IV_Man, 23, 24, 25: 862 of 862 "_fill" files would be cleaned, the worst
   stretch under 0.6 f0 median -73 -> -130 dB; written on 8 scratch copies: sizes and fmt / smpl chunks unchanged, data
   alone. Listening pairs (A as it is, B cleaned; + the engine's copy by both builds): F:\temp\fill_pod_f0_poslech.
-  THE PACKAGE ITSELF IS NOT WRITTEN - his word. NOT run: a release copy out of the ENGINE (the self-test render writes
+  ON HIS WORD ("pusť naostro na všecky soubory fill z balíčku, pushni na gitHub", 17 Dec 2026): THE PACKAGE WRITTEN -
+  all 862 "_fill" files of 003133 (the whole package holds no others), the worst stretch under 0.6 f0 median -73 ->
+  -130 dB, every original in F:\temp\fill_pod_f0_zaloha\<path below the package>; verified against the originals
+  (%TEMP%\loopcheck\verify_bak.py): 0 files differ in anything but the sound data; GemsHorn 055-G_fill -138..-143 dB
+  over its whole length. PUSHED: main 84a5c9f (0.9.182 + 0.9.183), tag v0.9.183 on it (CI watched by
+  %TEMP%\ci_watch.ps1; read its result before saying "released").
+  KRZESZOW + CLAVICHORD (17 Dec 2026, his QUESTIONS - answered, NOTHING coded, his word): "Krzeszow Surround" import puts
+  the 10 "RP ..." stops on the pedal, I. stays empty. READ (Tools/odf_links.py, `--hauptwerk` dump, HauptwerkOdf.cpp
+  1872-1944): EVERY keyboard of that definition reaches its division only under a condition switch (PedalventilR,
+  SperventilmanualR, SperventilbrustL, and 1. manual -> RueckPositiv under "Copula 1ct"), so by the 0.8.135 rule
+  (floating = no keyboard reaches it WITHOUT a condition) all five divisions are "floating" and every stop is placed by
+  its name's prefix; `divisionIndexByPrefix("RP ...")` walks our divisions in order and its INITIALS rule matches the
+  pedal's second definition division "Rohrwerk Pedal" (R P) before it ever looks at "RueckPositiv" (PED / HW / BW land
+  right by their words). PROPOSED: (a) floating = reached from several keyboards or none; a division one keyboard
+  alone reaches, ventil or not, is that keyboard's (Bellevue's Chamade stays floating: four keyboards); (b) in the
+  prefix rule a name / word match over ALL divisions before any initials. THE "ct" (Kammerton) STOPS, from his saved
+  file: rows subbass16 / salicet16 / quintadenbass16 carry alias "... 16ct" and sampleOffset -2, the PLAIN stops are
+  their transmissions at shift 0 (= the plain Subbas 16, Salicetbass 16, Quintadenbass 16 sound a whole tone LOW);
+  Octavbass 8 the other way (plain owns, "8ct" a transmission at shift 0 = a second button of the same pitch). Cause by
+  the code's rules (not traced line by line): two ranks of the definition name ONE folder with pipes two keys apart,
+  the folder's owner is the stop that stands first in the file, the other becomes an extension with shift 0 - the
+  ranks' key offsets are not compared. PROPOSED: owner = the stop whose files stand on their own keys, the other an
+  extension with shift = the offsets' difference (ct = -2), a note; dropping them only on his word. "Copula 2ct" (-2
+  semitones) has no coupler of ours (as noted by the import); the three ventils and "Copula 1ct" came out as
+  "unison off" couplers - whether their sense (engaged = plays) is right was NOT checked. Clavichord
+  (Klavichord.Organ_Hauptwerk_xml: "0 stops, 3 ranks, 1 keyboard", folders = velocity layers as separate directories
+  with atk beside rel*): advised to leave the program alone; a script could lay a COPY of the folders out our way.
+  HE DISPUTED THE ct FINDING ("v Krzeszowě není bug ... ct hraje vždy -2 st ... ověř to"; his Access database: folders
+  written twice, FirstTone moved). BOTH TRUE: the DEFINITION is right (krz_pipes.py: rank "PED Subbas 16" key N -> file N,
+  034..065; rank "PED Subbas 16ct" key N -> file N - 2, key 37 has no pipe: file 035 does not exist) - what is wrong is
+  what OUR IMPORT makes of it. MEASURED: (1) engine, ORGAN_SELFTEST_RENDER "GemsHorn|56|0|<out>|<transposition>|127|pure":
+  through a transmission at shift 0 the key sounds 207.64 Hz with the stop's transposition 0 and 184.94 Hz with -2 = a
+  transmission at shift 0 FOLLOWS its stop's transposition; (2) a COPY of his Krzeszow Surround.json loaded (0.9.183,
+  ORGAN_TEST_RECORD "0|48|100|6|...|subbass16|notune" + ORGAN_TEST_RECORD_TRANSMISSIONS=1, Rear off): the grid dump says
+  "manual 0 transmission subbass16 ... transposition -2" and the recording of the stop with its transmission holds ONE
+  tone, 58.69 Hz with its partials 117.4 / 176.1 (two semitones under C), nothing at 65.4 Hz. The stop-alone comparison
+  was not run. So the three normal 16' stops are Kammerton in our import; Octavbass 8ct (shift 0 of the normal row) by
+  the saved values is NOT lowered (not measured). HauptwerkOdf.cpp 2016-2021: a stop whose folders an earlier stop owns
+  becomes its extension with shift = its own StopRank increment (0) - the ranks' file offsets are not compared.
+  HIS DECISIONS ON THE COUPLER: "Kammerton" = a plain self coupler at -2 semitones on every division, WITHOUT unison off
+  inside ("normální unison off a pak člověk zapne kammerton"), a tooltip and the manual; the lowest pipes must be
+  filled (his samples hold 034, so 035 alone). FACT: refillStopPipes (SamplerEngine.cpp ~14013) counts the division's
+  compass and the transmissions, NOT the couplers - a coupler's notes under the compass play only pipes the folder
+  holds (0.8.156); a Kammerton coupler needs `extend(primaryManual, -2)` for the divisions that show it.
+  HE WAS RIGHT ABOUT THE FILL ("ranka se načítá celá ... 035 se doplní, mezi 034-036 je díra"): computeFilledPipes
+  fills every GAP INSIDE a rank whatever the compass (the loop over neighbouring real pipes, ~14162) and a rank is
+  loaded whole (034 is in every Krzeszow pipe folder, 035 in none) - nothing to add for the coupler.
+  0.9.184 (17 Dec 2026, built and deployed LOCALLY, NOT committed yet): CouplerType::kammerton (id "N-N-kt", label
+  "I Kammerton", -2 semitones on the keyboard's own division, hidden by default, NO unison off inside; tooltips in
+  the header rail and the Couplers dialog, manual sentence); import: KeyAction own division at -2 -> "kt"
+  ("Copula 2ct" -> 1-1-kt); floating = no unconditional reach AND NOT (the keyboard's own primary division reached
+  by that keyboard alone) - my first rule ("one keyboard alone reaches it") moved Bellevue's Chamade to the
+  Positif, caught by the compare (%TEMP%\hw_compare3.ps1 -Old -New -List: 36 definitions, 35 identical, Krzeszow
+  alone changed); divisionIndexByPrefix: names / words over all divisions before initials; two ranks on one folder
+  at different keys: `straightOwnerOfFolder` (the stop whose rank has sampleOffset 0 owns it, also when later in the
+  file), the other an extension with shift = its increment + its offset - the owner's. Krzeszow now: P. 18 (14 + 4
+  "ct" extensions at -2), I. 10 RP, II. 14, III. 12. Coupler RUN (Rural copy, ORGAN_TEST_MIDI + ORGAN_LOG_NOTE_LIGHTS):
+  key 60 -> division 1 plays 60 and 58, with 1-1-uoff on 58 alone, key 36 -> 34; the button pictured.
+  BUT A FAULT OF THAT BUILD, found by HIS ear and measured: the "ct" extensions (shift -2) are RETUNED by the
+  pure-interval rule of transpositions (Impl::transpositionCents -> pureDeviationCents(footage + shift)): -2 from a
+  16' is read as the harmonic 7/16 = -31.2 c; recorded (import by 0.9.184, key 48, Subbas 16 + its ct): 65.83 Hz and
+  57.59 Hz, while the pipe two keys below sounds 58.69 Hz (the 0.9.183 recording) = 33 c flat. The Kammerton
+  COUPLER plays the pipes as they are tuned. PROPOSED (his word): a transmission flag "plays the pipes as tuned"
+  (no pure-interval retune), set by the import for such extensions, a tick in the transmission's voicing.
+  0.9.185 IN THE SOURCES, NOT BUILT: `Transmission::showFootage` (voicing "Footage" tick on transmissions /
+  extensions, "showFootage": false in the transmission entries, Load Voicing, moved with a transmission), the
+  import switches it off for extensions at shift +-1 / +-2.
+  CI v0.9.183: three attempts, the Intel macOS job never got a runner (cancelled, no runner, no step), every other
+  job green, the release job skipped - NO release of 0.9.183 (the newest release is v0.9.181).
+  NOT run for 0.9.183: a release copy out of the ENGINE (the self-test render writes
   the attack copy alone; the release rule is checked in the Python twin), the phase-vocoder method, a wet set
   (Billerbeck, Chemnitz, Frankfurt), the GUI, a bake, by ear, Linux / macOS; the price in build time of the copies.

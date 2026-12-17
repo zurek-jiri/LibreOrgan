@@ -1650,7 +1650,7 @@ private:
 
     // unisonOff: a per-division switch that silences the division's own pitch
     // (its keys then sound only through couplers, e.g. the 4' coupler alone).
-    enum class CouplerType { unison, subOctave, superOctave, melody, bass, unisonOff };
+    enum class CouplerType { unison, subOctave, superOctave, melody, bass, unisonOff, kammerton };   // kammerton (0.9.184): a keyboard's own division two semitones lower
     struct Coupler
     {
         juce::String id, label;

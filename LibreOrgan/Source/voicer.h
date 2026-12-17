@@ -285,7 +285,7 @@ public:
         // The user's order (4 Nov 2026): Transposition, Alias, One-shot, then the perspective boxes, the rest.
         if (!container) item(Control::transposition, 0, 362, 250);   // label 100 + 4 + box 250 + 8
         item(Control::alias, 0, 244, 150);   // label 46 + 2 + box 190 + 6
-        if (!trsm && !container) item(Control::footage, 0, 92, 92);   // 0.9.153: "Footage" - the button with or without a footage (it belongs to the caption, like the alias)
+        if (!container) item(Control::footage, 0, 92, 92);   // 0.9.153: "Footage" - the button with or without a footage (it belongs to the caption, like the alias); 0.9.185: a transmission has its own
         if (!trsm && (!container || (noise && stop->noiseHeld))) item(Control::oneShot, 0, 96, 96);
         if (!trsm && (!container || (noise && stop->noiseHeld && stop->noiseRelease))) item(Control::releaseFade, 0, 150, 150);   // 0.9.62: the Release crossfade box
         if (trsm)

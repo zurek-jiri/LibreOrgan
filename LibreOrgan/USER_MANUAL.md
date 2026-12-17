@@ -1544,7 +1544,9 @@ bass couplers and **Unison Off**. Ticked couplers appear on the division's
 coupler rail in the main window, shown like stops ("II/I 16'" = division II
 pulled over keyboard I at 16'); they are registration (combinations,
 crescendo, MIDI). **Unison Off** silences the division's own pitch; its
-couplers still work. A **melody coupler** couples only the highest key held,
+couplers still work. **Kammerton** ("I Kammerton") makes a keyboard play its own
+division two semitones lower as well - the chamber pitch some organs offer
+beside their choir pitch; with *Unison Off* on, at that pitch alone. A **melody coupler** couples only the highest key held,
 a **bass coupler** only the lowest (*Melody/bass couplers: new extreme key
 only*, *Melody couplers: legato grace time*). *Button size* (small, normal,
 large) sets the size of every coupler button; it travels with the organ.

@@ -522,6 +522,7 @@ struct Stop
         std::array<float, 128> attackKeyMs{};
         bool attackKeysExpanded = false;   // the row unfolded in its voicing (not saved)
         juce::String alias;                // shown instead of the automatic caption when set
+        bool showFootage = true;           // 0.9.185: its button shows a footage (its voicing's "Footage"); off = the name alone
         bool voicingExpanded = false;      // its voicing row is open (not saved)
         bool volumeKeysExpanded = false, toneKeysExpanded = false;   // its per-key rows unfolded
         std::bitset<128> keyDisabled;      // keys switched off in this transmission's voicing (by key played; independent of the stop's pipes)

@@ -15149,6 +15149,8 @@ juce::String SamplerEngine::transmissionCaption(const Stop* stop, const Stop::Tr
         if (t.alias.isNotEmpty()) return (footageFromName(t.alias, typed) ? footageDisplayName(t.alias) : t.alias) + transmissionSuffix(stop, t);
         return stop->displayName() + transmissionSuffix(stop, t);
     }
+    if (!t.showFootage)   // 0.9.185: its own switch - the name alone (the alias as typed, else the stop's name without its footage)
+        return (t.alias.isNotEmpty() ? t.alias : (stop != nullptr ? nameWithoutFootage(stop->alias.isNotEmpty() ? stop->alias : stop->name) : juce::String())) + transmissionSuffix(stop, t);
     if (t.alias.isNotEmpty())
     {
         int written = 0;
