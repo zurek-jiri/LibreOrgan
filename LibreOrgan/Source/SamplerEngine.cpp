@@ -12152,7 +12152,13 @@ namespace
             {
                 // The continuation the previous window would have had; the candidate
                 // that matches it best over the overlapping half (coarse steps, then fine).
-                const int reference = juce::jlimit(0, inFrames - window, previous + hop);
+                // 0.9.182: the reference is only READ over one hop, so it may reach inFrames - hop. It was held back
+                // to inFrames - window: for the last windows of the input (the join of a copy's attack with its
+                // sustain) the "continuation" was then a place up to half a window EARLIER than the real one, the
+                // candidate equal to it won with a perfect score, and two windows a fraction of a period apart were
+                // blended - a break of the waveform right at the first loop's start (a filled GemsHorn 8 pipe: 19
+                // frames = 28 degrees of the fundamental, 140 of its fifth harmonic, at every pass of that loop).
+                const int reference = juce::jlimit(0, juce::jmax(0, inFrames - hop), previous + hop);
                 const int lo = juce::jmax(0, nominal - seek), hi = juce::jmin(inFrames - window, nominal + seek);
                 const int step = juce::jmax(1, seek / 48);
                 double bestScore = -2.0;
@@ -13211,7 +13217,8 @@ juce::String SamplerEngine::copyParametersKey() const
     // end no longer bursts (0.9.169) - every copy cached before is built anew.
     // v7 (0.9.172): the copies' loops are exact to a fraction of a frame.
     // v8 (0.9.181): the copies' resampler blends its kernel rows (no comb of foreign lines under a high pipe).
-    juce::String key = "v8;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v9 (0.9.182): the timing step no longer blends two windows out of phase at the join of attack and sustain.
+    juce::String key = "v9;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);

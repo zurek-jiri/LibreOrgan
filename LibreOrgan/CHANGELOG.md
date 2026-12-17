@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.182] - 2026-12-17
+
+### Fixed
+- **A filled pipe made from the pipe above it could carry a break of its waveform right where its first loop
+  begins** - heard at every pass of that loop. With "timing kept" the speech of such a copy is laid out again in
+  overlapping windows and joined to the sustain; for the last window before the join the place where the previous
+  window would have continued was cut off at the end of the piece being laid out, so two windows a fraction of a
+  period apart were blended (a GemsHorn 8 pipe: 19 frames, 28 degrees of the fundamental and 140 of its fifth
+  harmonic). It happened only when the windows' drift ran past that end - one filled pipe of 424 in the set where
+  it was found, nine more within the pipes' own unrest. The filled-pipes cache is built anew once.
+
 ## [0.9.181] - 2026-12-16
 
 ### Fixed

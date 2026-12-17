@@ -8781,3 +8781,235 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   no_loops.py <tree> <configuration> <out> -> F:\temp\bez_smycek_UprTrochu.txt (28 attack files without a loop in the
   folders the configuration uses, 1 elsewhere, of 7490). The new bake from the pre-bake tree is HIS to run.
   v0.9.180: pushed and tagged (commit 1c8264b); its CI run was still going when 0.9.181 followed.
+  v0.9.180 AND v0.9.181 RELEASED (16 Dec 2026): both CI runs green on all five (0.9.180's run ended before the newer tag could cancel it), five archives each, Intel mac of v0.9.181 "late symbols: 0". On his order 78 stop folders the configuration does not use were deleted from F:\Suchy_rejstrik\Davka2026_12_samplyUprTrochu (list F:\temp\nepouzite_slozky_UprTrochu.txt; 72 folders, 7455 WAV left).
+
+  16 Dec 2026 evening, NOT LibreOrgan code - HIS HAUPTWERK GENERATOR (his order pasted as text; done, nothing pushed, no build): the 72
+  baked stop folders of "Pridavky_Suche_Nijm_Kev_Poll_Kobrle - retuned, voicing in the files.json" were MOVED (copy, SHA-1 of all 8315
+  files, then the sources removed) from F:\Suchy_rejstrik\Davka2026_12_samply into D:\Hauptwerk\...\OrganInstallationPackages\003133:
+  KevelarIV -> 19\IV_Man\<folder>, novavwes -> 23\NoVe_<folder>, NijMegen -> 24\<folder>, PollingSuch -> 25\<folder> (the LibreOrgan
+  configuration no longer finds them: its four tree folders are empty). E:\db\Db\3133_SucheSamply\SP_Eclectic.mdb (Access generator of
+  SP_DRY_ECL; backup SP_Eclectic_pred_Pridavky_20261216.mdb) got 74 new stops (IDs 334-407; 72 + two octave extensions
+  "4 Nachthorn 8" / "4 Physarmonica 8" = ranks.DirName = the mother stop's ID, FirstFileToUse 48, mothers 36-108), 88 ranks rows, moved
+  rows; OrganP.pocetRejst 369. Tools, plan and the op list: E:\db\Db\HwExport\nastroje\Pridavky_20261216 (plan.py = every placement,
+  build.py -> ops.json, apply.ps1, rungen.ps1 = a test generation of a scratch copy with the output redirected and KopirovatDo* emptied);
+  the grid after the change and the per-stop list: F:\temp\SP_Eclectic_pridavky. FACTS OF THE GENERATOR: tables rejstrikovaTahla (stop:
+  Jmeno max 32 chars, the screen shows the part before "|"; division 1 pedal .. 5 BrW, 6 chamades; page = NonPhotoPage; grid x 40 + 227 n,
+  y 40 + 47 n; ExclGroup; ParameterSetZaluz = division base (OW 0, HW 20, BrW 30, Pos 50) + family 0-9) and ranks (register = stop ID;
+  StopovaVyska = 64' HARMONIC number, 8' = 8, 1' = 64; several rows of one stop = segments with their own harmonic = a repetition;
+  FirstFileToUse; files "NNN-*.wav" without a hole in the numbers; relSampleMarker 4 = rel* folders; Tremolo = tremulant ID 18 BrW / 19 OW /
+  20 Pos / 21 HW and needs "<folder>\trem" waveform files; Vychvev = celeste cents, positive only; Volume dB); sample pitch code 1 =
+  the smpl chunk, so the segments were taken from the smpl chunks (Flageolet 36-91 h64, 92-96 h32; CornetNad keys 58 and 64 h16). Done by
+  my own choice and TOLD him: volumes matched to the neighbouring stop by RMS (the LibreOrgan voicing was 0 dB nearly everywhere), "trem"
+  folders COPIED from the template stop (57), celestes Bifera / Vox coelestis Vychvev 20, PoradiVCrescendu Null. A test generation of a
+  copy ran clean (343 stops, 24 s); the PRODUCTION definition was NOT generated (his to run). Access leaves a 0-byte SP_Eclectic.ldb
+  after a COM session - remove it when no MSACCESS runs.
+  SAME EVENING: his generator clamped a negative Vychvev to +2.3 c (PsaniiZvuku ~616) - he believed it could do a flat celeste. VBA changed
+  in the live SP_Eclectic.mdb (backup SP_Eclectic_pred_ZapornaSchwebung_20261216.mdb; script schweb.ps1 in the tools folder: the old block
+  is compared line by line before it is replaced): Vychvev < 0 -> cents = Vychvev x (1 - ((key - 48) / 60)^2), flat below key 48, never
+  above -2.3; fitted (fit.py) to the Polling piffaro against its Principal 8 in the ORIGINAL recordings' smpl chunks
+  (Davka2026_12_samplyPuv; medians -13.5 / -17.4 / -15.5 / -13.9 / -13.9 / -9.8 / -7.9 c per six keys from 48; best fit -16.1 and 59).
+  Bifera (stop 389) Vychvev = -16; Vox coelestis Kev (392) has +25 like its neighbour #177 (my first report said 20 - wrong).
+  After a VBE edit the hidden Access keeps the file for 10-30 s after Quit: wait before the next open.
+  17 Dec 2026, NOT LibreOrgan code - HIS LOOP CHECKER (D:\rr\pythonScripts\Automaticky_Cutt_Files_accordingToSuchy\ZkontrolujLoopy.py, rewritten
+  on his order: "aby nasel vadne smpl nebo nestandardni smpl, ale vynechaval ruchy a zvony"). FACTS: Hauptwerk 9's log is
+  C:\Hauptwerk9\HauptwerkUserData\Config0-Logs\HauptwerkLog.html (C:\Hauptwerk9\...\OrganInstallationPackages\003133 is a link to D:\Hauptwerk\...);
+  "ERR:4664 Could not load sample ... 24/02-suchy_-rw_flageolet1_upraveno/093-A_fill.wav ... the specified loop range does not exist within
+  the file" = a PIPE sample with 0 loops (the bake's two flageolet fills 093 / 095 without a loop) - it stops the organ's load; "INF:4902 ...
+  loop number 1 has an invalid end point" = loop end past the last frame (08\zwonyL|R\choir_harp\081-A.wav, end 96543 of 91125 frames), repaired
+  by Hauptwerk. His old tool DID list the two flageolet files, among 1671 lines of bells and noises. Survey of the package (48 985 WAV, every one
+  has a smpl chunk): dwSamplePeriod 0 in 35 329 files and a missing pad byte after an odd last chunk in 6 712 = common, NOT reported; loop end
+  == frames - 1 in 965 files loads fine. THE NEW TOOL (stdlib only; `python ZkontrolujLoopy.py [folder] [report]`, default = the script's
+  folder as before): DEFECTS = held tone without a loop, loop end / start past the last frame, start >= end, cut smpl / data, no WAV;
+  NON-STANDARD = smpl size not fitting its loop count, several smpl chunks, loop type != 0, play count != 0, unity > 127, garbage after the
+  last chunk, wrong RIFF size, a release ("rel" folder) without smpl; files without loops that are NO held tone are only counted per folder.
+  HELD TONE = decided from the SOUND: level at 40 places (8192 frames each), a stretch within 3 dB covering >= 40 % of the file and >= 0.4 s,
+  no more than 12 dB under the loudest place (measured: the pipes 0.0 dB over the whole file, the slowest bell -6 dB over half the file, the
+  noises 0.08-0.44 s). Folders: "transients" / "partial" / "original" skipped whole; "rel" / "chiff" need no loop but their smpl is checked
+  (before: all five skipped whole). RUN on 003133: 4 defects (2 flageolet fills, 2 choir_harp), 12 non-standard (choir_CHIMES garbage tails,
+  16\hvezda_leva\01.wav play count 1, 19\III_Man\24_VoxHumana_MinFund\036-C.wav RIFF size + 5524 garbage bytes), 1669 left out, 9 s warm;
+  14 crafted files (%TEMP%\loopcheck\make_cases.py) each reported as meant. The copies of the old script in the package and in
+  F:\Suchy_rejstrik\Davka2026_12_samply were NOT touched.  SAME DAY, HIS VERDICT ON THE FIRST REPORT ("ten log se neda cist ... jako human, ktery pak ma smycky opravovat"): THE RULE FOR A REPORT HE
+  WORKS FROM - folder on its own line, its files under it in one column, the reason on the SAME line to the right; folders in order with a
+  blank line between; NO sections (defects / non-standard), NO "left out" list, no explanation lines between the rows. The tool writes it so
+  now (Czech reasons, the serious ones in capitals: "BEZ SMYCKY", "SMYCKA 1 KONCI n vzorku ZA KONCEM souboru"); bells and noises are not
+  listed at all; a wrong RIFF size is dropped when garbage after the last chunk explains it.  SAME DAY, SECOND SECTION (his order: sustain files with ONE loop, or with a loop that overlaps no other - "lepsi je, kdyz kazdy soubor ma aspon dve
+  prolinajici se smycky"): after the files to repair one heading line "MALO SMYCEK: N sustain souboru v M slozkach" between two rules, then the same
+  folder / file / reason layout ("1 smycka", "smycka n (z k) se neprolina s zadnou jinou", "zadna z k smycek se neprolina s jinou"). `WavInfo.loops`
+  (valid loops), `few_loops(info)`, `section(found)`; a file is listed only when it is a HELD TONE by the sound test and lies outside rel / chiff and
+  outside folders named exactly "trem" (WAVEFORM_FOLDERS: Hauptwerk's tremulant waveforms, 24 one-loop files a stop - 6000 lines of ballast in the
+  first run) - bells, harps and the harpsichord (22\2man_8, 2man_lute) with one loop fell out by the sound test, no folder was mixed (weak_held.py).
+  003133: 257 files in 61 folders (19: 63, 23: 29, 24: 95, 25: 68, + ruchy\mech\mech_null.wav and one in Technicke), 25 of them "not overlapping";
+  14 s. He had repaired files himself meanwhile (9:49-9:54: both flageolet fills, choir_harp, CHIMES ...): the first section is down to 2 files
+  with garbage after the last chunk. The report of this run: F:\temp\ZkontrolujLoopy_003133.txt.
+  SAME DAY, THE TOOL REPAIRS GARBAGE AFTER THE LAST CHUNK ITSELF (his order: "opravu dej vzdycky, zadny prepinac"): `repair_garbage(path, info,
+  backup_path)` - only two sure cases: the tail is all zeros -> cut; stray bytes followed by valid chunks reaching exactly the file's end (none of
+  them fmt / data / smpl) -> the stray bytes alone taken out; RIFF size rewritten; written through "<name>.oprava-tmp", the bytes before and after
+  compared with the original, the result read again (frames, loops), THEN os.replace; the original copied first into "<report name>_zaloha" beside
+  the report (folders "_zaloha" are skipped by the walk). Anything else: "NEOPRAVENO: <why>" on the file's row; a repaired file's row says
+  "OPRAVENO: ..."; header "k oprave N souboru, nastroj sam opravil M" + the backup folder's line. The two real cases: 003133\19\III_Man\
+  24_VoxHumana_MinFund\036-C.wav = 28 stray bytes after smpl, then valid SyLp / _PMX / DISP (some tool wrote a shorter smpl in place);
+  19\X_dalsi\RosR_choir_CHIMES\040-E.wav = 68 zero bytes, RIFF header 36 bytes too long. TESTED on copies of both + 8 crafted files in
+  %TEMP%\loopcheck\fix (make_fix_cases.py): 6 repaired, 3 rightly refused (random bytes, a second smpl behind the garbage, 3 non-zero bytes),
+  fmt / data / smpl hashes equal before and after, second run repairs nothing. NOT run on the package - his next run of the tool does it.
+  MY SLIP: importing a test script as a module ran its top-level code with a wrong argument and made an empty folder "x" in the project folder
+  (removed) - a helper script that is imported needs `if __name__ == "__main__"` around everything that writes.
+  17 Dec 2026, HIS LOOP FINDER - ANALYSIS + PROPOSAL (nothing coded, nothing written; his word wanted). His question: tones with ONE loop
+  should get more good loops, never a worse one. READ: findloops091 (search: 10 ms grid snapped to rising zero crossings, score = -mean|a-b|
+  over 1.3 s BEFORE both points, L+R, audio normalised to RMS 0.1, absolute limit -0.09; cuts: 2.2 x the best / top 60 %; CENTROID filter
+  (43 ms after start against 43 ms before end, limit = max(18 x the BEST candidate's value, top 70 %)); refine +-5 ms in 1 ms steps, 50 ms
+  windows both sides, cut 1.6 x the best; pick best first with distance rules, >= 2.0 s, max 4 + 3 grace trimmed by the 25 ms "advanced"
+  score; loops that overlap no other are REMOVED unless a bridge is found). MEASURED from his own logs of 10 Dec
+  (F:\Suchy_rejstrik\Davka2026_12_zpravy\smycky, %TEMP%\loopcheck\stages.py <folder>): 6856 tones, loops per tone 0: 3, 1: 565, 2: 708,
+  3: 932, 4: 4500, 5: 148; the 568 searched tones that ended with <= 1 loop: candidates median 37 088 found -> 3 129 after the 2.2 x cut
+  -> 4 after the centroid filter -> 2 after the refined cut -> 1; where the rest went: 270 distance rules among the handful left, 167
+  centroid left 0-1, 85 refined cut, 43 "isolated loop removed", 3 search found nothing. The centroid filter keeps a median 0.3 % of what
+  comes in; its "best" is -0.000000 in 760 of 4803 tones, so the limit is tenths of a Hz of centroid difference. EXPERIMENT in memory
+  (try_more2.py <tree> <n>; his own functions through 9_Smycky01.worker_init; tree Davka2026_12_samplyPuv, 30 tones that have one loop
+  in the file): the unchanged script on today's audio selects 1 loop in 8, 2 in 8, 3 in 4, 4 in 10 (the files' loops are the 10 Dec
+  loops of 96 kHz audio halved; why the choice differs today was not examined); in 17 of the 20 tones with fewer than 4, candidates
+  the centroid filter drops hold further loops that are at least as good as the WORST loop the script selected on BOTH final measures
+  (refined 50 ms, advanced 25 ms), far enough and overlapping: 30 loops in all, mostly better than the kept ones. NOT shown: that they
+  sound as good (his measures only), anything on the retuned files of package 003133. Davka2026_12_samplyUprTrochu no longer exists.
+  PROPOSED: a second pass for tones with fewer than 4 loops - existing loops untouched; candidates of the 2.2 x cut refined without the
+  centroid lottery; a loop is added only when refined AND advanced are at least as good as the worst loop the tone already has and no
+  worse than the stop folder's median; same distance rules, must overlap; dry run with a list and listening files first.  17 Dec 2026 (later), HIS ORDER "predelej cely skript, aby nevyhazoval lepsi smycky; delsi, po celem sustainu, ne izolovane; pri druhem
+  behu doplnoval" - DONE in D:\rr\pythonScripts\Suche_samply_cyklus (not LibreOrgan code; backup _pred_upravou_2026_12_17):
+  `findloops092_normalizeforProcessing.py` = 091 with a NEW filter_loops (built by %TEMP%\loopcheck\make_092.py from new_filter.txt; 091
+  untouched): first cut as before (2.2 x / top 60 %, cap REFINE_MAX_CANDIDATES 40000) -> ALL of them refined (no centroid filter) ->
+  `polish_loop_length` (end +-3 samples, top 2000 within 2 x the best) -> bar: refined >= 1.6 x the tone's best AND advanced (25 ms)
+  >= 1.6 x the best -> selection: first loop = best score; further loops must OVERLAP a present loop (never isolated), pass his
+  distance rules, and maximise new sustain covered + distance of start / end from used points (cap 1.5 s) + 0.25 x length; a loop
+  that joins separate groups first; tier A (within PREFERRED_MULTIPLIER 1.25 of the best) before tier B (to 1.6); max MAX_NEW_LOOPS 4
+  in all (no fifth "bridge" loop). process_wav_file: MIN_ACCEPTABLE_EXISTING_LOOPS 4 (was 3), an existing loop is judged by the
+  better of lag end-start and end-start+1, and a file whose loops did not change is NOT rewritten (091 rewrote every file and wrote a
+  unity-60 smpl chunk into a file without one). `9_Smycky01.py`: FINDLOOPS -> 092 (env SMYCKY_STARY_VYBER=1 = 091), HLEDAC tag in
+  the tone's state, DOPLNIT_DO 4: a finished tone with fewer loops that this selection has not tried is searched once more
+  ('doplneni' flag -> stage stays 'hotovo', no resynthesis). `smycky_doplneni.py` + launcher `DOPLN_SMYCKY.py` (copy into any
+  folder, double click; NASUCHO constant): tones with 1-3 loops that are held tones (ZkontrolujLoopy's rule) get more loops; existing
+  loops never change (a file where the finder would drop one is restored and reported), only the smpl chunk is replaced; output
+  <folder>\Smycky_doplneni_<time>\{Zprava.txt, _zaloha, k_poslechu, hledac_log.txt}; tones without a loop are not searched
+  (I_BEZ_SMYCKY). MEASURED in memory on Davka2026_12_samplyPuv (ab_test.py <tree> <n> any|one|few [keep]): 40 random tones - loops per
+  tone old 1: 3, 2: 7, 3: 6, 4: 23, 5: 1 -> new 2: 1, 4: 39; mean length 3.45 -> 4.13 s; sustain covered 62 -> 77 %; in 10 of 40 the
+  worst new loop scores slightly worse than the worst old one (0.0001-0.0011; 1.12-1.25 x the tone's best, one 1.51 x) = the price of
+  length and spread; 30 one-loop tones: 13 with one loop -> 7 (reeds whose good candidates all lie within the distance rules of each
+  other), none worse; 6.6 s a tone on one core. RUN on scratch copies (3 stop folders, 169 tones): DOPLN dry = no file changed; real =
+  41 tones to 4 loops (73 loops), sound and other chunks identical, backups equal the originals, no isolated loop, second run
+  changes nothing; 9_Smycky01 old then new = "doplneni" phase 40 tones, 29 files changed, third run nothing. Listening files of that
+  trial: F:\temp\smycky_zkouska_20261217. NOT run: anything on his real trees or package 003133 (his to run), listening, the
+  cyklus.py flow as a whole, diskontinuity.py with 092, a stereo file, Hauptwerk loading the result.  17 Dec 2026 (third round, his remarks on the trial): (1) LISTENING FILES - he listens to WHOLE TONES WITH THE LOOP IN THE smpl CHUNK
+  (as cyklus.py's k_poslechu\malo_smycek), never to a rendered snippet ("zadne smycky tam nejsou"): smycky_doplneni.py now writes
+  k_poslechu\nove_smycky (the tone with ONLY that new loop), \hledac_by_vyradil (an existing loop under the finder's -0.09, score in
+  the name; file left as it was), \stavajici_nesedi (existing loop >= SUSPECT_MULTIPLIER 4 x worse than the tone's best refined
+  score; reported "! NESEDI", never changed). A TRIAL = FEW TONES FROM MANY STOPS (his rule): make_trial.py <package> <scratch> copies
+  <= 2 tones with 1-3 loops from every stop folder of 19\IV_Man, 23, 24, 25 (93 stops, 185 tones): 229 loops added in 155 tones, 147
+  to 4 loops, sound unchanged, none isolated; listening set F:\temp\smycky_zkouska2_20261217 (134 files, one tone from each of 90
+  stops, + 18 stavajici_nesedi). (2) FOUND: EXISTING LOOPS THAT DO NOT FIT THE SOUND - scan_misfit.py <package> <report> <groups>
+  (refined score as written > 0.03 and >= 4 x the score with the end moved within one period): 742 loops in 352 tones of 5493
+  (18 821 loops) in 19\IV_Man, 23, 24, 25; 305 of the tones in _Upraveno folders (+ NoVe_Principal8_Slozeny 24); list
+  F:\temp\smycky_nesedi_003133.txt. Checked on five tones (suspect_src.py): the SAME loop points fit in the plain stop folder
+  (score 0.005-0.02) and not in its _Upraveno copy (0.05-0.18; the end moved by tens to hundreds of samples -> 0.004-0.012), already
+  in the 14 Dec tree = before the bake: Upraveno (Srovnej Voicing) takes the loops over while its sound no longer matches them, and
+  the finder's check of taken-over loops (-0.09 over 50 ms before the points) lets them pass. WHY the Upraveno sound drifts was not
+  examined. (3) HIS QUESTION "a better logic than relative to the best loop?" + his remark that a loop can also be bad INSIDE
+  (a blemish that sounds repetitive). TRIED AND NOT PROPOSED: scores as multiples of the tone's own floor (seams a few periods apart,
+  floor_test.py): spread over 185 tones 4.0 x against 4.1 x raw - no tighter scale. MEASURED: raw refined scores of the 229 added
+  loops 0.005 (10 %) - 0.015 (90 %), max 0.029 over 90 stops = his RMS normalisation already makes raw scores comparable. PROPOSED
+  (nothing coded): two absolute anchors beside the 1.6 x rule (below G always great, above Z never), set by his ears from a listening
+  set ordered by score; an "event inside the loop" check (his diskontinuity.py detector); the same bar for existing loops; a repair of
+  the 742 by moving the end to the nearest fitting place.  17 Dec 2026 (fourth round): HIS RULE FOR LOOP LENGTH - "cim delsi, tim lepsi"; a loop should be at least a THIRD of the file's length
+  (long = about 4 s and more); short loops (under 2.5 s) only where no great long loop exists; in the listening set he found NO
+  outright bad loop (so the 1.6 x bar stands). findloops092: LONG_LOOP_SHARE 1/3 (long_enough = max(MINIMAL_LOOP_LENGTH, share x file
+  length)), tiers in order long-preferred, long-within-bar, short-preferred, short-within-bar; the first loop of a tone = the best
+  score among the LONG great ones (no longer the tone's best loop whatever its length); SHORT_LOOPS_UP_TO 2 = a short loop is added
+  only while the tone has fewer than two loops (my reading of "skoro nechceme"; a constant). MEASURED (len_test.py <package> <groups>:
+  one tone from each of 66 stop folders, first search, in memory): loops under 2.5 s 19 % -> 8 %, at least a third of the file
+  63 % -> 94 %, median 3.50 -> 4.40 s, score 90 % 0.0130 -> 0.0132, max 0.0260 both; loops 249 -> 236, tones with 4 loops 59 -> 51;
+  5 of 66 tones have no long loop within the bar. The absolute anchor (0.015) tried in the same run: 3 more loops - NOT put in.
+  Trial on copies (185 tones, 93 stops): 217 loops added, 10 under 2.5 s, median 4.34 s, sound unchanged, none isolated; listening
+  set F:\temp\smycky_zkouska3_20261217 (132 files, 88 stops; zkouska2 is the set before the length rule). Still open, his word:
+  event inside the loop, the bar for taken-over loops, repair of the 742 misfit loops.  17 Dec 2026: on his word ("nechapu, co by na nich melo nesedet") listening PAIRS of misfit loops: %TEMP%\loopcheck\sample_misfit.py <package> <out> <groups> -> F:\temp\smycky_nesedi_poslech_20261217 (the worst loop of each of 51 folders + the 15 mildest; per loop file A = the loop as written, B = the same loop with its end moved to the fitting place; whole tones with one loop; Seznam.txt). Whether the misfit is AUDIBLE is his to say - nothing repaired.
+  17 Dec 2026 (fifth round): HIS RULES - a loop is judged ONLY as it plays WITH THE 50 ms CROSSFADE ("smycka bez crossfadu nas
+  nezajima"); many of my "misfit" loops sound fine to him, some do not -> the fit score alone decides nothing; the only way is a
+  quick listening tool with a one-click verdict. BUILT: D:\rr\pythonScripts\Suche_samply_cyklus\POSLECH_SMYCEK.py (tkinter +
+  sounddevice, winsound fallback): every loop of every WAV under a folder (random order, seeded by the folder's name), plays 1 s
+  before the loop's end, the jump with LibreOrgan's own splice (last 50 ms before the end blended linearly with the sound before
+  the start; SamplerEngine.cpp finaliseLoops / kind 2), 1.5 s from the start, 0.35 s pause, repeating; DOBRA (D, right) / SPATNA
+  (S, left) = verdict + stop + next; space again, Backspace one back, P skip, Esc silence; verdicts in <folder>\Hodnoceni_smycek.csv
+  (soubor;smycka;zacatek;konec;verdikt;skore;cas - skore = the finder's 50 ms measure, not shown while listening), resumed at the
+  next start; samples never touched. Tested with playback stubbed (seam of a periodic tone continuous, window logic, CSV, back,
+  skip, resume; output device opens: "Analog (5+6) (RME Fireface UCX)"); NOT heard, no real mouse. RATING SET:
+  %TEMP%\loopcheck\make_rating_set.py <package> <out> <groups> -> F:\temp\smycky_k_hodnoceni_20261217 = 180 loops, 20 from each of nine
+  score bands (0-0.006 ... > 0.12), every band from 20 different stops, whole tones with one loop, NEUTRAL names; the app is copied
+  there. Loops by score in 19\IV_Man, 23, 24, 25 (18 818): < 0.015: 13 930, 0.015-0.03: 3 143, > 0.03: 1 745. NEXT, when his
+  Hodnoceni_smycek.csv exists: verdict against score (and against a crossfade-aware measure computed from the same files) -> the
+  absolute anchors / the bar for taken-over loops.  17 Dec 2026 (sixth round): POSLECH_SMYCEK.py REWORKED on his words ("to human nemuze poslouchat": never a snippet that ends and starts again): the loop plays ENDLESSLY like a player - looped() = one round of the loop with LibreOrgan's 50 ms splice baked in, sounddevice OutputStream callback reading it in a circle, start 1 s before the loop's end with a 30 ms fade-in; a lamp lights 0.18 s when the SOUND passes the return point (callback notes outputBufferDacTime, the window compares with stream.time; tick box to switch it off); a click on SPATNA at the moment the blemish sounds stores where the loop was (heard_now: CSV misto_s = second in the file, po_svu_s = seconds after the return point) so a fault of the seam can be told from a blemish inside the sample. Tested: round of a periodic tone exact, the real device with a SILENT buffer (lamp times 1.2 s apart as the round, place heard advancing), window logic with the player stubbed. NOT heard, no real mouse. Copy beside the rating set F:\temp\smycky_k_hodnoceni_20261217.
+  17 Dec 2026 (seventh round): HIS 312 VERDICTS (three Hodnoceni_smycek.csv: rating set 180, nejhorsi_ze_slozky 102, nejmirnejsi
+  30; 97 bad) analysed by %TEMP%\loopcheck\verdicts.py <folders> (table verdicts_table.csv). HIS REMARKS: in bass tones what counts
+  is how the NOISE crossfades ("smrknuti" in the crossfade); in tones shaky by themselves even a bad loop is hidden. MEASURED:
+  bad share by fit score: < 0.03: 20 of 165 (12 %); 0.03-0.045 24 %; 0.045-0.07 36 %; 0.07-0.12 45 %; > 0.12 84 %. How well a measure
+  tells bad from good (AUC): fit 0.81 (bass < 130 Hz 0.67, treble 0.89); fit / the tone's own unrest (median seam score a few periods
+  apart) 0.85; step of the NOISE band (high-pass max(2.5 kHz, 12 f0)) level in the simulated 50 ms crossfade relative to its own
+  wobble 0.87 (bass 0.86); broadband level step 0.67; unrest alone 0.34 (= shaky tones are called bad LESS); loop length 0.48.
+  Fit > 0.03: calm tones 66 % bad, shaky 38 %; by fit / unrest: 0-1 11 %, 1-2 20 %, 2-4 33 %, 4-8 42 %, > 8 86 %. Well-fitting
+  loops (fit < 0.03) called bad: 6 of 18 under 130 Hz, 13 of 72 at 130-520 Hz, 1 of 75 above; among those under 520 Hz the bad
+  share follows the noise dip: < 1 dB 1 of 26, >= 1.5 dB 15 of 49; all 15 bad ones with fit < 0.015 have no broadband level step
+  (0.1-0.8 dB) and a noise dip of 1.4-3.1 dB = the linear crossfade of uncorrelated noise (3 dB at most by theory) - a property of
+  the PLAYER's splice, not of the loop points. PAIRS (66): A bad 40, B (end moved) bad 9; A bad -> B good 33, both good 24, both bad
+  7, A good -> B bad 2. CLICK PLACE: 87 of 97 bad clicks fall 0.25-1 s after the return point, but the good ones are clicked at a
+  median 0.74 s too - the click time tells nothing here. Best single thresholds (fitted on the same data): fit > 0.088 255 / 312,
+  fit / unrest > 7.7 259, noise step / wobble > 1.65 259; the pair 266 / 312. PROPOSED (his word): repair of taken-over loops with fit
+  / unrest above a limit by moving the end; a noise-dip criterion among the great candidates for tones under ~520 Hz; idea for
+  LibreOrgan: a shorter splice for loops whose waveform fits (crossfadeFrames is per loop already) - not examined.  17 Dec 2026 (eighth round, his order: finder + top-up script to follow the listening findings; "pak dej vedet, dam opravit-doplnit
+  smycky do samplu" = HE runs it on his samples): findloops092 - `tone_unrest` (median refined score between places ~40 ms apart),
+  `loop_fit`, `repair_loop_end` (end within +-1.05 periods, <= 600 samples; of the places within 10 % of the best the SMALLEST
+  shift), `noise_dips` (high-pass max(2.5 kHz, 12 f0) of the whole tone once; level in frames of max(20 ms, 2 periods) through the
+  simulated 50 ms splice against the median of 0.4 s around); process_wav_file: f0 from the smpl chunk; an accepted old loop with
+  fit > MISFIT_RATIO 2 x unrest gets its end moved when that improves the fit >= REPAIR_GAIN 4 x ("Repaired old loop N: end a -> b
+  (+d samples), score x -> y"), an unrepairable one above MISFIT_REPORT_RATIO 4 x is logged "Misfit old loop N"; a repaired file is
+  rewritten; filter_loops(..., f0=None): for f0 < NOISE_RULE_BELOW_HZ 520 the candidates carry their noise dip, tiers = noise class
+  (<= NOISE_DIP_OK_DB 1.0, <= NOISE_DIP_LIMIT_DB 1.5, above = only while the tone has < NOISY_LOOPS_UP_TO 2 loops) x long / short
+  (short only < SHORT_LOOPS_UP_TO) x preferred / bar. smycky_doplneni.py: EVERY tone with a loop is a job (tones with 4 loops are
+  checked and repaired, no search), reads the finder's "Repaired" / "Misfit" lines, listening folders nove_smycky, opravene_smycky,
+  stavajici_nesedi, hledac_by_vyradil; report lists only tones where something happened or that have < 4 loops. 9_Smycky01:
+  HLEDAC '092b', every finished tone with loops that this finder has not seen is revisited once. MEASURED (len_test.py, 66 stops, 59
+  tones under 520 Hz, first search): selected loops with a noise dip > 1.5 dB 33 % -> 3 %, <= 1 dB 58 % -> 81 %; loops 229 -> 217,
+  tones with 4 loops 55 -> 49, nine tones end with 2 (stops whose every candidate dips: gedakt8, travFl4 ...); lengths and scores
+  unchanged (median 4.3 s, 90 % 0.0127). TRIAL on copies (make_trial2.py: from each of 93 stops a tone with 1-3 loops, one with a
+  misfit loop, one with 4; 229 tones; e2e_check2.py): dry = nothing changed; real = 101 loops added in 78 tones, 90 old loops
+  repaired in 43 tones, sound / other chunks / tuning identical, no old loop lost, none isolated, second run changes nothing; 3
+  tones left untouched because the finder would drop a loop (7 listening copies); 9_Smycky01 old-then-new: 199 tones revisited,
+  77 repaired, 57 added, third run nothing. NOT done: a blemish INSIDE the loop (the click times told nothing); nothing run on his
+  trees or the package.
+  TO-DO FOR LIBREORGAN (his word, 17 Dec 2026: "pro libre organ si dej crossfade smycek do to-do"): THE LOOP SPLICE. Measured on his
+  312 verdicts: the linear 50 ms splice (finaliseLoops crossfadeFrames, renderVoiceSpans kind 2) keeps the level of the periodic
+  part but lets the uncorrelated NOISE band dip by up to 3 dB in the middle = an audible "smrknuti" on tones under ~520 Hz (15 of 15
+  well-fitting loops he called bad had it: noise dip 1.4-3.1 dB, broadband step 0.1-0.8 dB). Ideas, none examined: a shorter splice
+  for loops whose waveform fits (crossfadeFrames is per loop already; the fit could be measured at load like the retune's fitLoop),
+  or a splice law per band (linear for the harmonic band, equal power for the noise band). Measure with his rated files
+  (F:\temp\smycky_k_hodnoceni_20261217 + Hodnoceni_smycek.csv, %TEMP%\loopcheck\verdicts.py) before changing anything.
+  0.9.182 (17 Dec 2026, his "003133\24\02-suchy_-HW_GemsHorn8_Upraveno\055-G_fill.wav ... 54 nemá žádný kaz, ale 55 má obří
+  kaz ... Najdi všechny, řekni proč, oprav LibreOrgan, oprav ty filled"; LOCAL commit, NOT pushed - his word): A BREAK OF THE
+  WAVEFORM AT THE FIRST LOOP'S START OF A FILLED PIPE MADE DOWNWARDS. MEASURED (%TEMP%\loopcheck\blemish.py <wav> = the
+  mismatch of the sound against itself one period later, per 2 ms; fill_scan.py / fill_join.py <package> <groups> = the same
+  at the join of every "_fill" file): 055-G_fill has 18-22 x the median at 2.035-2.050 s, exactly where loop 3 starts
+  (2.041 s); of the 424 fills of 19\IV_Man, 23, 24, 25 it is the ONLY one (list F:\temp\fill_zlomy_003133.txt; 9 reeds at
+  3-5 x continue in phase = their own unrest). REPRODUCED with the engine (0.9.181 `--selftest F:\temp\gems_test\tree`,
+  ORGAN_SELFTEST_RENDER "GemsHorn|55|0|<out>|0|127|pure": out.copy.wav has the same break; pipe 55 = 56 one semitone DOWN)
+  and by a line-by-line port (wsola_port.py). THE CAUSE: `wsolaResize` (the "timing kept" step that lays the attack of a
+  downward copy out again, window 3 periods, hop half) - `reference = jlimit(0, inFrames - window, previous + hop)`: the
+  reference (where the previous window would CONTINUE) is only read over one hop, but it was held back by a whole window
+  from the end of the laid-out piece; for the LAST window before the join (the piece ends at the first loop's start) the
+  true continuation 100939 was cut to 100920, the search found "a perfect match" there (1.0000) and two windows 19 frames =
+  28 degrees of the fundamental apart were blended. Chance: it needs the windows' drift to run past the piece's end by
+  a fraction of a period. In the code since the timing step exists (0.8.49) - in the memory of every organ with filled
+  pipes made downwards, and in baked fills. FIX: the reference may reach `inFrames - hop` (then the window one period
+  earlier is taken, match 0.9998); copyParametersKey "v9" (every cached copy built once more). AFTER: the copy of pipe 55
+  has 0.004-0.017 at 2.038-2.046 s (was up to 0.65), the largest mismatch of the whole copy 2.8 x the median; self-test
+  82 lines / 36 OK / 0 WRONG (baseline %TEMP%\retune_survey\selftest_0182.txt), kerneltest exit 0. THE FILE IN THE PACKAGE
+  REPAIRED on his order (%TEMP%\loopcheck\oprav_fill_zlom.py <file> <backup root> dry|write: a break counts only when the
+  sound behind it stands >= max(3 frames, 2 % of the period) out of phase; 24.3 ms rebuilt from the periodic continuation,
+  everything behind moved by -18 frames, the loop points behind moved, loop ends fitted): 1 262 830 -> 1 262 776 bytes,
+  loop 3's seam 0.159 -> 0.019, pitch within 0.1 c of the chunk; the original in F:\temp\fill_oprava_zaloha\<path>. Its
+  release file was not touched. NOT run: the GUI, a re-bake, Linux / macOS, by ear. RULE: a written fill is measured against
+  itself one period later (blemish.py) before it is called clean - the spectrum checks of 0.9.181 could not see a break
+  of 24 ms.
