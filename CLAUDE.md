@@ -9177,8 +9177,44 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   no log line. PROPOSED: the table with the MOST votes wins when it has at least a third of them and more than the
   next one (base and selected alike after an import), and the vote is always logged with its figures; no clear
   winner -> a Messages note.
+  0.9.186 = THAT, ON HIS WORD ("ano, udělej a dej na gitHub. Nedělej žádné regresy ani bugy!"): commit 4599af4, tag
+  v0.9.186 pushed, CI watched. autoDetectBaseTemperament: `imported` (= selectDetectedTemperament at entry) && the
+  most votes (>= a third, > the next table) acts like two thirds; every other load keeps the two-thirds rule; log
+  "Temperament vote: X (rotation r) W of T rank(s), next Y S - two thirds agree / the most votes, taken for the
+  imported organ / the ranks disagree, nothing is changed"; no winner at an import -> log + a Messages note
+  "Temperament". RUN: Krzeszow import with Equal selected before -> "Base temperament set ... Ordinaire (rotation 10),
+  23 of 47", "Temperament of the imported organ: Ordinaire selected (it was Equal)", file saved base / selected
+  Ordinaire; an ORDINARY load of a saved copy with Equal / Equal in the file -> "the ranks disagree, nothing is
+  changed", Equal / Equal stays; kerneltest 0. His running 0.9.185 instance was closed in order (CloseMainWindow) for
+  the tests. NOT run: an import where no table leads (the Messages note), Linux / macOS.
+  WIND, HIS QUESTION OF THE SAME HOUR (answered, NOTHING coded): "horní píšťaly se všechny rozlaďují přibližně stejně
+  ... furt jakž takž ladí ... některé píšťaly by se měly rozlaďovat jen malinko, jiné tak jak dnes". FROM THE CODE
+  (startRank ~7952-7970, renderRoute ~8836): a pipe's share of the sag = one of 16 variations (0.80..1.20, by the
+  pipe's hash) x a stable random factor 0.55..1.45 (hash of pipe, stop's folderHash, division) x ratio ^ octaves of
+  the key - i.e. 0.44..1.74 on one key, crowded around 1, all in the same direction and at the same moment; at a sag
+  of 5 c two pipes differ by ~1.5 c. `git log -S`: both lines unchanged since the folder rename (0.9.0); what DID go,
+  on his orders: 0.9.66 the perspectives of ONE pipe sag alike (stop's hash), 0.9.72 no phase per perspective - no
+  regression between pipes. PROPOSED: a share of the pipes (setting, by the pipe's stable hash, every perspective
+  alike) hardly follows the sag (factor 0.05..0.25), the rest as today.
   CI v0.9.183: three attempts, the Intel macOS job never got a runner (cancelled, no runner, no step), every other
   job green, the release job skipped - NO release of 0.9.183 (the newest release is v0.9.181).
   NOT run for 0.9.183: a release copy out of the ENGINE (the self-test render writes
   the attack copy alone; the release rule is checked in the Python twin), the phase-vocoder method, a wet set
   (Billerbeck, Chemnitz, Frankfurt), the GUI, a bake, by ear, Linux / macOS; the price in build time of the copies.
+  0.9.187 (17 Dec 2026, his answer to the wind proposal: "nové nastavení je asi zbytečné. Prostě dej nový podíl
+  0.05-1.74 nebo jak to je, aby se prostě spread udělal větší ... Totéž hlasitost"; LOCAL commit, NOT pushed - his
+  word): NO SETTING - the pipe's stable random share of the sag (startRank, `randomFactor`) is 0.05..1.95 (was
+  0.55..1.45; mean 1 kept so the depth as a whole stays; the level change uses the same windKeyScale already).
+  Dev: ORGAN_WIND_SPREAD_OLD=1 = the old shares (A / B in one build); ORGAN_TEST_RECORD_KEYS="<ms>:<key>,<key>;<ms>:
+  <key>" = further keys of the same division pressed that long after ORGAN_TEST_RECORD's key and released with it
+  (test_0127b.ps1's -Env splits at ";" - set this variable in the calling shell instead). MEASURED (Rural copy with
+  division I depth 12 c, oscillations 0, coupling and random tuning off, windOneStopShare 1.0; Principal 8, chord
+  70 72 74 76 78 79 81 held, bass key 37 struck 7 s later; %TEMP%\loopcheck\wind_spread.py <wav> 4:7.5 11:16 <keys> =
+  each pipe's pitch before / after): old 5.0..14.0 c (mean 8.5, mean gap between two pipes 4.3 c), new 1.2..17.3 c
+  (mean 8.2, mean gap 8.0 c, widest 16.1 c). TEST LESSONS OF THE WIND: only the FIRST FOUR held keys <= 69 count for
+  the steady sag (`influentialNotes`) - a chord of keys 60-69 held first takes the slots and a bass key struck later
+  does NOTHING (my first run: 0.0 c); keys >= 70 take no slot; one 8' stop alone gives only "one stop share" (20 %) of
+  the depth. So "the upper pipes detune about equally" was 4.3 c of mean gap at a 6 c sag in this test, not 1.5 c as I
+  had told him from the arithmetic without the key's octave factor. Self-test 82 lines / 36 OK / 0 WRONG (baseline
+  %TEMP%\retune_survey\selftest_0187.txt), kerneltest 0. NOT run: by ear, a real organ, Linux / macOS.
+  CI: v0.9.185's run was cancelled by the newer tag (no release of it); v0.9.186's result - read the watch.

@@ -2903,9 +2903,24 @@ void Voicer::rebuildUI(juce::Component& container, juce::Viewport& viewport)
                             juce::Timer::callAfterDelay(800, [eng, manual, key, velocity, seconds, file, step]
                             {
                                 eng->noteOn(key, velocity, manual);
-                                juce::Timer::callAfterDelay((int)(seconds * 1000.0), [eng, manual, key, file, step]
+                                // ORGAN_TEST_RECORD_KEYS="<ms>:<key>,<key>;<ms>:<key>" (0.9.187): further keys of the same division pressed
+                                // that many ms after the key and released with it - a held chord, a bass key struck into it.
+                                auto alsoHeld = std::make_shared<std::vector<int>>();
+                                if (const char* more = std::getenv("ORGAN_TEST_RECORD_KEYS"))
+                                    for (const auto& group : juce::StringArray::fromTokens(juce::String(more), ";", ""))
+                                    {
+                                        const int after = group.upToFirstOccurrenceOf(":", false, false).getIntValue();
+                                        for (const auto& text : juce::StringArray::fromTokens(group.fromFirstOccurrenceOf(":", false, false), ",", ""))
+                                        {
+                                            const int other = juce::jlimit(0, 127, text.getIntValue());
+                                            alsoHeld->push_back(other);
+                                            juce::Timer::callAfterDelay(juce::jmax(1, after), [eng, manual, other, velocity] { eng->noteOn(other, velocity, manual); });
+                                        }
+                                    }
+                                juce::Timer::callAfterDelay((int)(seconds * 1000.0), [eng, manual, key, file, step, alsoHeld]
                                 {
                                     eng->noteOff(key, manual);
+                                    for (const int other : *alsoHeld) eng->noteOff(other, manual);
                                     juce::Timer::callAfterDelay(1500, [eng, file, step]
                                     {
                                         eng->stopRecording();

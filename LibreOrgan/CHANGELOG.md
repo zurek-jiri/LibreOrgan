@@ -12,6 +12,16 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.187] - 2026-12-17
+
+### Changed
+- **Wind model: the pipes follow a sag far more unevenly.** Every pipe has its own fixed share of the sag; the
+  shares lay between 0.55 and 1.45 of it, so a held chord sank almost as one and stayed in tune with itself. They
+  now lie between 0.05 and 1.95: some pipes hardly move, others sink nearly twice as far, and a chord held through
+  a sag goes out of tune as on a real wind chest. The level change of the sag follows the same share. The average
+  is the same, so the depth as a whole is what it was; which pipe gets which share is as stable as before, and
+  every perspective of a pipe gets the same.
+
 ## [0.9.186] - 2026-12-17
 
 ### Fixed

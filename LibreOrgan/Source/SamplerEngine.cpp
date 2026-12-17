@@ -7961,7 +7961,11 @@ struct SamplerEngine::Impl
                     // move as one) and more for small, high pipes than for large ones.
                     {
                         windHash *= 0x27d4eb2fu; windHash ^= windHash >> 15;
-                        const float randomFactor = 0.55f + 0.9f * (float)(windHash & 1023u) / 1023.0f;   // 0.55 .. 1.45
+                        // 0.9.187 (the user: a held chord stayed in tune while it sagged): 0.05 .. 1.95, was 0.55 .. 1.45 -
+                        // some pipes hardly follow the sag, others nearly twice; the mean stays 1, so the depth as a whole is the same.
+                        static const bool oldSpread = std::getenv("ORGAN_WIND_SPREAD_OLD") != nullptr;   // dev: the shares as before, for a comparison
+                        const float randomShare = (float)(windHash & 1023u) / 1023.0f;
+                        const float randomFactor = oldSpread ? 0.55f + 0.9f * randomShare : 0.05f + 1.9f * randomShare;
                         // 0.9.67: the ratio per octave of the KEY from c1 = 60 (the setting "Wind: sag ratio per octave",
                         // 1.3 by default: key 36 0.46, key 84 1.69; 0.9.68: the key, not the sounding pitch - the user);
                         // it scales the pitch, the level and the filter share.
