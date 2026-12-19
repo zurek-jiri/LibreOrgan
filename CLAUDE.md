@@ -9217,4 +9217,54 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   the depth. So "the upper pipes detune about equally" was 4.3 c of mean gap at a 6 c sag in this test, not 1.5 c as I
   had told him from the arithmetic without the key's octave factor. Self-test 82 lines / 36 OK / 0 WRONG (baseline
   %TEMP%\retune_survey\selftest_0187.txt), kerneltest 0. NOT run: by ear, a real organ, Linux / macOS.
-  CI: v0.9.185's run was cancelled by the newer tag (no release of it); v0.9.186's result - read the watch.
+  CI: v0.9.185's run was cancelled by the newer tag (no release of it); v0.9.186 the same (cancelled by v0.9.187).
+  v0.9.187 RELEASED on his word "gitHub": commit 1716e2d, CI green on all five at the first attempt, five archives,
+  Intel mac "late symbols: 0".
+  18 Dec 2026, NOT LibreOrgan code - HIS GENERATOR DATABASE E:\db\Db\3133_SucheSamply\SP_Eclectic.mdb checked after his
+  moves of stops between divisions (tools in %TEMP%\mdbcheck: dump.ps1 = every table to CSV through the 32-BIT
+  PowerShell C:\Windows\SysWOW64\...\powershell.exe + Microsoft.Jet.OLEDB.4.0 - the 64-bit one has no provider;
+  check.py, diff.py <csv> <csv of a backup>, pozice.py, more.py; always on a COPY). RULES OF A DIVISION (his): every
+  rank's ranks.Tremolo = the division's tremulant (Pos 20, HW 21, OW 19, BrW 18; pedal, chamades, bells / harp /
+  Glockenspiel none), ParameterSetZaluz in the division's ten (Pos 50-59, HW 20-29, OW 0-9, BrW 30-39, Cham 40-49;
+  the five pedal "(Sw)" stops with OW's 0 / 1 are RIGHT), NonPhotoPage = division + 1, StopXPos / StopYPos on the
+  grid 40 + 227 n / 40 + 47 n without two stops in one cell, the name's first word = P / 1..5, and PoziceZ = the
+  division's WIND COMPARTMENT (VBA PsaniiZvuku ~650: WindSource = PoziceZ x 100; Ped 1.1, Pos 2.1, HW 3.1, OW 4.1,
+  BrW 5.1, Cham 6.1) - "poloha píšťal musí odpovídat divizi". PoziceY (depth, 6 + Y) and PoziceScale (width of the
+  pipe row) have a usual value per division (Ped 4 / 3, Pos 0 / 1, HW 4 / 2, OW 6 / 2, BrW 3 / 1, Cham 1 / 1) and
+  deliberate others (bells, some HW stops at Y 6). WRITTEN on his order (backup
+  SP_Eclectic_pred_PolohaPistal_20261218.mdb; 30 UPDATEs in one Jet transaction from a plain SQL file): PoziceZ of 30
+  stops set to their division's; the stops that carried another division's whole usual position (14 HW reeds from
+  the chamades, the two Krummhorns from BrW, OW Cornet |09 and Horn 16, six BrW toys, P Nachthorn 2) got their new
+  division's Y and scale too; the four bell stops (#106, #107, #109, #154) and Trem HW (#21) got the compartment
+  alone. LESSONS: in that 32-bit PowerShell `Get-Content -Raw | ConvertFrom-Json` returned a STRING of spaces for a
+  JSON array - hand the statements over as plain text lines; `| Select-Object -First 1` after a script call stops the
+  script (the dump wrote one table).
+  THE SAME DAY, his order: the drawstop's label without the manual's mark, the rank names with it. The label text is
+  made in ONE place: Form_Organ ~718 `CleanJmeno = CleanRejJm(RejJm(i))` -> MkTxt (font code by length: GetJmCode);
+  `CleanRejJm` (module Procedury) cuts "|..." and a leading "XX" - it got an ElseIf: a name whose first character is
+  "P" or 1-9 and whose second is a space loses those two characters. Stop, rank and switch names are made from the
+  whole Jmeno elsewhere (untouched). Written into the live VBA through Access COM (the schweb.ps1 way: the old block
+  compared line by line, DeleteLines / InsertLines, RunCommand(126), IsCompiled true; %TEMP%\mdbcheck\label.ps1 <mdb>
+  -Write, tried on a copy first; `$acc.Run("CleanRejJm", [ref]$text)` runs the function for a check); backup
+  SP_Eclectic_pred_PopisekBezManualu_20261218.mdb. NOT generated (his to run). The VBA modules as text:
+  %TEMP%\mdbcheck\vba\*.bas. UNUSED SAMPLE FOLDERS: %TEMP%\mdbcheck\unused.py + unused3.py ->
+  E:\db\Db\3133_SucheSamply\NevyuziteAdresareSamplu_003133.txt (a folder with WAV files that no ranks.DirName, no
+  ZvukIn / ZvukOut and not the generator's code names - the code itself uses ruchy\ped_suchy, ruchy\kl1..5_suchy,
+  ruchy\mech; rel* / trem / atk counted to their folder): 49 folders, 6082 WAV, 2.97 GB.
+  19 Dec 2026, HIS QUESTION (answered with measurements + a proposal, NOTHING coded - his word): "filled pipes made downwards
+  click at the key release on dry sets; NovaVes.json, Principal 8". MEASURED: test tree F:\temp\lupe_test\tree\Principal8 (copy of
+  F:\Suchy_rejstrik\Kobrle_23komplet\NovaVes\Principal8: files 044-089, releases rel99999 of 110 ms each; keys 36-43 are filled),
+  render_key.ps1 -Key 36 -Stop Principal -Opts pure with 0.9.176 / 181 / 182 / 183 / 187, %TEMP%\lupe\rel_look.py + ends.py: the
+  release lasts 61 ms after the key; its last 5 ms peak 39 dB under the held tone in 0.9.176 / 0.9.181 and 22 dB under it from
+  0.9.182 on (level per 5 ms -23 -25 -32 -49 -> -24 -30 -18 -42 = a burst at the release's end). AROSE IN 0.9.182: wsolaResize's
+  reference may reach inFrames - hop (my GemsHorn break fix) - the last, truncated windows of a laid-out RELEASE now pick a
+  phase-matching piece instead of repeating the same place half a period out of phase (which had cancelled it). THE OLDER ROOT
+  (since the timing step exists): the loop runs outPos up to outFrames with windows cut off at the output's end, so the end of a
+  laid-out release is never the release's end - it is the first half of a window read 40-80 ms BEFORE the input's end (window =
+  3 periods = 47 ms at 64 Hz against a 110-150 ms release); Python port %TEMP%\lupe\tail.py <release wav> <semitones>
+  <%TEMP%\loopcheck>: copy ends in sound 19-33 dB under its start in every version. Unheard on wet sets (the last 50 ms are
+  silence) and upwards (short periods). PROPOSED (prototyped in tail.py `proposed`, decays smoothly to zero, ends within one
+  period of the input's end): for whole-sample layouts only (positions == nullptr: releases, struck sounds; the attack-join call
+  untouched) the last window is a WHOLE window placed at outFrames - window, read within one period of inFrames - window at the
+  place that continues the previous window (reference = previous + the real output gap), weights divided where two windows
+  overlap by less than a hop; copyParametersKey v11. Not coded, not run in the engine, not by ear.

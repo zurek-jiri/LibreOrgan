@@ -12150,9 +12150,24 @@ namespace
             }
             return dot / std::sqrt(juce::jmax(1.0e-12, energy * refEnergy));
         };
-        int previous = 0;
+        // 0.9.188: A WHOLE SAMPLE (no 'positions': a release, a struck sound) ENDS WITH ITS OWN END. The loop below ran
+        // the output to its last frame with windows cut off there, so the laid-out sound ended with the first half
+        // of a window read one and a half to three periods BEFORE the input's end - at 64 Hz 40-80 ms before the end
+        // of a dry release that lasts 110-150 ms: the copy ended in sound, and since 0.9.182 (the piece chosen in
+        // phase, no longer cancelling itself) with a burst 12 dB over its own decay - a click at every key release
+        // of a filled pipe made downwards. The last window of a whole sample is now a WHOLE window laid at the
+        // output's end and read within one period of the input's end, where it continues the window before it; it
+        // stands less than a hop behind that window, so the weights are added up and divided where they exceed one.
+        // The join of an attack with its sustain ('positions' given) is laid out exactly as before.
+        const bool wholeSample = positions == nullptr;
+        const int lastPos = outFrames - window;
+        std::vector<float> weight;
+        if (wholeSample) weight.assign((size_t)outFrames, 0.0f);
+        int previous = 0, previousOut = 0;
         for (int k = 0, outPos = 0; outPos < outFrames; ++k, outPos += hop)
         {
+            const bool lastWindow = wholeSample && outPos >= lastPos;
+            if (lastWindow) outPos = lastPos;
             const int nominal = juce::jlimit(0, inFrames - window, (int)std::llround((double)outPos * scale));
             int best = nominal;
             if (k > 0)
@@ -12165,7 +12180,7 @@ namespace
                 // candidate equal to it won with a perfect score, and two windows a fraction of a period apart were
                 // blended - a break of the waveform right at the first loop's start (a filled GemsHorn 8 pipe: 19
                 // frames = 28 degrees of the fundamental, 140 of its fifth harmonic, at every pass of that loop).
-                const int reference = juce::jlimit(0, juce::jmax(0, inFrames - hop), previous + hop);
+                const int reference = juce::jlimit(0, juce::jmax(0, inFrames - hop), previous + (wholeSample ? outPos - previousOut : hop));
                 const int lo = juce::jmax(0, nominal - seek), hi = juce::jmin(inFrames - window, nominal + seek);
                 const int step = juce::jmax(1, seek / 48);
                 double bestScore = -2.0;
@@ -12185,6 +12200,7 @@ namespace
                 }
             }
             previous = best;
+            previousOut = outPos;
             if (positions != nullptr) positions->push_back({ outPos, best });
             // The first window starts at full weight: nothing fades the beginning in
             // (a release must begin as loud as the sustain it replaces, a chiff
@@ -12192,7 +12208,15 @@ namespace
             for (int ch = 0; ch < channels; ++ch)
                 for (int i = 0; i < window && outPos + i < outFrames; ++i)
                     out[(size_t)ch][(size_t)(outPos + i)] += (k == 0 && i < hop ? 1.0f : hann[(size_t)i]) * in[(size_t)ch][(size_t)(best + i)];
+            if (wholeSample)
+                for (int i = 0; i < window && outPos + i < outFrames; ++i)
+                    weight[(size_t)(outPos + i)] += (k == 0 && i < hop ? 1.0f : hann[(size_t)i]);
+            if (lastWindow) break;
         }
+        if (wholeSample)
+            for (int i = 0; i < outFrames; ++i)
+                if (weight[(size_t)i] > 1.0f)
+                    for (int ch = 0; ch < channels; ++ch) out[(size_t)ch][(size_t)i] /= weight[(size_t)i];
         return out;
     }
 
@@ -13365,7 +13389,8 @@ juce::String SamplerEngine::copyParametersKey() const
     // v8 (0.9.181): the copies' resampler blends its kernel rows (no comb of foreign lines under a high pipe).
     // v9 (0.9.182): the timing step no longer blends two windows out of phase at the join of attack and sustain.
     // v10 (0.9.183): windows of an even length; nothing under the copy's fundamental.
-    juce::String key = "v10;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
+    // v11 (0.9.188): a laid-out release ends with the release's own end (no burst at the end of a downward copy).
+    juce::String key = "v11;method=" + juce::String(method) + ";quality=" + juce::String(transposeQuality.load(std::memory_order_relaxed));
     if (method >= 1)
         key << ";loudness=" << (transposeKeepLoudness.load(std::memory_order_relaxed) ? 1 : 0);
     if (method == 1) key << ";release=" << juce::String(transposeReleaseLength.load(std::memory_order_relaxed), 3);

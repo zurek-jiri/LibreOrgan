@@ -12,6 +12,19 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.188] - 2026-12-19
+
+### Fixed
+- **A filled pipe made downwards clicked when its key was released (dry sample sets with short releases).** The
+  release of such a pipe is brought to its length by laying it out in windows three periods long. The last windows
+  were cut off at the copy's end, so the copy never ended with the release's own end but with half a window taken
+  40 to 80 ms before it - in a bass pipe whose whole release lasts a tenth of a second that is still in full sound.
+  Since 0.9.182 that piece was no longer cancelled by itself and came as a burst 12 dB over the release's decay.
+  The last window of a release (and of a struck sound without loops) is now a whole window laid at the copy's end
+  and read from the end of the release, so the copy dies away as the recorded release does. The join of a filled
+  pipe's attack with its sustain is laid out as before. The copies kept in the filled-pipes cache are built once
+  more.
+
 ## [0.9.187] - 2026-12-17
 
 ### Changed
