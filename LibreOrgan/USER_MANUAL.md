@@ -1761,17 +1761,21 @@ The window shows it as it stands:
   it by its heading to where it stands - switches, continuous controllers,
   displays, signals, the keyboards, the colours. The dot in a card's heading
   is its device's; the sign at the heading's right folds the card to one
-  line; *Size* makes all cards compact.
+  line; *Size* makes all cards compact. Cards never lie over one another: a
+  card dropped on another stands at the nearest free place.
 
 Three modes (the button, or a right click; a click beside ends one). Outside
-them nothing moves:
+them nothing moves. The buttons that add hardware are always there and
+switch *Build the console* on by themselves:
 
 **Build the console** - the hardware of a custom device. *+ Switches ...*:
 say how many in a row and how many rows (or draw the shape on the free
 console), then press the switches one after another: each press fills the
 next place; a click on a waiting place skips it. On the card: *In a row*
-with - and +, the arrow counts by rows or by columns, *+ Learn more
-switches*; the red cross of a switch removes it, the cross in a heading the
+with - and + (counted by columns: *In a column*), the arrow counts by rows
+or by columns, *+ Learn more*; pull the card's right edge, bottom edge or
+corner and its switches are laid out to that shape; the red cross of a
+switch removes it, the cross in a heading the
 card; a switch is dragged to another place or card, or onto the free console,
 where it begins a card of its own. A double click on a heading names the
 card.
@@ -1811,8 +1815,10 @@ the switches hold is shown in pages (the device's < and >, or two switches
 with the functions *Page -* and *Page +*). For one organ you may put things
 elsewhere: drag a stop onto another switch, of any device; with Shift or the
 right button it stands there *as well*. The red cross takes it off its
-switch, a click on a free switch offers the list. *Automatic order* takes
-all that back.
+switch, a click on a free switch offers the list. A stop put on a switch
+that is marked for something else - another division - takes the mark with
+it: the switch holds that division's stops from then on. *Automatic order*
+takes the places back.
 
 **Learning on the organ's own console builds the hardware too.** Right-click
 a stop, a coupler, a combination, a swell - *Learn* - and press the switch
@@ -1823,6 +1829,11 @@ input is no device yet), holding what it was learned for, its LED answered.
 
 *List view...* shows the same hardware as lists - messages typed by hand,
 switches added by their numbers.
+
+*Save to a file ...* writes the whole description of the console into one
+file - a backup, or for another computer with the same console; *Load from
+a file ...* replaces what is described now with such a file (what was there
+is kept beside the settings as `MidiPanels before the last load.json`).
 
 **A switch never takes a key.** A switch that holds nothing passes its
 message on; a switch whose note is a key of a keyboard is ignored and marked
@@ -1843,8 +1854,11 @@ crescendo and the combination on another. *What changed last* shows what the
 player moved last - a swell, the crescendo, the combination, the bank;
 *Swell pedal moved last* any swell pedal. A click on the card's heading sets
 what kind of display it is and its number. A display sends nothing, so it is
-not learned: *Show the numbers* makes each one read its own number for six
-seconds.
+not learned: *Display numbers* makes each one read its own number for six
+seconds - on the hardware and on its card - and a line's menu does it for
+one display. The cards read what the displays would read also while the
+device has no MIDI out. A display of two lines has one colour for both: of
+the line that changed last.
 *Combination: the number alone* and *Bank: the number alone* are for
 displays that show nothing else; the combination reads as on the console -
 "314", and "31-" while no button of bank 31 is chosen yet.
@@ -1890,8 +1904,9 @@ ready" as the very first thing when the organ or the program goes. A relay
 or a lamp that listens to a switch instead has a card of its own (*+
 Signal*, of a custom device - for a relay on a MIDI output of its own, a
 custom device with that MIDI out alone): the first one of a device is its
-**Amplifiers** - click *sends*
-and write the switch as the other organ program of that console sends it,
+**Amplifiers** - it comes with `note 16 127`; click *sends* to choose
+another usual message or to
+write the switch as the other organ program of that console sends it,
 `note 5 99`: it goes on when everything is ready and off when the organ is
 unloaded or the program ends. Or write raw messages in hex, one for each
 moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further

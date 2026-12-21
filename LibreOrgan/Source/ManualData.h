@@ -1781,17 +1781,21 @@ static const char* const kManualText_part8 =
     "  it by its heading to where it stands - switches, continuous controllers,\n"
     "  displays, signals, the keyboards, the colours. The dot in a card's heading\n"
     "  is its device's; the sign at the heading's right folds the card to one\n"
-    "  line; *Size* makes all cards compact.\n"
+    "  line; *Size* makes all cards compact. Cards never lie over one another: a\n"
+    "  card dropped on another stands at the nearest free place.\n"
     "\n"
     "Three modes (the button, or a right click; a click beside ends one). Outside\n"
-    "them nothing moves:\n"
+    "them nothing moves. The buttons that add hardware are always there and\n"
+    "switch *Build the console* on by themselves:\n"
     "\n"
     "**Build the console** - the hardware of a custom device. *+ Switches ...*:\n"
     "say how many in a row and how many rows (or draw the shape on the free\n"
     "console), then press the switches one after another: each press fills the\n"
     "next place; a click on a waiting place skips it. On the card: *In a row*\n"
-    "with - and +, the arrow counts by rows or by columns, *+ Learn more\n"
-    "switches*; the red cross of a switch removes it, the cross in a heading the\n"
+    "with - and + (counted by columns: *In a column*), the arrow counts by rows\n"
+    "or by columns, *+ Learn more*; pull the card's right edge, bottom edge or\n"
+    "corner and its switches are laid out to that shape; the red cross of a\n"
+    "switch removes it, the cross in a heading the\n"
     "card; a switch is dragged to another place or card, or onto the free console,\n"
     "where it begins a card of its own. A double click on a heading names the\n"
     "card.\n"
@@ -1814,12 +1818,12 @@ static const char* const kManualText_part8 =
     "shape; Shift adds, a click takes one - release, and choose: the stops and\n"
     "tremulant of a division, the couplers of a keyboard, the combinations 0, 1,\n"
     "2 ... (or going on after the ones the device has), the\n"
+    ;
+static const char* const kManualText_part9 =
     "[divisional combinations](#divisional-combinations) of a division, the\n"
     "functions (Set, Cancel, <<, >>, the bank, Tutti, the pages, HR), tremulants,\n"
     "noises, anything, nothing - and whether *each press flips* (buttons that\n"
     "send presses only). The marked switches get an outline and the colour of\n"
-    ;
-static const char* const kManualText_part9 =
     "what they hold, with a small tag; a card may hold several things. The box\n"
     "**Holds** in a card's heading marks all its switches at once. Switches of\n"
     "one device that hold the same thing continue one another, wherever they\n"
@@ -1833,8 +1837,10 @@ static const char* const kManualText_part9 =
     "with the functions *Page -* and *Page +*). For one organ you may put things\n"
     "elsewhere: drag a stop onto another switch, of any device; with Shift or the\n"
     "right button it stands there *as well*. The red cross takes it off its\n"
-    "switch, a click on a free switch offers the list. *Automatic order* takes\n"
-    "all that back.\n"
+    "switch, a click on a free switch offers the list. A stop put on a switch\n"
+    "that is marked for something else - another division - takes the mark with\n"
+    "it: the switch holds that division's stops from then on. *Automatic order*\n"
+    "takes the places back.\n"
     "\n"
     "**Learning on the organ's own console builds the hardware too.** Right-click\n"
     "a stop, a coupler, a combination, a swell - *Learn* - and press the switch\n"
@@ -1845,6 +1851,11 @@ static const char* const kManualText_part9 =
     "\n"
     "*List view...* shows the same hardware as lists - messages typed by hand,\n"
     "switches added by their numbers.\n"
+    "\n"
+    "*Save to a file ...* writes the whole description of the console into one\n"
+    "file - a backup, or for another computer with the same console; *Load from\n"
+    "a file ...* replaces what is described now with such a file (what was there\n"
+    "is kept beside the settings as `MidiPanels before the last load.json`).\n"
     "\n"
     "**A switch never takes a key.** A switch that holds nothing passes its\n"
     "message on; a switch whose note is a key of a keyboard is ignored and marked\n"
@@ -1865,8 +1876,11 @@ static const char* const kManualText_part9 =
     "player moved last - a swell, the crescendo, the combination, the bank;\n"
     "*Swell pedal moved last* any swell pedal. A click on the card's heading sets\n"
     "what kind of display it is and its number. A display sends nothing, so it is\n"
-    "not learned: *Show the numbers* makes each one read its own number for six\n"
-    "seconds.\n"
+    "not learned: *Display numbers* makes each one read its own number for six\n"
+    "seconds - on the hardware and on its card - and a line's menu does it for\n"
+    "one display. The cards read what the displays would read also while the\n"
+    "device has no MIDI out. A display of two lines has one colour for both: of\n"
+    "the line that changed last.\n"
     "*Combination: the number alone* and *Bank: the number alone* are for\n"
     "displays that show nothing else; the combination reads as on the console -\n"
     "\"314\", and \"31-\" while no button of bank 31 is chosen yet.\n"
@@ -1912,8 +1926,9 @@ static const char* const kManualText_part9 =
     "or a lamp that listens to a switch instead has a card of its own (*+\n"
     "Signal*, of a custom device - for a relay on a MIDI output of its own, a\n"
     "custom device with that MIDI out alone): the first one of a device is its\n"
-    "**Amplifiers** - click *sends*\n"
-    "and write the switch as the other organ program of that console sends it,\n"
+    "**Amplifiers** - it comes with `note 16 127`; click *sends* to choose\n"
+    "another usual message or to\n"
+    "write the switch as the other organ program of that console sends it,\n"
     "`note 5 99`: it goes on when everything is ready and off when the organ is\n"
     "unloaded or the program ends. Or write raw messages in hex, one for each\n"
     "moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further\n"
@@ -2005,6 +2020,8 @@ static const char* const kManualText_part9 =
     "per division. Collapsed sections open with a click on their title; the\n"
     "folding is remembered. Every change applies and saves at once; double-click\n"
     "a slider for its default. The \"?\" beside an option opens this manual at the\n"
+    ;
+static const char* const kManualText_part10 =
     "option's chapter. At the top: *About & licences...* (this manual, the\n"
     "messages, the licences), *Report a problem...*, *Show settings.json*,\n"
     "*Refresh values* (reads every control again, after a MIDI-learned change for\n"
@@ -2020,8 +2037,6 @@ static const char* const kManualText_part9 =
     "\n"
     "### Render threads\n"
     "\n"
-    ;
-static const char* const kManualText_part10 =
     "How many threads render pipes for ASIO and Windows Audio routes, the driver's\n"
     "thread included. Default and best: *All physical cores* - on a two-core\n"
     "laptop as well. Hyper-threads render a tutti slower and with higher peaks\n"
@@ -2207,6 +2222,8 @@ static const char* const kManualText_part10 =
     "The shortest time a pipe sounds once started (0 to 500 ms, default 80): even\n"
     "the briefest touch lets the chiff be heard. It is also the shortest breath the\n"
     "wind model sees (50 ms at the least): the wind reacts to the pipe, not to the\n"
+    ;
+static const char* const kManualText_part11 =
     "key, so a longer value lets staccato shake the wind more.\n"
     "\n"
     "### Attack minimum delay\n"
@@ -2222,8 +2239,6 @@ static const char* const kManualText_part10 =
     "A closed swell box also takes the brilliance: a high shelf above about 3 kHz\n"
     "following the shutters, this much loss with the box closed (0 to 12 dB,\n"
     "default 8). The three harmonic filters (swell, wind, tremulant) add up,\n"
-    ;
-static const char* const kManualText_part11 =
     "capped at 12 dB; at 0 dB they cost nothing.\n"
     "\n"
     "### Wind: harmonic filter\n"
@@ -2409,6 +2424,8 @@ static const char* const kManualText_part11 =
     "14 cents); pipes further apart stay apart. Travels with the organ.\n"
     "\n"
     "### Attack cut fade-in\n"
+    ;
+static const char* const kManualText_part12 =
     "\n"
     "The fade-in of a pipe whose attack is cut by a negative [Attack per key](#attack-per-key)\n"
     "value: the sample starts that far in and rises over this time (6 to 150 ms,\n"
@@ -2424,8 +2441,6 @@ static const char* const kManualText_part11 =
     "rounded to whole periods of the pipe (half a period at most) so that the two\n"
     "do not cancel each other; one more voice sounds for the cut length, and for a\n"
     "moment the pipe may be louder than it was. Off: the beginning is gone. Travels\n"
-    ;
-static const char* const kManualText_part12 =
     "with the organ.\n"
     "\n"
     "### Voicing changes glide over\n"
@@ -2611,6 +2626,8 @@ static const char* const kManualText_part12 =
     "### Combinations hold the temperament\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the target\n"
+    ;
+static const char* const kManualText_part13 =
     "temperament.\n"
     "\n"
     "### An empty piston switches everything off\n"
@@ -2626,8 +2643,6 @@ static const char* const kManualText_part12 =
     "\n"
     "On by default: [HR](#hr---back-to-the-hand-registration) in the combination\n"
     "row. Hidden, its MIDI assignment still works.\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "### Divisional combination buttons\n"
     "\n"
@@ -2813,6 +2828,8 @@ static const char* const kManualText_part13 =
     "transposition of 0; the keyboard drawing of the Divisions dialog shows where\n"
     "the layout sits.\n"
     "\n"
+    ;
+static const char* const kManualText_part14 =
     "### Divisional combinations hold the couplers\n"
     "\n"
     "Off by default: a [divisional combination](#divisional-combinations) leaves\n"
@@ -2828,8 +2845,6 @@ static const char* const kManualText_part13 =
     "\n"
     "*Compass from* and *Compass to*: the division's lowest and highest key\n"
     "(defaults: pedal 36 to 67, manuals 36 to 96). Pipes a stop lacks inside the\n"
-    ;
-static const char* const kManualText_part14 =
     "compass are filled from neighbouring pipes. Keys outside it play nothing on\n"
     "this division - they are free for another division on the same MIDI channel\n"
     "(two divisions with different compasses split one keyboard) or for MIDI\n"
@@ -3015,6 +3030,8 @@ static const char* const kManualText_part14 =
     "loaded, builds of the copies, the memory and disk figures of every load - is\n"
     "noted in `CrashLogs/activity.log` in the settings folder ([Where the files\n"
     "are](#14-where-the-files-are)); a crash writes `crash-<date>.txt` beside it, and a window that\n"
+    ;
+static const char* const kManualText_part15 =
     "answers nothing for eight seconds records where it was waiting.\n"
     "`settings.json` is the state of the program, `settings-<date>.json` the\n"
     "snapshot of each of the last seven days; if the program crashes at every\n"
@@ -3030,8 +3047,6 @@ static const char* const kManualText_part14 =
     "with the computer and every audio route, and pictures of the program's\n"
     "windows and dialogs, taken by the program itself (the Audio routing always,\n"
     "open or not) - no samples. *Add screenshot files...* is optional: picture\n"
-    ;
-static const char* const kManualText_part15 =
     "files of your own, if you have any. Then it opens the GitHub form in your\n"
     "browser with its fields filled in and the folder beside it.\n"
     "\n"
@@ -3217,6 +3232,8 @@ static const char* const kManualText_part15 =
     "decided is written to `ImportReports` in the settings folder.\n"
     "\n"
     "## 10.5 The tuning gate of a perspective join\n"
+    ;
+static const char* const kManualText_part16 =
     "\n"
     "Two folders are the same pipes in two perspectives only when their files\n"
     "carry the same tuning: the smpl chunks (unity note and fraction) of the\n"
@@ -3232,8 +3249,6 @@ static const char* const kManualText_part15 =
     "says for every pair \"Tuning gate: ... the same pipes / NOT the same pipes\".\n"
     "\n"
     "A head is a perspective only when the same stems exist under another head\n"
-    ;
-static const char* const kManualText_part16 =
     "(and the gate agrees) or when it carries a perspective word (dir, dif, rea,\n"
     "far, near, close, dry, wet, front, ab, ortf ...); a lone head such as \"HW_\"\n"
     "or \"Ped_\" is a division mark and never becomes a perspective.\n"
@@ -3419,6 +3434,8 @@ static const char* const kManualText_part16 =
     "configuration never names an archive: every path is a disk path, and a folder\n"
     "that is also on the disk wins over the archive unless your own lines of\n"
     "`Locations.txt` put the archive first.\n"
+    ;
+static const char* const kManualText_part17 =
     "\n"
     "**Archives or unpacked folders - which loads faster.** Unpacking is the\n"
     "processor's work, about 50 MB/s of sound per core, so with a fast disk the\n"
@@ -3434,8 +3451,6 @@ static const char* const kManualText_part16 =
     "the more on a hard disk or a network folder: fewer bytes are read - and\n"
     "where room is short (about 40 % less). The fastest loading: unpacked folders\n"
     "on an SSD, and enough RAM for the system to keep the files in memory between\n"
-    ;
-static const char* const kManualText_part17 =
     "loads. The storage choices of the load box change the RAM an organ takes,\n"
     "hardly the reading.\n"
     "\n"

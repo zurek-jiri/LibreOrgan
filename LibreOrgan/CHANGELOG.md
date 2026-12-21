@@ -12,6 +12,33 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.194] - 2026-12-21
+
+### Added
+- **MIDI hardware: *Save to a file ...* and *Load from a file ...*** - the whole description of the console (devices,
+  cards, what the switches hold, displays, signals, keyboards, colours, every organ's own places) as one file: a backup,
+  or for another computer with the same console. Loading replaces what is described; that is kept beside the settings
+  as `MidiPanels before the last load.json`.
+
+### Changed
+- **MIDI hardware**: a stop put on a switch that is marked for another division takes the mark with it (*Place the
+  stops*); a card's right edge, bottom edge or corner can be pulled to lay its switches out to another shape; cards never
+  lie over one another - a card dropped on another stands at the nearest free place; the buttons that add hardware are
+  always there and switch *Build the console* on themselves; a signal comes with a message and offers usual ones to
+  choose from (or your own typed); the displays of a Tabula Magna answer the right button and can show their number;
+  a ready-made device is named on its card by a double click; tooltips say what each part of a card is.
+- *Display numbers* (was *Show the numbers*) also shows the numbers on the cards, and says when nothing went to the
+  hardware.
+
+### Fixed
+- **Eight switches in a row turned into columns of two** when counted by columns: the number is now how many stand in a
+  column then.
+- **A device could not be chosen by a click** on its name or its boxes at the left.
+- **A display's card stayed empty (grey-white text) while its device had no MIDI out** - it reads what the display would
+  read, in its colour.
+- The tick boxes under a keyboard's **plays** show a tick.
+- *ON now* of a signal that had no message said nothing useful.
+
 ## [0.9.193] - 2026-12-21
 
 ### Changed

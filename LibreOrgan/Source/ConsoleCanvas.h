@@ -49,7 +49,13 @@ public:
             for (auto& p : host().panels) host().automaticOrder(p);
             told("Automatic order: every stop stands where the marks say.");
         });
-        button(numbersButton, "Show the numbers", "Every display shows its own number for a few seconds.", [this] { for (auto& p : host().panels) host().showDisplayNumbers(p); });
+        button(numbersButton, "Display numbers", "Every display reads its own number for six seconds - on the hardware and on its card here: so you see which display is which.", [this]
+        {
+            int open = 0, displays = 0;
+            for (auto& p : host().panels) { host().showDisplayNumbers(p); displays += (int) p.displays.size(); if (host().portOpen(p)) ++open; }
+            told(displays == 0 ? juce::String("There is no display yet (\"+ Display\", or a Tabula Magna).")
+                               : "Every display reads its own number for six seconds - on its card here" + (open > 0 ? juce::String(" and on the hardware.") : juce::String("; nothing went to the hardware: no device has an open MIDI out.")));
+        });
         button(refreshButton, "Refresh LEDs and displays", "Everything is sent to every device again.", [this]
         {
             const int open = host().sendEverythingAgain();
@@ -58,6 +64,8 @@ public:
         button(monitorButton, "MIDI monitor", "Every MIDI message in and out, with what the program did with it.", [this] { owner.showMidiMonitor(); });
         button(listButton, "List view ...", "The same hardware as lists: messages typed by hand, switches added by their numbers.", [this] { owner.showMidiHardwareList(); });
         button(sizeButton, "Size", "The cards large or compact.", [this] { host().compact = !host().compact; host().save(); rebuild(); });
+        button(saveFileButton, "Save to a file ...", "The whole MIDI hardware - devices, cards, what the switches hold, displays, signals, keyboards, colours, every organ's own places - saved as one file: a backup, or for another computer with the same console.", [this] { saveToFile(); });
+        button(loadFileButton, "Load from a file ...", "The whole MIDI hardware loaded from a file saved here. It REPLACES what is described now (which is kept beside the settings as \"MidiPanels before the last load.json\").", [this] { loadFromFile(); });
         for (auto* l : { &devicesTitle, &stateLabel, &chosenLabel })
         {
             l->setColour(juce::Label::textColourId, juce::Colours::white);
@@ -111,6 +119,10 @@ public:
             if (p < (int) ps.size() && g < (int) ps[(size_t) p].groups.size()) { ps[(size_t) p].groups[(size_t) g].folded = !ps[(size_t) p].groups[(size_t) g].folded; store(); rebuild(); }
         }
         else if (act == "compact") { host().compact = f[3].getIntValue() != 0; rebuild(); }
+        else if (act == "savefile") savedTo(juce::File(f[3]));
+        else if (act == "loadfile") loadedFrom(juce::File(f[3]));
+        else if (act == "numbers") numbersButton.onClick();
+        else if (act == "signalnow") { for (auto& c : cards) if (c.kind == signal) { clickedSignal(c, signalButton(c, 0).getCentre()); break; } }
         else if (act == "addkeyboard") addKeyboardButton.onClick();
         else if (act == "plays") { const bool done = host().setKeyboardPlays(f[3].getIntValue(), f[4].getIntValue(), f[5].getIntValue() != 0); note("test: plays " + f[3] + " " + f[4] + " " + f[5] + (done ? " done" : " NOT done")); rebuild(); }
         else if (act == "valueitem")
@@ -169,28 +181,31 @@ public:
         canvasView.setBounds(area);
         fitCanvas();
         devicesTitle.setBounds(strip.removeFromTop(24));
-        const int below = 3 * 33 + (mode == 1 ? 5 * 31 : 0) + 4 * 31 + 150;
+        // 0.9.194: the buttons that add hardware are always there (hidden outside "Build the console" nobody found
+        // "+ Add device"); those that build switch that mode on themselves
+        const int below = 31 + 3 * 33 + 3 * 31 + 5 * 31 + 150;
         auto bottom = strip.removeFromBottom(juce::jmin(strip.getHeight() - 110, below));
         deviceView.setBounds(strip);
         auto row = [&bottom](int h) { auto r = bottom.removeFromTop(h); bottom.removeFromTop(5); return r; };
         auto pair = [&row](juce::Component& a, juce::Component& b) { auto two = row(26); a.setBounds(two.removeFromLeft(two.getWidth() / 2 - 2)); two.removeFromLeft(4); b.setBounds(two); };
+        addDeviceButton.setBounds(row(26));
         buildButton.setBounds(row(28));
         markButton.setBounds(row(28));
         placeButton.setBounds(row(28));
-        const bool build = mode == 1;
-        for (auto* b : { &addDeviceButton, &addSwitchesButton, &addValuesButton, &addDisplayButton, &addSignalButton, &addKeyboardButton }) b->setVisible(build);
-        if (build)
+        addSwitchesButton.setBounds(row(26));
+        addValuesButton.setBounds(row(26));
         {
-            addDeviceButton.setBounds(row(26));
-            addSwitchesButton.setBounds(row(26));
-            addValuesButton.setBounds(row(26));
-            pair(addDisplayButton, addSignalButton);
-            addKeyboardButton.setBounds(row(26));
+            auto three = row(26);
+            const int each = (three.getWidth() - 8) / 3;
+            addDisplayButton.setBounds(three.removeFromLeft(each)); three.removeFromLeft(4);
+            addSignalButton.setBounds(three.removeFromLeft(each)); three.removeFromLeft(4);
+            addKeyboardButton.setBounds(three);
         }
         pair(automaticButton, numbersButton);
         refreshButton.setBounds(row(26));
         pair(monitorButton, listButton);
         sizeButton.setBounds(row(26));
+        pair(saveFileButton, loadFileButton);
         chosenLabel.setBounds(row(60));
         stateLabel.setBounds(bottom);
     }
@@ -210,6 +225,7 @@ private:
         std::vector<juce::Rectangle<int>> lineRects;     // a ready-made unit's own displays: their lines ...
         std::vector<std::pair<int, int>> lineOf;         // ... and which display and line each is
         int cols = 1, rows = 1, top = 0, unit = 0;       // unit: 1 a Tabula Magna, 2 a Launchpad (ready-made: not rebuilt)
+        int perLine = 1;                                 // switches: how many in a row (counted by columns: in a column)
         bool folded = false;
     };
     std::vector<Card> cards;
@@ -391,15 +407,20 @@ private:
         }
         const auto hint = hintRows.find({ c.panel, group });
         const bool learningHere = learningCard == std::make_pair(c.panel, group);
-        const int cols = c.unit == 1 ? 8 : g.columns > 0 ? g.columns : juce::jlimit(1, 8, count);
-        // while the console is built: one free place more (click it and press the switch); a card that is being
-        // learned keeps the shape it was drawn with until its places are full
-        int shown = count + (mode == 1 && c.unit == 0 ? 1 : 0);
-        if (learningHere && hint != hintRows.end()) shown = juce::jmax(shown, cols * hint->second);
-        shown = juce::jmax(1, shown);
-        const int rows = juce::jmax(1, (shown + cols - 1) / cols);
-        c.cols = cols; c.rows = rows;
+        // "In a row n" counts by rows; counted by columns the same number is how many stand in a COLUMN (0.9.194:
+        // it was columns always - eight in a row turned into columns of two)
         const bool byColumns = g.byColumns && c.unit == 0;
+        const int perLine = c.unit == 1 ? 8 : g.columns > 0 ? g.columns : juce::jlimit(1, 8, count);
+        // while the console is built: one free place more (click it and press the switch) - where it does not make
+        // the card larger (a card keeps its shape in every mode); a card that is being learned keeps the shape it
+        // was drawn with until its places are full
+        const bool spare = mode == 1 && c.unit == 0 && (count % perLine != 0 || count == 0 || learningHere);
+        int shown = count + (spare ? 1 : 0);
+        if (learningHere && hint != hintRows.end()) shown = juce::jmax(shown, perLine * hint->second);
+        shown = juce::jmax(1, shown);
+        const int lines = juce::jmax(1, (shown + perLine - 1) / perLine);
+        const int cols = byColumns ? lines : perLine, rows = byColumns ? juce::jmin(perLine, shown) : lines;
+        c.cols = cols; c.rows = rows; c.perLine = perLine;
         for (int k = 0; k < shown; ++k)
         {
             const int col = byColumns ? k / rows : k % cols, row = byColumns ? k % rows : k / cols;
@@ -407,7 +428,7 @@ private:
             c.cellPosition.push_back(k < count ? members[(size_t) k] : -1);
             c.cellGrid.push_back({ col, row });
         }
-        const int width = juce::jmax(juce::jmax(c.unit == 0 ? 334 : 0, juce::jmin(juce::jmax(headWidth, holdsWidth), 460)), 16 + cols * (cw() + cellGap) - cellGap);
+        const int width = juce::jmax(juce::jmax(c.unit == 0 ? 364 : 0, juce::jmin(juce::jmax(headWidth, holdsWidth), 460)), 16 + cols * (cw() + cellGap) - cellGap);
         int height = c.top + 8 + rows * (ch() + cellGap);
         if (c.unit == 1)
         {
@@ -522,7 +543,16 @@ private:
         // the places
         bool placedAny = false;
         std::vector<juce::Rectangle<int>> taken;
-        for (auto& c : cards) { const auto at = placeOf(c); if (at.x >= 0) { c.bounds.setPosition(at); taken.push_back(c.bounds.expanded(8)); } }
+        for (auto& c : cards)
+        {
+            const auto at = placeOf(c);
+            if (at.x < 0) continue;
+            c.bounds.setPosition(at);
+            // cards never lie over one another: one that would (it grew, or an older file) stands at the nearest free place
+            const auto free = nearestFree(c.bounds, taken);
+            if (free != at) { c.bounds.setPosition(free); setPlace(c, free); placedAny = true; }
+            taken.push_back(c.bounds.expanded(6));
+        }
         const int flowWidth = juce::jmax(700, canvasView.getWidth() - 30);
         for (auto& c : cards)
         {
@@ -572,7 +602,13 @@ private:
             name.setTooltip("The device's name - double-click to change it. Click the card to choose the device (new displays and signals are its).");
             name.onTextChange = [this] { if (auto* p = panel()) { p->name = name.getText().trim().isEmpty() ? juce::String("Device") : name.getText().trim(); content.host().save(); ++content.host().version; } };
             addAndMakeVisible(name);
-            for (auto* l : { &inLabel, &outLabel, &ledLabel, &pageLabel }) { l->setFont(juce::Font(juce::FontOptions(12.0f))); l->setColour(juce::Label::textColourId, juce::Colours::lightgrey); addAndMakeVisible(*l); }
+            name.addMouseListener(this, false);   // 0.9.194: a click on the name chooses the device too (the name took the click)
+            for (auto* l : { &inLabel, &outLabel, &ledLabel, &pageLabel })
+            {
+                l->setFont(juce::Font(juce::FontOptions(12.0f))); l->setColour(juce::Label::textColourId, juce::Colours::lightgrey);
+                l->setInterceptsMouseClicks(false, false);
+                addAndMakeVisible(*l);
+            }
             inLabel.setText("MIDI in", juce::dontSendNotification);
             outLabel.setText("MIDI out", juce::dontSendNotification);
             ledLabel.setText("LEDs", juce::dontSendNotification);
@@ -581,8 +617,8 @@ private:
             leds.addItem("On / off", 1); leds.addItem("Launchpad colours", 2); leds.addItem("first Launchpads", 3);
             leds.setTooltip("What the device's LEDs take: on / off, or a Novation Launchpad's colours.");
             for (auto* b : { &in, &out, &leds }) addAndMakeVisible(*b);
-            in.onChange = [this] { if (auto* p = panel()) { p->inName = in.getSelectedId() <= 1 ? juce::String() : in.getText(); CrashHandler::note("MIDI hardware \"" + p->name + "\": MIDI in set to " + (p->inName.isEmpty() ? juce::String("(none)") : p->inName)); content.host().changed(); } };
-            out.onChange = [this] { if (auto* p = panel()) { p->outName = out.getSelectedId() <= 1 ? juce::String() : out.getText(); CrashHandler::note("MIDI hardware \"" + p->name + "\": MIDI out set to " + (p->outName.isEmpty() ? juce::String("(none)") : p->outName)); content.host().changed(); } };
+            in.onChange = [this] { content.chooseDevice(index); if (auto* p = panel()) { p->inName = in.getSelectedId() <= 1 ? juce::String() : in.getText(); CrashHandler::note("MIDI hardware \"" + p->name + "\": MIDI in set to " + (p->inName.isEmpty() ? juce::String("(none)") : p->inName)); content.host().changed(); } };
+            out.onChange = [this] { content.chooseDevice(index); if (auto* p = panel()) { p->outName = out.getSelectedId() <= 1 ? juce::String() : out.getText(); CrashHandler::note("MIDI hardware \"" + p->name + "\": MIDI out set to " + (p->outName.isEmpty() ? juce::String("(none)") : p->outName)); content.host().changed(); } };
             leds.onChange = [this] { if (auto* p = panel()) { p->lamps = juce::jlimit(0, 2, leds.getSelectedId() - 1); content.host().changed(); } };
             remove.setButtonText("x");
             remove.setTooltip("Remove this device with everything that is its (its cards, its displays).");
@@ -605,7 +641,7 @@ private:
             g.setColour(deviceColour(index));
             g.fillEllipse(8.0f, 9.0f, 11.0f, 11.0f);
         }
-        void mouseDown(const juce::MouseEvent&) override { content.chosenDevice = index; content.deviceList.repaint(); content.updateChosen(); }
+        void mouseDown(const juce::MouseEvent&) override { content.chooseDevice(index); }
         void resized() override
         {
             auto r = getLocalBounds().reduced(6, 4);
@@ -654,6 +690,14 @@ private:
         juce::ComboBox in, out, leds;
         juce::TextButton remove, pageDown, pageUp;
     };
+
+    void chooseDevice(int index)
+    {
+        if (chosenDevice == index) return;
+        chosenDevice = index;
+        deviceList.repaint();
+        updateChosen();
+    }
 
     void rebuildDevices()
     {
@@ -705,6 +749,7 @@ private:
         {
             if (safe == nullptr || chosen == 0) return;
             safe->chosenDevice = safe->host().addDevice(chosen - 1);
+            if (chosen == 1) safe->setMode(1);   // a custom device is built next
             safe->rebuildDevices(); safe->rebuild();
             auto& p = safe->host().panels[(size_t) safe->chosenDevice];
             safe->told("\"" + p.name + "\" added." + (p.inName.isEmpty() ? " Choose its MIDI in and MIDI out (the orange boxes) - a custom device also finds them itself by the first switch you press." : " Its MIDI in and out were found by the port's name."));
@@ -714,6 +759,43 @@ private:
     //==========================================================================
     // messages, modes, learning
     void told(const juce::String& text) { toldText = text; toldUntilMs = juce::Time::getMillisecondCounterHiRes() + 14000.0; stateLabel.setText(text, juce::dontSendNotification); }
+
+    // --- 0.9.194: the whole MIDI hardware as a file (a backup; describing a console is a lot of work)
+    juce::File hardwareFolder() const { return owner.configurationsDirectory().getParentDirectory(); }
+    void savedTo(const juce::File& target)
+    {
+        told(host().exportTo(target) ? "The whole MIDI hardware is saved in " + target.getFullPathName() + "." : "NOT saved: " + target.getFullPathName() + " could not be written.");
+    }
+    void loadedFrom(const juce::File& source)
+    {
+        stopLearning();
+        marked.clear();
+        chosenCard = -1; chosenCell = { -1, -1 }; chosenDevice = -1;
+        const auto why = host().importFrom(source);
+        rebuildDevices(); rebuild();
+        told(why.isEmpty() ? "The MIDI hardware of " + source.getFileName() + " is loaded (" + juce::String((int) host().panels.size()) + " device(s)). What was here before is kept beside the settings as \"MidiPanels before the last load.json\"."
+                           : "NOT loaded: " + why);
+    }
+    void saveToFile()
+    {
+        fileChooser = std::make_unique<juce::FileChooser>("Save the whole MIDI hardware", hardwareFolder().getChildFile("MIDI hardware.json"), "*.json");
+        juce::Component::SafePointer<ConsoleCanvasContent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [safe](const juce::FileChooser& chooser)
+        {
+            const auto target = chooser.getResult();
+            if (safe != nullptr && target != juce::File()) safe->savedTo(target.withFileExtension("json"));
+        });
+    }
+    void loadFromFile()
+    {
+        fileChooser = std::make_unique<juce::FileChooser>("Load the whole MIDI hardware (it replaces what is described now)", hardwareFolder(), "*.json");
+        juce::Component::SafePointer<ConsoleCanvasContent> safe(this);
+        fileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe](const juce::FileChooser& chooser)
+        {
+            const auto source = chooser.getResult();
+            if (safe != nullptr && source.existsAsFile()) safe->loadedFrom(source);
+        });
+    }
 
     void showModeButtons()
     {
@@ -899,6 +981,28 @@ private:
         rebuildDevices(); rebuild();
     }
 
+    // the place nearest to where a card is wanted at which it covers none of `taken`
+    static juce::Point<int> nearestFree(juce::Rectangle<int> wanted, const std::vector<juce::Rectangle<int>>& taken)
+    {
+        auto freeAt = [&](int x, int y)
+        {
+            if (x < 4 || y < 4) return false;
+            const auto r = wanted.withPosition(x, y);
+            for (auto& t : taken) if (t.intersects(r)) return false;
+            return true;
+        };
+        const int x0 = juce::jmax(4, wanted.getX()), y0 = juce::jmax(4, wanted.getY());
+        if (freeAt(x0, y0)) return { x0, y0 };
+        for (int radius = 10; radius < 4000; radius += 10)
+            for (int dy = -radius; dy <= radius; dy += 10)
+                for (int dx = -radius; dx <= radius; dx += 10)
+                {
+                    if (std::abs(dx) != radius && std::abs(dy) != radius) continue;
+                    if (freeAt(x0 + dx, y0 + dy)) return { x0 + dx, y0 + dy };
+                }
+        return { x0, y0 };
+    }
+
     juce::Point<int> freePlace(juce::Point<int> size) const
     {
         const int width = juce::jmax(700, canvasView.getWidth() - 30);
@@ -950,8 +1054,18 @@ private:
         auto* p = customDevice("A signal");
         if (p == nullptr) return;
         if (at.x < 0) at = freePlace({ 236, 112 });
-        if (p->readyHex.trim().isEmpty() && p->readyX < 0) { p->readyX = at.x; p->readyY = at.y; told("The amplifiers' signal of \"" + p->name + "\": click \"sends\" and type what the relay listens to, e.g.  note 5 99"); }
-        else { MidiPanel::Signal s; s.x = at.x; s.y = at.y; p->signals.push_back(s); told("A signal of \"" + p->name + "\": click \"ON while\" to choose its state, \"sends\" to type its message."); }
+        // 0.9.194: a signal comes with a message (a card that sent nothing said nothing either) - a note that goes on and off
+        if (p->readyHex.trim().isEmpty() && p->readyX < 0)
+        {
+            p->readyX = at.x; p->readyY = at.y; p->readyHex = "note 16 127";
+            told("The amplifiers' signal of \"" + p->name + "\": ON when everything is ready, OFF when the organ is unloaded or the program ends. It sends \"note 16 127\" through this device's MIDI out - click \"sends\" for what your relay listens to.");
+        }
+        else
+        {
+            MidiPanel::Signal s; s.x = at.x; s.y = at.y; s.on = "note 16 " + juce::String(juce::jmax(1, 126 - (int) p->signals.size()));
+            p->signals.push_back(s);
+            told("A signal of \"" + p->name + "\": click \"ON while\" for its state (recording, Set ...), \"sends\" for its message (now " + s.on + ").");
+        }
         host().changed();
         rebuild();
     }
@@ -973,7 +1087,8 @@ private:
     //==========================================================================
     // the canvas
     // part: 1 heading, 2 a place, 3 the corner, 4 the heading's cross, 5 a place's cross, 6 "holds", 7 the counting arrow, 8 another part of the card,
-    //       9 a line of a unit's own display, 10 the fold, 11 one fewer in a row, 12 one more, 13 learn more, 14 the look (knobs / faders)
+    //       9 a line of a unit's own display, 10 the fold, 11 one fewer in a row, 12 one more, 13 learn more, 14 the look (knobs / faders),
+    //       15 the right edge, 16 the bottom edge (a card of switches while the console is built: pulled = another shape)
     struct Hit { int card = -1, part = 0, index = -1; };
     bool buildLine(const Card& c) const { return mode == 1 && !c.folded && ((c.kind == switches && c.unit == 0) || c.kind == values); }
     static bool removable(const Card& c) { return (c.kind == switches && c.unit == 0) || c.kind == value || c.kind == values || c.kind == display || c.kind == signal || c.kind == keyboard; }
@@ -984,7 +1099,9 @@ private:
     // the line under the heading: of a card of switches "Holds" (while the console is built: the hardware's controls
     // instead); of a card of controllers knobs / faders at the left and, while it is built, the controls after it
     juce::Rectangle<int> buildRect(const Card& c) const { return { c.bounds.getX() + 8, c.bounds.getY() + headH + 1, c.bounds.getWidth() - 16, holdsH - 4 }; }
-    int buildOffset(const Card& c) const { return c.kind == switches ? 52 : 78; }
+    int buildOffset(const Card& c) const { return c.kind == switches ? 70 : 78; }
+    juce::Rectangle<int> rightEdge(const Card& c) const { return { c.bounds.getRight() - 6, c.bounds.getY() + c.top, 8, juce::jmax(0, c.bounds.getHeight() - c.top - 14) }; }
+    juce::Rectangle<int> bottomEdge(const Card& c) const { return { c.bounds.getX() + 8, c.bounds.getBottom() - 6, juce::jmax(0, c.bounds.getWidth() - 24), 8 }; }
     juce::Rectangle<int> minusRect(const Card& c) const { return buildRect(c).withX(buildRect(c).getX() + buildOffset(c)).withWidth(20); }
     juce::Rectangle<int> plusRect(const Card& c) const { return buildRect(c).withX(buildRect(c).getX() + buildOffset(c) + 46).withWidth(20); }
     juce::Rectangle<int> arrowRect(const Card& c) const { return buildRect(c).withX(buildRect(c).getX() + buildOffset(c) + 72).withWidth(c.kind == switches ? 88 : 0); }
@@ -1018,6 +1135,8 @@ private:
                 if (c.kind == switches && arrowRect(c).contains(p)) { h.part = 7; return h; }
                 if (learnRect(c).contains(p)) { h.part = 13; return h; }
                 if (c.kind == switches && cornerRect(c).contains(p)) { h.part = 3; return h; }
+                if (c.kind == switches && rightEdge(c).contains(p)) { h.part = 15; return h; }
+                if (c.kind == switches && bottomEdge(c).contains(p)) { h.part = 16; return h; }
             }
             for (int k = 0; k < (int) c.lineRects.size(); ++k)
                 if (c.lineRects[(size_t) k].translated(c.bounds.getX(), c.bounds.getY()).contains(p)) { h.part = 9; h.index = k; return h; }
@@ -1036,10 +1155,12 @@ private:
         return {};
     }
 
-    struct Canvas final : juce::Component, juce::SettableTooltipClient
+    struct Canvas final : juce::Component, juce::TooltipClient
     {
         explicit Canvas(ConsoleCanvasContent& c) : content(c) { setWantsKeyboardFocus(true); }
         void paint(juce::Graphics& g) override { content.paintCanvas(g); }
+        juce::String getTooltip() override { return content.tipAt(getMouseXYRelative()); }
+        void mouseMove(const juce::MouseEvent& e) override { content.canvasMove(e); }
         void mouseDown(const juce::MouseEvent& e) override { content.canvasDown(e); }
         void mouseDrag(const juce::MouseEvent& e) override { content.canvasDrag(e); }
         void mouseUp(const juce::MouseEvent& e) override { content.canvasUp(e); }
@@ -1184,7 +1305,7 @@ private:
     {
         const auto b = buildRect(c);
         g.setColour(juce::Colours::white); g.setFont(juce::Font(juce::FontOptions(12.0f)));
-        if (c.kind == switches) g.drawText("In a row", b.withWidth(50), juce::Justification::centredLeft);
+        if (c.kind == switches) g.drawText(byColumns ? "In a column" : "In a row", b.withWidth(68), juce::Justification::centredLeft);
         drawSmallButton(g, minusRect(c), juce::String::fromUTF8("\xe2\x80\x93"));
         g.setColour(onColour()); g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
         g.drawText(juce::String(inARow), juce::Rectangle<int>(minusRect(c).getRight(), b.getY(), plusRect(c).getX() - minusRect(c).getRight(), b.getHeight()), juce::Justification::centred);
@@ -1210,7 +1331,7 @@ private:
         if (!buildLine(c)) paintHolds(g, c, p);
         else
         {
-            paintBuildLine(g, c, c.cols, group.byColumns);
+            paintBuildLine(g, c, c.perLine, group.byColumns);
             juce::Path corner; const auto r = cornerRect(c).toFloat();
             corner.addTriangle(r.getRight(), r.getY(), r.getRight(), r.getBottom(), r.getX(), r.getBottom());
             g.setColour(juce::Colours::grey); g.fillPath(corner);
@@ -1314,9 +1435,13 @@ private:
         // a ready-made unit's own displays: the strip along the bottom, every line its own
         if (!c.lineRects.empty())
         {
-            const auto first = c.lineRects.front().translated(c.bounds.getX(), c.bounds.getY());
             g.setColour(juce::Colours::lightgrey); g.setFont(juce::Font(juce::FontOptions(10.5f)));
-            g.drawText("its panel displays - click a LINE: what it shows", first.getX(), first.getY() - 15, c.bounds.getWidth() - 16, 13, juce::Justification::centredLeft, true);
+            for (int k = 0; k < (int) c.lineRects.size(); ++k)
+                if (c.lineOf[(size_t) k].second == 0)
+                {
+                    const auto r = c.lineRects[(size_t) k].translated(c.bounds.getX(), c.bounds.getY());
+                    g.drawText("display " + juce::String(p.displays[(size_t) c.lineOf[(size_t) k].first].address), r.getX(), r.getY() - 15, r.getWidth(), 13, juce::Justification::centredLeft, true);
+                }
             for (int k = 0; k < (int) c.lineRects.size(); ++k)
                 paintDisplayLine(g, c.lineRects[(size_t) k].translated(c.bounds.getX(), c.bounds.getY()), p, p.displays[(size_t) c.lineOf[(size_t) k].first], c.lineOf[(size_t) k].second, false);
         }
@@ -1560,10 +1685,21 @@ private:
             const auto colour = MidiPanelContent::colourOfCode(colourCode(juce::jlimit(0, 7, d)));
             g.setColour(on ? colour.withMultipliedBrightness(0.3f).withAlpha(1.0f) : juce::Colour(0xff263238)); g.fillRoundedRectangle(r.toFloat(), 4.0f);
             g.setColour(on ? colour : juce::Colour(0xff5a5a5a)); g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 4.0f, on ? 2.0f : 1.0f);
-            const juce::Rectangle<int> box(r.getX() + 5, r.getCentreY() - 6, 12, 12);
-            if (on) g.fillRect(box); else { g.setColour(juce::Colours::grey); g.drawRect(box); }
+            // a tick box: the tick says "plays" (a filled square read as nothing)
+            const juce::Rectangle<int> box(r.getX() + 5, r.getCentreY() - 7, 14, 14);
+            g.setColour(juce::Colour(0xff10181c)); g.fillRect(box);
+            g.setColour(on ? colour : juce::Colours::grey); g.drawRect(box);
+            if (on)
+            {
+                juce::Path tick;
+                tick.startNewSubPath((float) box.getX() + 2.5f, (float) box.getY() + 7.5f);
+                tick.lineTo((float) box.getX() + 5.8f, (float) box.getY() + 11.0f);
+                tick.lineTo((float) box.getX() + 11.5f, (float) box.getY() + 3.0f);
+                g.setColour(juce::Colours::white);
+                g.strokePath(tick, juce::PathStrokeType(2.2f));
+            }
             g.setColour(on ? colour : juce::Colours::grey);
-            g.drawText(MidiPanel::divisionNumeral(d), r.withTrimmedLeft(21), juce::Justification::centredLeft, true);
+            g.drawText(MidiPanel::divisionNumeral(d), r.withTrimmedLeft(24), juce::Justification::centredLeft, true);
         }
     }
 
@@ -1629,6 +1765,53 @@ private:
         if (std::find(marked.begin(), marked.end(), entry) == marked.end()) marked.push_back(entry);
     }
 
+    // the edges of a card of switches that can be pulled show it by the mouse's shape
+    void canvasMove(const juce::MouseEvent& e)
+    {
+        const auto hit = hitAt(e.getPosition());
+        canvas.setMouseCursor(hit.part == 3 ? juce::MouseCursor::BottomRightCornerResizeCursor : hit.part == 15 ? juce::MouseCursor::LeftRightResizeCursor
+                              : hit.part == 16 ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+    }
+
+    // what the thing under the mouse is and what a click does there
+    juce::String tipAt(juce::Point<int> p) const
+    {
+        const auto hit = hitAt(p);
+        if (hit.card < 0) return {};
+        const auto& c = cards[(size_t) hit.card];
+        if (hit.part == 4) return "Remove this card.";
+        if (hit.part == 10) return c.folded ? "Unfold the card." : "Fold the card to one line.";
+        if (c.kind == switches)
+        {
+            if (hit.part == 6) return "What ALL switches of this card hold - click to choose. For some of them only: \"Mark what the switches hold\" and drag over them.";
+            if (hit.part == 11 || hit.part == 12) return "How many switches stand in a row (counted by columns: in a column).";
+            if (hit.part == 7) return "The order the switches were pressed in: row after row, or column after column.";
+            if (hit.part == 13) return "Press further switches of this card one after another - each is added at the end.";
+            if (hit.part == 3 || hit.part == 15 || hit.part == 16) return "Pull: the switches are laid out to another shape.";
+            if (hit.part == 9) return "A line of this display: click (or right-click) - what it shows, the display's number, its colour. A display of two lines has ONE colour: of the line that changed last.";
+            if (hit.part == 1) return c.unit != 0 ? "Ready-made hardware: drag it to where it stands; double-click names it. Nothing is added to it or taken from it." : "Drag the card to where it stands on the console; double-click names it.";
+            return {};
+        }
+        if (c.kind == values || c.kind == value)
+        {
+            if (hit.part == 14) return "Drawn as knobs or as faders.";
+            if (hit.part == 13) return "Move further controllers one after another - each is added.";
+            if (hit.part == 2 || c.kind == value) return "A continuous controller (pedal, roller, fader, knob). Click: what it moves, Inverse, learn it again.";
+            return "Continuous controllers that stand together. Double-click the heading to name the card.";
+        }
+        if (c.kind == display)
+            return hit.part == 2 ? "A line of the display: click (or right-click) - what it shows; several things ticked: the one that changed last. A display of two lines has ONE colour: of the line that changed last."
+                                 : "A text display, reading what the hardware reads. Click the heading: its kind, its number, \"show its number\".";
+        if (c.kind == signal)
+            return "A signal: a relay or a lamp without a button - the amplifiers, \"recording\" ... It is ON while its state lasts and sends its message through this device's MIDI out: "
+                   "click \"sends\" to choose a usual message or type your own (note / cc / nrpn with channel and number goes on and off by itself; or raw hex). \"ON now\" / \"OFF now\" try it.";
+        if (c.kind == keyboard)
+            return hit.part == 2 ? "Tick: this keyboard plays that division (remembered for this organ). A keyboard may play several divisions; a division listens to one keyboard."
+                                 : "A physical keyboard of the console. Click: Learn (its lowest key, then its highest), its name, remove.";
+        if (c.kind == coloursCard) return "The colour of every kind of thing on LEDs, names and displays - click a dot.";
+        return {};
+    }
+
     void canvasDown(const juce::MouseEvent& e)
     {
         canvas.grabKeyboardFocus();
@@ -1681,6 +1864,8 @@ private:
                 if (pressHit.part == 1 || pressHit.part == 8) dragKind = 1;                                       // the card, by its heading (or its free ground)
                 else if (pressHit.part == 2 && (c.kind == display || c.kind == coloursCard || c.kind == bindings) && mode == 0) dragKind = 1;
                 else if (pressHit.part == 3) dragKind = 4;                                                         // its corner: another number in a row
+                else if (pressHit.part == 15) dragKind = 5;                                                        // its right edge: so many columns
+                else if (pressHit.part == 16) dragKind = 6;                                                        // its bottom edge: so many rows
                 else if (switchCell && c.unit == 0 && mode == 1) dragKind = 2;                                    // a switch
                 else if (switchCell && mode == 2 && host().panels[(size_t) c.panel].positions[(size_t) c.cellPosition[(size_t) pressHit.index]].isFree()) dragKind = 3;   // a stop
                 if (dragKind == 2 || dragKind == 3) dragGhost = canvas.createComponentSnapshot(cellRect(c, pressHit.index), true, 1.0f);
@@ -1694,12 +1879,22 @@ private:
             drawRows = juce::jlimit(1, 24, (drawRect.getHeight() - headH - holdsH + cellGap) / (ch() + cellGap));
         }
         else if (dragKind == 1 && pressHit.card >= 0) cards[(size_t) pressHit.card].bounds.setPosition(juce::jmax(4, at.x - pressOffset.x), juce::jmax(4, at.y - pressOffset.y));
-        else if (dragKind == 4 && pressHit.card >= 0)
+        else if (dragKind >= 4 && dragKind <= 6 && pressHit.card >= 0)
         {
+            // the card's corner or an edge pulled: its switches are laid out anew to the shape under the mouse
             auto& c = cards[(size_t) pressHit.card];
-            auto& group = host().panels[(size_t) c.panel].groups[(size_t) c.index];
-            const int cols = juce::jlimit(1, 24, (at.x - c.bounds.getX() - 16 + cw() / 2 + cellGap) / (cw() + cellGap));
-            if (cols != group.columns) { group.columns = cols; reshape(c); }
+            auto& panel = host().panels[(size_t) c.panel];
+            auto& group = panel.groups[(size_t) c.index];
+            int count = 0;
+            for (auto& q : panel.positions) if (q.group == c.index) ++count;
+            count = juce::jmax(1, count);
+            const int wantedCols = juce::jlimit(1, 64, (at.x - c.bounds.getX() - 16 + cw() / 2 + cellGap) / (cw() + cellGap));
+            const int wantedRows = juce::jlimit(1, 64, (at.y - c.bounds.getY() - c.top - 8 + ch() / 2 + cellGap) / (ch() + cellGap));
+            int perLine = group.byColumns ? wantedRows : wantedCols;                                                  // the corner
+            if (dragKind == 5) perLine = group.byColumns ? (count + wantedCols - 1) / wantedCols : wantedCols;       // the right edge
+            else if (dragKind == 6) perLine = group.byColumns ? wantedRows : (count + wantedRows - 1) / wantedRows;  // the bottom edge
+            perLine = juce::jlimit(1, 64, perLine);
+            if (perLine != group.columns) { group.columns = perLine; reshape(c); }
         }
         if (e.mods.isShiftDown()) dragAlso = true;
         canvas.repaint();
@@ -1734,8 +1929,19 @@ private:
         if (hit.card < 0 || hit.card >= (int) cards.size()) { canvas.repaint(); return; }
         auto& h = host();
         const auto c = cards[(size_t) hit.card];   // a copy: the cards are made anew below
-        if (kind == 1) { setPlace(c, c.bounds.getPosition()); store(); fitCanvas(); canvas.repaint(); return; }
-        if (kind == 4) { h.save(); ++h.version; rebuild(); return; }
+        if (kind == 1)
+        {
+            // cards never lie over one another (one under another is lost): dropped on a card, it stands at the nearest free place
+            std::vector<juce::Rectangle<int>> taken;
+            for (int i = 0; i < (int) cards.size(); ++i) if (i != hit.card) taken.push_back(cards[(size_t) i].bounds.expanded(6));
+            const auto free = nearestFree(c.bounds, taken);
+            if (free != c.bounds.getPosition()) told("Cards do not lie over one another - it stands at the nearest free place.");
+            setPlace(c, free);
+            store();
+            rebuild();
+            return;
+        }
+        if (kind >= 4 && kind <= 6) { h.save(); ++h.version; rebuild(); return; }
         const auto target = hitAt(at);
         if (kind == 2)   // a switch to another place: of its card, of another card of its device, or onto the free console (a new card)
         {
@@ -1786,7 +1992,14 @@ private:
     void renameCard(const Card& c)
     {
         auto& h = host();
-        if (c.kind == switches && c.unit == 0)
+        if (c.kind == switches && c.unit != 0)
+            // ready-made hardware: its card carries the DEVICE's name (0.9.194: it could be changed at the left only)
+            askText("The device's name", "What this device is called (\"Tabula Magna left\", \"Launchpad\"):", h.panels[(size_t) c.panel].name, [this, c](const juce::String& name)
+            {
+                auto& ps = host().panels;
+                if (c.panel < (int) ps.size()) { ps[(size_t) c.panel].name = name; store(); rebuildDevices(); rebuild(); }
+            });
+        else if (c.kind == switches)
             askText("The card's name", "What this part of the console is called (\"Left jamb\", \"Under manual II\"):", h.panels[(size_t) c.panel].groups[(size_t) c.index].name, [this, c](const juce::String& name)
             {
                 auto& ps = host().panels;
@@ -1885,7 +2098,7 @@ private:
             return;
         }
         if (hit.part == 7) { group.byColumns = !group.byColumns; store(); rebuild(); return; }
-        if (hit.part == 11 || hit.part == 12) { group.columns = juce::jlimit(1, 64, c.cols + (hit.part == 12 ? 1 : -1)); store(); rebuild(); return; }
+        if (hit.part == 11 || hit.part == 12) { group.columns = juce::jlimit(1, 64, c.perLine + (hit.part == 12 ? 1 : -1)); store(); rebuild(); return; }
         if (hit.part == 13)
         {
             if (learningCard == std::make_pair(c.panel, c.index)) { stopLearning(); told("Learning ended."); }
@@ -2154,6 +2367,13 @@ private:
     // the other menus (every choice by a click)
     void contextMenu(const Hit& hit, juce::Point<int> at)
     {
+        if (hit.card >= 0)
+        {
+            // a display answers the right button as the left one: its line's menu, its own menu (a unit's displays too)
+            const auto& card = cards[(size_t) hit.card];
+            if (card.kind == display) { if (hit.part == 2) lineMenu(card.panel, card.index, hit.index); else clickedDisplay(card, at); return; }
+            if (card.kind == switches && hit.part == 9) { lineMenu(card.panel, card.lineOf[(size_t) hit.index].first, card.lineOf[(size_t) hit.index].second); return; }
+        }
         juce::PopupMenu menu;
         menu.addItem(1, mode == 1 ? "Leave \"Build the console\"" : "Build the console (the hardware)");
         menu.addItem(3, mode == 3 ? "Leave \"Mark what the switches hold\"" : "Mark what the switches hold");
@@ -2232,7 +2452,11 @@ private:
             if (safe == nullptr || chosen < 100) return;
             auto& h = safe->host();
             const auto& items = h.currentItems();
-            if (panelIndex < (int) h.panels.size() && chosen - 100 < (int) items.size()) h.setContent(h.panels[(size_t) panelIndex], pos, items[(size_t) (chosen - 100)].key, true);
+            if (panelIndex < (int) h.panels.size() && chosen - 100 < (int) items.size())
+            {
+                h.setContent(h.panels[(size_t) panelIndex], pos, items[(size_t) (chosen - 100)].key, true);
+                h.switchFollowsContent(h.panels[(size_t) panelIndex], pos);
+            }
             safe->rebuild();
         });
     }
@@ -2362,6 +2586,7 @@ private:
         }
         menu.addSeparator();
         menu.addItem(1, "Nothing");
+        menu.addItem(2, "Display " + juce::String(d.address) + ": show its number on the display itself");
         if (d.kind == 4) { juce::PopupMenu sizes; for (int f = 1; f <= 5; ++f) sizes.addItem(900 + f, juce::String(f), true, line.font == f); menu.addSubMenu("Letter size", sizes); }
         {
             juce::PopupMenu palette;
@@ -2394,6 +2619,7 @@ private:
                 if (line.item == "blank") static_cast<MidiPanel::LineItem&>(line) = fresh;
                 else if (line.more.size() < 8) line.more.push_back(fresh);
             };
+            if (chosen == 2) { h.showDisplayAddress(h.panels[(size_t) panelIndex], d); safe->told("Display " + juce::String(d.address) + " reads its number for three seconds - on its card here, and on the hardware when the device's MIDI out is open."); return; }
             if (chosen == 1) { line.item = "blank"; line.text.clear(); line.more.clear(); }
             else if (chosen >= 900 && chosen <= 905) line.font = chosen - 900;
             else if (chosen > 950 && chosen < 958)
@@ -2474,7 +2700,8 @@ private:
                     sent = (int) list.size();
                     if (sent > 0) h.sender.post(panel.port, 0, {}, std::move(list), true);
                 }
-                told(sent > 0 ? juce::String(n == 0 ? "ON" : "OFF") + " sent (" + juce::String(sent) + " message(s))." : juce::String("Nothing was sent: no message is set, or the device's MIDI out is not open."));
+                told(sent > 0 ? juce::String(n == 0 ? "ON" : "OFF") + " sent (" + juce::String(sent) + " message(s))." : h.portOpen(panel) ? juce::String("Nothing was sent: no message is set - click \"sends\" on the card.")
+                                                        : "Nothing was sent: the MIDI out of \"" + panel.name + "\" is not open - choose it at the left (the signal goes through its device's MIDI out).");
                 return;
             }
         juce::Component::SafePointer<ConsoleCanvasContent> safe(this);
@@ -2498,17 +2725,48 @@ private:
             if (signalRow(c, n).contains(at))
             {
                 const auto now = amplifiers ? (n == 1 ? panel.readyHex : panel.endHex) : (n == 1 ? panel.signals[(size_t) c.index].on : panel.signals[(size_t) c.index].off);
-                askText(n == 1 ? "What it sends" : "What it sends at the end",
-                        n == 1 ? "The switch the relay or lamp listens to: note <channel> <number>, cc <channel> <number>, nrpn <channel> <number> - it goes ON and OFF by itself.\nOr raw messages in hex, separated by commas."
-                               : "Empty: the same switch, off. Or raw messages in hex for the unload and the end (e.g. 84 63 00).", now, [safe, c, n, amplifiers](const juce::String& text)
+                // 0.9.194: usual messages to choose from, or one's own typed
+                auto store = [safe, c, n, amplifiers](const juce::String& text)
                 {
+                    if (safe == nullptr) return;
                     auto& hh = safe->host();
                     if (c.panel >= (int) hh.panels.size()) return;
                     auto& p = hh.panels[(size_t) c.panel];
                     if (amplifiers) (n == 1 ? p.readyHex : p.endHex) = text;
                     else if (c.index < (int) p.signals.size()) (n == 1 ? p.signals[(size_t) c.index].on : p.signals[(size_t) c.index].off) = text;
                     hh.changed(); safe->rebuild();
-                }, true);
+                };
+                static const char* const usual[] = { "note 16 127", "note 5 99", "note 1 127", "cc 16 127", "cc 1 80", "nrpn 16 127", "9F 7F 7F" };
+                juce::PopupMenu menu;
+                if (n == 1)
+                {
+                    menu.addSectionHeader("What it sends - a switch (note / cc / nrpn, channel, number) goes ON and OFF by itself");
+                    for (int k = 0; k < 6; ++k) menu.addItem(100 + k, usual[k], true, now.trim() == usual[k]);
+                    menu.addSectionHeader("Raw messages in hex (then \"at the end\" needs its own)");
+                    menu.addItem(106, "9F 7F 7F   (note on, channel 16, note 127)", true, now.trim() == usual[6]);
+                    menu.addSeparator();
+                    menu.addItem(1, "Type my own ...   (now: " + (now.trim().isEmpty() ? juce::String("nothing") : now) + ")");
+                    menu.addItem(2, "Nothing");
+                }
+                else
+                {
+                    menu.addSectionHeader("What it sends when the organ is unloaded or the program ends");
+                    menu.addItem(2, "The same switch, off", true, now.trim().isEmpty());
+                    menu.addItem(107, "8F 7F 00   (note off, channel 16, note 127)", true, now.trim() == "8F 7F 00");
+                    menu.addSeparator();
+                    menu.addItem(1, "Type my own (hex) ...   (now: " + (now.trim().isEmpty() ? juce::String("the same switch, off") : now) + ")");
+                }
+                note("menu: what a signal sends");
+                menu.showMenuAsync(menuAtMouse(), [safe, store, n, now](int chosen)
+                {
+                    if (safe == nullptr || chosen == 0) return;
+                    if (chosen == 2) { store({}); return; }
+                    if (chosen >= 100 && chosen <= 106) { store(usual[chosen - 100]); return; }
+                    if (chosen == 107) { store("8F 7F 00"); return; }
+                    safe->askText(n == 1 ? "What it sends" : "What it sends at the end",
+                        n == 1 ? "The switch the relay or lamp listens to: note <channel> <number>, cc <channel> <number>, nrpn <channel> <number> - it goes ON and OFF by itself.\nOr raw messages in hex, separated by commas."
+                               : "Empty: the same switch, off. Or raw messages in hex for the unload and the end (e.g. 84 63 00).", now, store, true);
+                });
                 return;
             }
     }
@@ -2598,7 +2856,8 @@ private:
     juce::Component deviceList;
     juce::OwnedArray<DeviceRow> deviceRows;
     juce::TextButton buildButton, markButton, placeButton, addDeviceButton, addSwitchesButton, addValuesButton, addDisplayButton, addSignalButton, addKeyboardButton,
-                     automaticButton, numbersButton, refreshButton, monitorButton, listButton, sizeButton;
+                     automaticButton, numbersButton, refreshButton, monitorButton, listButton, sizeButton, saveFileButton, loadFileButton;
+    std::unique_ptr<juce::FileChooser> fileChooser;
     juce::Label devicesTitle, stateLabel, chosenLabel;
     std::vector<MidiPanelHost::LearnedView> learnedSwitches;
     int mode = 0;            // 0 nothing moves, 1 Build the console, 2 Place the stops, 3 Mark what the switches hold

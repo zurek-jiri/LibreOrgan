@@ -8723,6 +8723,41 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   after such changes (it shows per-group roles: a card marked for several things), Linux / macOS (not compiled).
   THE AMPLIFIERS QUESTION (his): the signal is a Signal card "Amplifiers" of a CUSTOM device, sent through that device's MIDI
   out; a relay on a MIDI output of its own = a custom device with that MIDI out alone.
+  0.9.194 (21 Dec 2026 evening, his second try - twelve points + three sent while I worked; LOCAL commit, NOT pushed):
+  READ HIS LOG FIRST (it told half of the causes: "0 of 2 device(s) with an open MIDI out", "the ready signal sent by hand
+  (0 message(s))" five times, "Display numbers" ten times). FIXED: (1) "In a row 8" counted by columns gave columns of two:
+  `Group::columns` is PER LINE - by rows = in a row, by columns = in a COLUMN (`Card::perLine`; label "In a column"); the
+  spare free place of Build mode is shown only where it adds no line (a card keeps its shape in every mode). (2) A card's
+  right edge / bottom edge / corner pulled lays the switches out anew (hit parts 15 / 16 / 3, dragKind 5 / 6 / 4, the mouse's
+  shape by `canvasMove`). (3) The devices "that were there by themselves" = his own of the 0.9.192 session (a device is made
+  from the MIDI input of the first press and named after it) - explained, nothing changed. (4) A device could not be chosen:
+  the name Label and the combos took the click (`name.addMouseListener(this, false)`, labels setInterceptsMouseClicks(false),
+  `chooseDevice`). (5) "+ Add device" was hidden outside Build mode: THE BUTTONS THAT ADD HARDWARE ARE ALWAYS VISIBLE and
+  switch Build on themselves (never hide the way to add something). (6) "plays" cells draw a real tick. (7) HOLDS FOLLOWS A
+  PLACED STOP (his rule): `MidiPanelHost::switchFollowsContent(panel, position)` after placeThing / the list of a free
+  switch - a stop on a switch marked for something that does not admit it (fieldFor) re-marks the switch free:division:<d>
+  (coupler -> free:couplers, noise -> free:noises); the organs' own orders are KEPT (it does not go through markPositions).
+  (8) "Display numbers" (was "Show the numbers"): the cards read "Display N" too (showDisplayNumbers fills displaySent /
+  identifyUntil before the open-port test) and the state line says when nothing went to the hardware. (9) A display's card
+  stayed empty (grey-white "what" label) while its device had no MIDI out - tick() now runs sendDisplays with panel.port = -1
+  for a closed port (preview alone); a two-line display has ONE colour (the protocol's frame colour = the line that changed
+  last): said in tooltips and the manual. (10) Signal: a new Amplifiers card comes with "note 16 127" (further signals
+  "note 16 126" ...), a click on "sends" / "at the end" = a menu of usual messages + "Type my own ..." + Nothing; "ON now"
+  says whether the message or the MIDI out is missing. (11) Tabula's displays: right click = the line's menu (contextMenu
+  routes displays), the line menu has "Display N: show its number", captions "display 41" over the strip. (12) Cards never
+  overlap: `nearestFree(wanted, taken)` at a card's drop and in rebuild() (a card that grew pushes later ones to the nearest
+  free place - saved). (13) A ready-made device is renamed by a double click on its card (renameCard, unit != 0). (14) THE
+  WHOLE MIDI HARDWARE AS A FILE: `exportTo(file)` / `importFrom(file)` (copies MidiPanels.json; before a load the present one
+  is kept as "<name> before the last load.json" beside it), buttons "Save to a file ..." / "Load from a file ..." (FileChooser
+  in Documents/LibreOrgan). (15) `Canvas` is a juce::TooltipClient: `tipAt(point)` says what each part of a card is.
+  Hook acts added: canvas|savefile|<path>, canvas|loadfile|<path>, canvas|numbers, canvas|signalnow. RUN (Rural + mock, tags
+  can0194a / b, pictures looked at): by columns = 8 in a column; both edge drags; marking; placething 4 -> 1 re-marked switch 1
+  free:division:0 (zone "P. stops" drawn); signal "ON now" 1 message; numbers on the cards; a display card dropped on the
+  switches card stood at the nearest free place; save, add device, load -> the saved state back; Tabula without MIDI out
+  shows its displays' texts in colour; kerneltest 0; 0 crash files. NOT run: a real mouse (the device click, the tick cells,
+  the signal menu, the right click on a Tabula display, the double-click rename, edge cursors, tooltips), the two file
+  choosers (only the functions behind them), real hardware, Linux / macOS (not compiled). SEEN: reshaping a card by its
+  edge pushes neighbouring cards away for good (they do not come back) - the price of "never over one another".
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

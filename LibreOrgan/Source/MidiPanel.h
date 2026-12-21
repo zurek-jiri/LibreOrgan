@@ -1473,7 +1473,15 @@ public:
             auto& panel = panels[(size_t) index];
             layout(panel);
             updateTakes(index);
-            if (!sender.isOpen(panel.port)) continue;
+            if (!sender.isOpen(panel.port))
+            {
+                // 0.9.194: no MIDI out - nothing is sent, but the window shows what the displays would read (text and colour)
+                const int port = panel.port;
+                panel.port = -1;
+                sendDisplays(panel, meters);
+                panel.port = port;
+                continue;
+            }
             if (numbersUntilMs > 0.0 && now >= numbersUntilMs) resetSent(panel);   // "Show the numbers on every display" is over
             if (panel.sendAll) beginSendAll(panel);
             sendPositions(panel, index, now);
@@ -1827,6 +1835,54 @@ public:
         changed();
     }
 
+    // 0.9.194 THE WHOLE MIDI HARDWARE AS A FILE OF ITS OWN (the user: describing a console is a lot of work - a backup
+    // to save and to load): everything of MidiPanels.json - devices, cards, marks, displays, signals, keyboards,
+    // colours, every organ's own places.
+    bool exportTo(const juce::File& target)
+    {
+        save();
+        const bool done = file.copyFileTo(target);
+        CrashHandler::note("MIDI hardware: " + juce::String(done ? "saved to " : "NOT saved to ") + target.getFullPathName());
+        return done;
+    }
+
+    // Empty = loaded (what was there before is kept beside the settings as "... before the last load.json"); else why not.
+    juce::String importFrom(const juce::File& source)
+    {
+        const auto root = juce::JSON::parse(source.loadFileAsString());
+        if (!root.isObject() || !root.hasProperty("libreOrganMidiPanels")) return "It is no MIDI hardware file of LibreOrgan Sampler.";
+        save();
+        const auto before = file.getSiblingFile(file.getFileNameWithoutExtension() + " before the last load.json");
+        file.copyFileTo(before);
+        if (!source.copyFileTo(file)) return "The file could not be copied to " + file.getFullPathName() + ".";
+        endAnyLearning();
+        endLearning();
+        load();
+        playsAppliedFor = juce::String();   // the keyboards of the file play what it ticked for the loaded organ
+        changed();
+        CrashHandler::note("MIDI hardware: loaded from " + source.getFullPathName() + " (" + juce::String((int) panels.size()) + " device(s), " + juce::String((int) keyboards.size())
+                           + " keyboard(s)); what was there before: " + before.getFullPathName());
+        return {};
+    }
+
+    // 0.9.194: a stop put by hand on a switch that is marked for something else (another division, couplers ...) - the
+    // switch's mark follows: it holds the stops of that stop's division from now on (the hardware's mark, for every
+    // organ; this organ's own places are kept). A switch that holds "anything" stays so.
+    void switchFollowsContent(Panel& panel, int position)
+    {
+        layout(panel);
+        if (position < 0 || position >= (int) panel.positions.size() || position >= (int) panel.content.size()) return;
+        auto& q = panel.positions[(size_t) position];
+        if (!q.isFree()) return;
+        const auto* item = itemOf(panel.content[(size_t) position]);
+        if (item == nullptr || fieldFor(*item, juce::StringArray(q.role)).isNotEmpty()) return;
+        const auto fresh = item->kind == 1 ? juce::String("free:couplers") : item->kind == 3 ? juce::String("free:noises") : "free:division:" + juce::String(item->division);
+        CrashHandler::note("MIDI hardware: switch " + juce::String(position + 1) + " of \"" + panel.name + "\" was marked " + q.role + " and holds \"" + item->caption + "\" now - marked " + fresh);
+        q.role = fresh;
+        save();
+        ++version;
+    }
+
     // "Arrange this organ": the thing on a switch is put on another switch, of the same device or of another one.
     // `also` (a Shift or right-button drag, as a transmission on the stop grid): it stands there AS WELL.
     void placeThing(int fromPanel, int fromPosition, int toPanel, int toPosition, bool also)
@@ -1848,6 +1904,9 @@ public:
             setContent(b, toPosition, key, also);
             if (!also) setContent(a, fromPosition, itemOf(there) != nullptr ? there : juce::String(), false);   // the two change places across the devices
         }
+        // 0.9.194 (the user: "Holds by mělo následovat place the stops"): a switch takes over what was put on it
+        switchFollowsContent(b, toPosition);
+        if (!also) switchFollowsContent(a, fromPosition);
         CrashHandler::note("MIDI hardware: \"" + caption + "\" " + (also ? "stands as well on" : "put on") + " switch " + juce::String(toPosition + 1) + " of \"" + b.name
                            + "\" (from switch " + juce::String(fromPosition + 1) + " of \"" + a.name + "\") for the organ " + organKey());
     }
@@ -2225,6 +2284,25 @@ public:
     // "Show the numbers on every display": each display reads its own address for six seconds
     void showDisplayNumbers(Panel& panel)
     {
+        // 0.9.194: the cards of the window read the numbers too (a device without a MIDI out: there alone)
+        const double until = juce::Time::getMillisecondCounterHiRes() + 6000.0;
+        for (auto& display : panel.displays)
+        {
+            if (display.address <= 0) continue;
+            if (display.kind == 4)
+            {
+                panel.identifyUntil[display.address] = until;
+                for (int l = 0; l < 8; ++l) panel.sowaSent.erase(display.address * 16 + l);
+                panel.sowaSent[display.address * 16] = "1|2|Display " + juce::String(display.address);
+                continue;
+            }
+            for (int a = 0; a < display.addressCount(); ++a)
+            {
+                panel.identifyUntil[display.address + a] = until;
+                panel.displaySent[display.address + a] = "1|Display " + juce::String(display.address + a) + "|";
+            }
+        }
+        ++version;
         if (!sender.isOpen(panel.port)) return;
         std::vector<juce::MidiMessage> list;
         for (int address = 1; address <= 100; ++address) list.push_back(MidiPanel::lcdFrame(address, 1, "Display " + juce::String(address), {}));
