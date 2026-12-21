@@ -127,6 +127,7 @@ public:
         }
         else if (act == "compact") { host().compact = f[3].getIntValue() != 0; rebuild(); }
         else if (act == "scope") { markForOrgan = f[3].getIntValue() != 0; showModeButtons(); }   // 1 = marks for this organ alone
+        else if (act == "arm") { setMode(1); armed = f[3].getIntValue(); }                        // 1 the next drag draws switches, 2 controllers
         else if (act == "automatic") automaticButton.onClick();
         else if (act == "savefile") savedTo(juce::File(f[3]));
         else if (act == "loadfile") loadedFrom(juce::File(f[3]));
@@ -886,8 +887,14 @@ private:
     void askControllers()
     {
         setMode(1);
-        askNumbers("New card of continuous controllers", "Pedals, rollers, faders, knobs that stand together. Then move them one after another:\nthe device is found by the MIDI input they come from.", "how many:", "1", "in a row:", "9", false,
-            [this](int count, int inARow, bool) { const int cols = juce::jmin(count, inARow); beginValuesDraft(freePlace({ 16 + cols * 82, 130 + ((count - 1) / cols) * 88 }), count, cols); });
+        // 0.9.196 (the user: "proč je to jinak u switches a jinak u CC?"): the same questions and the same ways as a
+        // card of switches - in a row, rows; placed, or its shape drawn with the mouse
+        askNumbers("New card of continuous controllers", "How the pedals, rollers, faders or knobs stand on the console. Then move them one after another:\nthe device is found by the MIDI input they come from.", "in a row:", "1", "rows:", "1", true,
+            [this](int inARow, int rows, bool draw)
+            {
+                if (draw) { armed = 2; told("Drag out the card's shape on the free console (so many in a row, so many rows) - then move its controllers one after another."); return; }
+                beginValuesDraft(freePlace({ 16 + inARow * 82, headH + holdsH + 14 + rows * 88 }), inARow * rows, inARow);
+            });
     }
 
     // the drawn shape waits for the first press: the device is found by the MIDI input it comes from
@@ -1148,9 +1155,9 @@ private:
                 if (plusRect(c).contains(p)) { h.part = 12; return h; }
                 if (c.kind == switches && arrowRect(c).contains(p)) { h.part = 7; return h; }
                 if (learnRect(c).contains(p)) { h.part = 13; return h; }
-                if (c.kind == switches && cornerRect(c).contains(p)) { h.part = 3; return h; }
-                if (c.kind == switches && rightEdge(c).contains(p)) { h.part = 15; return h; }
-                if (c.kind == switches && bottomEdge(c).contains(p)) { h.part = 16; return h; }
+                if (cornerRect(c).contains(p)) { h.part = 3; return h; }      // 0.9.196: a card of controllers is pulled as a card of switches is
+                if (rightEdge(c).contains(p)) { h.part = 15; return h; }
+                if (bottomEdge(c).contains(p)) { h.part = 16; return h; }
             }
             for (int k = 0; k < (int) c.lineRects.size(); ++k)
                 if (c.lineRects[(size_t) k].translated(c.bounds.getX(), c.bounds.getY()).contains(p)) { h.part = 9; h.index = k; return h; }
@@ -1620,7 +1627,13 @@ private:
         paintCardBase(g, c, juce::Colours::grey, group.name, c.folded ? juce::String(count) + (count == 1 ? " controller" : " controllers") : juce::String(), c.panel, true);
         if (c.folded) return;
         drawSmallButton(g, lookRect(c), group.look == 1 ? "faders  v" : "knobs  v");
-        if (buildLine(c)) paintBuildLine(g, c, c.cols, false);
+        if (buildLine(c))
+        {
+            paintBuildLine(g, c, c.cols, false);
+            juce::Path corner; const auto r = cornerRect(c).toFloat();
+            corner.addTriangle(r.getRight(), r.getY(), r.getRight(), r.getBottom(), r.getX(), r.getBottom());
+            g.setColour(juce::Colours::grey); g.fillPath(corner);
+        }
         bool waitingShown = false;
         for (int k = 0; k < (int) c.cells.size(); ++k)
         {
@@ -1827,6 +1840,8 @@ private:
         if (c.kind == values || c.kind == value)
         {
             if (hit.part == 14) return "Drawn as knobs or as faders.";
+            if (hit.part == 3 || hit.part == 15 || hit.part == 16) return "Pull: the controllers are laid out to another shape.";
+            if (hit.part == 11 || hit.part == 12) return "How many controllers stand in a row.";
             if (hit.part == 13) return "Move further controllers one after another - each is added.";
             if (hit.part == 2 || c.kind == value) return "A continuous controller (pedal, roller, fader, knob). Click: what it moves, Inverse, learn it again.";
             return "Continuous controllers that stand together. Double-click the heading to name the card.";
@@ -1887,7 +1902,9 @@ private:
             moved = true; pressMs = 0.0;
             if (pressHit.card < 0)
             {
-                if (mode == 1) drawing = true;   // "Build the console": a drag on the free console draws a new card of switches
+                // "Build the console": a drag on the free console draws a new card - of switches, or (after "+ Continuous
+                // controllers ... > Draw its shape") of controllers
+                if (mode == 1) { drawing = true; drawingValues = armed == 2; }
             }
             else
             {
@@ -1907,8 +1924,8 @@ private:
         if (drawing)
         {
             drawRect = juce::Rectangle<int>(pressPoint, at);
-            drawCols = juce::jlimit(1, 24, (drawRect.getWidth() + cellGap) / (cw() + cellGap));
-            drawRows = juce::jlimit(1, 24, (drawRect.getHeight() - headH - holdsH + cellGap) / (ch() + cellGap));
+            drawCols = juce::jlimit(1, 24, (drawRect.getWidth() + cellGap) / (drawingValues ? 78 + cellGap : cw() + cellGap));
+            drawRows = juce::jlimit(1, 24, (drawRect.getHeight() - headH - holdsH + cellGap) / (drawingValues ? 84 + cellGap : ch() + cellGap));
         }
         else if (dragKind == 1 && pressHit.card >= 0) cards[(size_t) pressHit.card].bounds.setPosition(juce::jmax(4, at.x - pressOffset.x), juce::jmax(4, at.y - pressOffset.y));
         else if (dragKind >= 4 && dragKind <= 6 && pressHit.card >= 0)
@@ -1916,6 +1933,22 @@ private:
             // the card's corner or an edge pulled: its switches are laid out anew to the shape under the mouse
             auto& c = cards[(size_t) pressHit.card];
             auto& panel = host().panels[(size_t) c.panel];
+            if (c.kind == values)
+            {
+                // a card of controllers the same way (it counts by rows)
+                auto& controllers = panel.valueGroups[(size_t) c.index];
+                int have = 0;
+                for (auto& v : panel.values) if (v.group == c.index) ++have;
+                have = juce::jmax(1, have);
+                const int cellHeight = (controllers.look == 1 ? 112 : 84) + cellGap;
+                const int wantedCols = juce::jlimit(1, 64, (at.x - c.bounds.getX() - 16 + 39 + cellGap) / (78 + cellGap));
+                const int wantedRows = juce::jlimit(1, 64, (at.y - c.bounds.getY() - c.top - 8 + cellHeight / 2) / cellHeight);
+                const int perLine = juce::jlimit(1, 64, dragKind == 6 ? (have + wantedRows - 1) / wantedRows : wantedCols);
+                if (perLine != controllers.columns) { controllers.columns = perLine; rebuild(); }
+                if (e.mods.isShiftDown()) dragAlso = true;
+                canvas.repaint();
+                return;
+            }
             auto& group = panel.groups[(size_t) c.index];
             int count = 0;
             for (auto& q : panel.positions) if (q.group == c.index) ++count;
@@ -1956,7 +1989,14 @@ private:
         const int kind = dragKind;
         const bool wasDrawing = drawing;
         dragKind = 0; drawing = false; pressMs = 0.0; dragGhost = {};
-        if (wasDrawing) { armed = 0; beginDraft({ juce::jmin(pressPoint.x, at.x), juce::jmin(pressPoint.y, at.y), 10, 10 }, drawCols, drawRows); return; }
+        if (wasDrawing)
+        {
+            const bool controllers = drawingValues;
+            armed = 0; drawingValues = false;
+            if (controllers) beginValuesDraft({ juce::jmin(pressPoint.x, at.x), juce::jmin(pressPoint.y, at.y) }, drawCols * drawRows, drawCols);
+            else beginDraft({ juce::jmin(pressPoint.x, at.x), juce::jmin(pressPoint.y, at.y), 10, 10 }, drawCols, drawRows);
+            return;
+        }
         if (!moved) { if (hit.card >= 0 || !e.mods.isPopupMenu()) clicked(hit, at); return; }
         if (hit.card < 0 || hit.card >= (int) cards.size()) { canvas.repaint(); return; }
         auto& h = host();
@@ -2918,7 +2958,7 @@ private:
     Hit pressHit;
     juce::Point<int> pressPoint, pressOffset, dragPoint;
     double pressMs = 0.0, toldUntilMs = 0.0;
-    bool moved = false, drawing = false, dragAlso = false;
+    bool moved = false, drawing = false, drawingValues = false, dragAlso = false;
     int dragKind = 0;        // 1 a card, 2 a switch, 3 a stop, 4 a card's corner
     juce::Image dragGhost;
     juce::Rectangle<int> drawRect;

@@ -8781,6 +8781,14 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   NOT run: the two buttons and the menu by a real mouse, the list view with own marks in force (it shows and writes
   the effective role), Linux / macOS. RULE: a per-organ thing never writes into the hardware's description; when a wish
   mixes the two layers, say so BEFORE coding (I built his "Holds follows" as a hardware change and he had to take it back).
+  0.9.196 (21 Dec 2026, the user: "proč continuous controllers nemají taky draw with mouse? Proč je to jinak u switches a
+  jinak u CC? A dej to na gitHub"): no reason - my inconsistency. RULE: TWO THINGS OF ONE KIND ARE MADE AND SHAPED THE SAME
+  WAY (the "same look: compare every state" rule, for gestures). "+ Continuous controllers ..." asks "in a row" / "rows"
+  with "Draw its shape with the mouse" (`armed` 2 -> `drawingValues`, the drawn rectangle counts 82 x 88 cells ->
+  beginValuesDraft(cols x rows, cols)); a card of controllers has the corner and the right / bottom edge to pull (hit parts
+  3 / 15 / 16 for values too; the drag sets ValueGroup::columns and rebuilds). Hook act canvas|arm|1 or 2. RUN: a 3 x 2 card
+  drawn by a synthetic drag, six controllers learned from the mock, the right edge pulled -> six in a row; kerneltest 0.
+  PUSHED on his word: main (0.9.191-0.9.196) and tag v0.9.196 - see the CI result in CLAUDE_REPORTS.md.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

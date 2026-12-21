@@ -12,6 +12,13 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.196] - 2026-12-21
+
+### Changed
+- **MIDI hardware: a card of continuous controllers is made and shaped as a card of switches is** - *+ Continuous
+  controllers ...* asks for *in a row* and *rows* and offers *Draw its shape with the mouse*; its right edge, bottom edge
+  and corner can be pulled to another shape.
+
 ## [0.9.195] - 2026-12-21
 
 ### Changed

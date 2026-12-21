@@ -1781,8 +1781,9 @@ where it begins a card of its own. A double click on a heading names the
 card.
 
 - *+ Continuous controllers ...* - pedals, rollers, faders, knobs, a pitch
-  wheel: say how many stand together and how many in a row, then move them
-  one after another. Each shows its message and follows your hand at once;
+  wheel: as with switches, say how many in a row and how many rows (or draw
+  the shape), then move them one after another; the card's edges and corner
+  are pulled the same way. Each shows its message and follows your hand at once;
   click one to say what it moves: the crescendo, a swell, the master, a
   slider of the top row, a division's volume, tremulant or wind - or
   nothing. *Inverse* is for a pedal that sends its highest value when

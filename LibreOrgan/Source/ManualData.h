@@ -1801,8 +1801,9 @@ static const char* const kManualText_part8 =
     "card.\n"
     "\n"
     "- *+ Continuous controllers ...* - pedals, rollers, faders, knobs, a pitch\n"
-    "  wheel: say how many stand together and how many in a row, then move them\n"
-    "  one after another. Each shows its message and follows your hand at once;\n"
+    "  wheel: as with switches, say how many in a row and how many rows (or draw\n"
+    "  the shape), then move them one after another; the card's edges and corner\n"
+    "  are pulled the same way. Each shows its message and follows your hand at once;\n"
     "  click one to say what it moves: the crescendo, a swell, the master, a\n"
     "  slider of the top row, a division's volume, tremulant or wind - or\n"
     "  nothing. *Inverse* is for a pedal that sends its highest value when\n"
@@ -1817,9 +1818,9 @@ static const char* const kManualText_part8 =
     "**Mark what the switches hold.** Drag the mouse over any switches - in any\n"
     "shape; Shift adds, a click takes one - release, and choose: the stops and\n"
     "tremulant of a division, the couplers of a keyboard, the combinations 0, 1,\n"
-    "2 ... (or going on after the ones the device has), the\n"
     ;
 static const char* const kManualText_part9 =
+    "2 ... (or going on after the ones the device has), the\n"
     "[divisional combinations](#divisional-combinations) of a division, the\n"
     "functions (Set, Cancel, <<, >>, the bank, Tutti, the pages, HR), tremulants,\n"
     "noises, anything, nothing - and whether *each press flips* (buttons that\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "\n"
     "---\n"
     "\n"
-    "# 8. Configuration Editor reference\n"
     ;
 static const char* const kManualText_part10 =
+    "# 8. Configuration Editor reference\n"
     "\n"
     "*Configuration Editor* (top bar) holds every setting in one scrolling dialog:\n"
     "Engine, Global sound, Advanced global audio (with its Filled pipes\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "\n"
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
-    "than the setting is not played at all - the key ends with the sustain fade\n"
     ;
 static const char* const kManualText_part11 =
+    "than the setting is not played at all - the key ends with the sustain fade\n"
     "alone. Heard at once.\n"
     "\n"
     "### Attack minimum time\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "The share of starting pipes the coupling passes over - they keep the detune they\n"
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
     "organ.\n"
-    "\n"
     ;
 static const char* const kManualText_part12 =
+    "\n"
     "### Pipe coupling: farthest pitch offset to pull\n"
     "\n"
     "A sounding pipe pulls a starting one only when the pure interval with it lies\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "Off by default. On: a combination also stores and recalls the position of\n"
     "every division's swell.\n"
     "\n"
-    "### Combinations hold the tremulants' rate and depth\n"
     ;
 static const char* const kManualText_part13 =
+    "### Combinations hold the tremulants' rate and depth\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the rate and the\n"
     "depth of every division's tremulant.\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
     "\n"
-    "### Bass octave layout follows MIDI transposition\n"
     ;
 static const char* const kManualText_part14 =
+    "### Bass octave layout follows MIDI transposition\n"
     "\n"
     "Off: the layout sits on the keys MIDI 36 to 44 as the keyboard sends them.\n"
     "On: it moves with the MIDI transposition and sits on the keys that play the\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "you with a box: the texts are collected quietly under **Messages** in the\n"
     "*About & licences...* window (the entry above the manual), and a button\n"
     "*Messages: N new* in the top bar opens that entry while some are unread. Questions,\n"
-    "warnings and the polyphony report still come as boxes.\n"
     ;
 static const char* const kManualText_part15 =
+    "warnings and the polyphony report still come as boxes.\n"
     "\n"
     "## 9.2 The activity log\n"
     "\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "import named with the prefix is renamed the same way when it loads, every\n"
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
     "Messages says so, and Save Configuration keeps the new names. A capital follows a division mark\n"
-    "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
     ;
 static const char* const kManualText_part16 =
+    "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
     "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
@@ -3433,9 +3434,9 @@ static const char* const kManualText_part16 =
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
     "is read straight from the volumes; a packed one is unpacked from its own\n"
-    "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
     ;
 static const char* const kManualText_part17 =
+    "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
     "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
