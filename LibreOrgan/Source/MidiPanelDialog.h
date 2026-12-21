@@ -741,7 +741,7 @@ public:
         tabPositions.setTooltip("Everything that is on or off: stop tabs, coupler buttons, tremulants, combination buttons, Set, Cancel ... in groups, as they stand on the console.");
         tabValues.setTooltip("Everything that is moved: swell pedals, the crescendo roller, faders and knobs - and what shows such a value as a number.");
         tabDisplays.setTooltip("Displays that show text: the organ's name, the combination, a swell's position ...");
-        tabColours.setTooltip("The signal that switches the amplifiers on when everything is ready, and the colours of names and texts.");
+        tabColours.setTooltip("The signal that switches the amplifiers on when everything is ready and off when the organ is unloaded or the program ends, and the colours of names and texts.");
 
         panelBox.onChange = [this] { current = panelBox.getSelectedItemIndex(); selected = -1; host().endLearning(); rebuildRows(); refresh(); resized(); };
         addPanel.onClick = [this]
@@ -920,7 +920,7 @@ public:
         readyNow.setButtonText("Send ON now");
         endNow.setButtonText("Send OFF now");
         readyNow.setTooltip("Sends the \"everything is ready\" signal at once - do the amplifiers switch on?");
-        endNow.setTooltip("Sends the signal of the end at once - do the amplifiers switch off?");
+        endNow.setTooltip("Sends the signal of the unload / the end at once - do the amplifiers switch off?");
         auto sendSignal = [this](bool on)
         {
             if (auto* p = panel())
@@ -989,11 +989,14 @@ public:
         }
         label(coloursTitle, "The colour sent with a name or a text (the eight colours of the display messages), by function. They hold for every device; a colour dot on \"Text displays\" sets the same.");
         label(readyLabel, "Signal for the amplifiers: when everything is ready (the organ loaded, the audio running), send");
-        label(endLabel, "Before the organ or the program goes, send - as the very first thing (empty: the same switch, off)");
+        label(endLabel, "When the organ is unloaded or the program ends, send - as the very first thing (empty: the same switch, off)");
+        // 0.9.191 (the user: the message of the unload was gone from this text since 0.9.189 - needed by whoever fills the fields by hand)
         label(messagesHint, "The switch the console's relay listens to, as another organ program on this console sends it: note <channel> <number>, cc <channel> <number> "
-                            "or nrpn <channel> <number> - it goes ON when everything is ready and OFF before the end. Example: note 5 99. "
-                            "Or raw messages in hex, separated by commas (90 7F 7F). Hardware that reads status messages needs nothing here: "
-                            "\"everything ready\" is always sent as one (F0 7D 1B 26 01 F7).");
+                            "or nrpn <channel> <number> - written in the first field alone, it goes ON when everything is ready and OFF when the organ is unloaded "
+                            "or the program ends. Example: note 5 99.\n"
+                            "Or raw messages in hex, separated by commas, one field for each moment. Example: 94 63 7F when ready, 84 63 00 at the unload.\n"
+                            "Hardware that reads status messages needs nothing here, it always gets them: F0 7D 1B 26 01 F7 when everything is ready, "
+                            "F0 7D 1B 26 00 F7 (not ready) first of all when the organ is unloaded or the program ends.");
         messagesHint.setFont(juce::Font(juce::FontOptions(12.5f)));
         messagesHint.setJustificationType(juce::Justification::topLeft);
         addAndMakeVisible(readyEditor);
@@ -1396,7 +1399,7 @@ public:
             endNow.setBounds(signal.removeFromRight(130)); signal.removeFromRight(8);
             endEditor.setBounds(signal);
             area.removeFromTop(12);
-            messagesHint.setBounds(area.removeFromTop(110).withTrimmedRight(40));
+            messagesHint.setBounds(area.removeFromTop(150).withTrimmedRight(40));
         }
     }
 

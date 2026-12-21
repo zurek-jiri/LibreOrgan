@@ -12,6 +12,14 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.191] - 2026-12-21
+
+### Fixed
+- **MIDI hardware > Signals and colours: the text no longer named the message of the unload** (gone since 0.9.189). It
+  says again what goes out when the organ is unloaded or the program ends - the switch off, your own message of the
+  second field, and the status message `F0 7D 1B 26 00 F7` - with an example for both fields. Nothing changed in what
+  is sent.
+
 ## [0.9.190] - 2026-12-21
 
 ### Added

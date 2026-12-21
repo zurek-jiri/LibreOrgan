@@ -1849,8 +1849,11 @@ Mk3 and Pro are put into their programmer mode by the program; choose their
 ready" when the organ is loaded and the audio runs, and "not ready" as the
 very first thing when the organ or the program goes. A relay that listens to
 a switch instead gets it from *Signals and colours*: write the switch as the
-other organ program of that console sends it - `note 5 99` - and try it with
-*Send ON now* and *Send OFF now*.
+other organ program of that console sends it - `note 5 99` - in the first
+field: it goes on when everything is ready and off when the organ is
+unloaded or the program ends. Or write raw messages in hex, one field for
+each moment: `94 63 7F` when ready, `84 63 00` in the second field for the
+unload and the end. Try both with *Send ON now* and *Send OFF now*.
 
 Nothing has to be switched on first: when a device's port appears, or with
 *Refresh LEDs and displays*, everything is sent anew (hardware that shows

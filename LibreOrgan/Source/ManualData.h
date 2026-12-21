@@ -1871,8 +1871,11 @@ static const char* const kManualText_part9 =
     "ready\" when the organ is loaded and the audio runs, and \"not ready\" as the\n"
     "very first thing when the organ or the program goes. A relay that listens to\n"
     "a switch instead gets it from *Signals and colours*: write the switch as the\n"
-    "other organ program of that console sends it - `note 5 99` - and try it with\n"
-    "*Send ON now* and *Send OFF now*.\n"
+    "other organ program of that console sends it - `note 5 99` - in the first\n"
+    "field: it goes on when everything is ready and off when the organ is\n"
+    "unloaded or the program ends. Or write raw messages in hex, one field for\n"
+    "each moment: `94 63 7F` when ready, `84 63 00` in the second field for the\n"
+    "unload and the end. Try both with *Send ON now* and *Send OFF now*.\n"
     "\n"
     "Nothing has to be switched on first: when a device's port appears, or with\n"
     "*Refresh LEDs and displays*, everything is sent anew (hardware that shows\n"
@@ -2017,11 +2020,11 @@ static const char* const kManualText_part9 =
     "with a little hiss; *16-bit, releases at half the rate* stores the\n"
     "releases - a large part of a set - at half the rate: a quarter of their RAM,\n"
     "nothing above 12 kHz, and voices (they play through the sinc kernel).\n"
+    ;
+static const char* const kManualText_part10 =
     "Effect at the next load; the load box asks it before every load and\n"
     "saves it with the organ. What each choice costs, measured:\n"
     "[RAM: the storage options measured](#107-ram-the-storage-options-measured).\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "### Compress samples in RAM (lossless)\n"
     "\n"
@@ -2219,11 +2222,11 @@ static const char* const kManualText_part10 =
     "The strength of the whole wind model, 0 to 100 % (default 100); every key\n"
     "stroke shakes the wind with a random 40 to 100 % of it. 0 switches it off.\n"
     "\n"
+    ;
+static const char* const kManualText_part11 =
     "### Tremulant: harmonic filter\n"
     "\n"
     "The shelf following the tremulant: this much loss at the bottom of its dip\n"
-    ;
-static const char* const kManualText_part11 =
     "(default 4 dB).\n"
     "\n"
     "### Tremulant: harmonic filter steady loss\n"
@@ -2421,11 +2424,11 @@ static const char* const kManualText_part11 =
     "This many adjacent real pipes are taken as a group and transposed by the\n"
     "group's width for the missing ones (1 to 12, default 12: every missing pipe\n"
     "an octave transposition of a real one). Changing it refills every stop. In a\n"
+    ;
+static const char* const kManualText_part12 =
     "sparse rank neighbouring filled pipes take turns between the real pipes within\n"
     "that width.\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Filled pipes: release length (pitch shift)\n"
     "\n"
     "Pitch shift method: the decay of a filled pipe's release as a share of its\n"
@@ -2623,11 +2626,11 @@ static const char* const kManualText_part12 =
     "### Top buttons and sliders in one row when they fit\n"
     "\n"
     "Off by default: the buttons have a row of their own and the sliders theirs.\n"
+    ;
+static const char* const kManualText_part13 =
     "On: both share one row whenever they fit the window - switch off the\n"
     "buttons and sliders you do not use.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "\n"
     "### LibreOrgans folder\n"
     "\n"
@@ -2825,11 +2828,11 @@ static const char* const kManualText_part13 =
     "The tick *Recorded tremulant (N Hz)* of the division's tremulant - see\n"
     "[Recorded tremulants](#recorded-tremulants). On: each stop recorded with this\n"
     "tremulant plays its recording whenever the rate stands at the speed it was\n"
+    ;
+static const char* const kManualText_part14 =
     "recorded at (the tick in the Divisions dialog is orange then); at another\n"
     "rate the model plays. Off: the model plays, the rate stays. Shown only while\n"
     "the organ holds such recordings.\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "### Tremulant depth\n"
     "\n"
@@ -3027,11 +3030,11 @@ static const char* const kManualText_part14 =
     "036-C.wav, 059-B3.wav). Several files of one key are round-robin variants\n"
     "played in turn, whatever else the name carries (`036_1.wav`, `036-C_bis.wav`);\n"
     "a two- or three-digit suffix after an underscore at the very end is a\n"
+    ;
+static const char* const kManualText_part15 =
     "velocity layer (`036-C_bis_070.wav`: a variant inside layer 070). The release\n"
     "folders: `rel500` (also `rel_0500`, `rel-500`, `release 500ms`) for keys held\n"
     "up to 500 ms, `rel1500` up to 1.5 s, plain `rel` (= `rel99999`) for the rest,\n"
-    ;
-static const char* const kManualText_part15 =
     "files named like the attacks.\n"
     "\n"
     "Folder names: the stop's label is built from the folder path; a folder nested\n"
@@ -3229,11 +3232,11 @@ static const char* const kManualText_part15 =
     "| 32-bit float | 48 kHz | full rate | on | 29 GB |\n"
     "| 16-bit | 48 kHz | full rate | off | 49 GB |\n"
     "| 16-bit | 48 kHz | full rate | on | 15 GB |\n"
+    ;
+static const char* const kManualText_part16 =
     "| 16-bit | 48 kHz | half the rate | off | 32 GB |\n"
     "| 16-bit | 48 kHz | half the rate | on | 12 GB |\n"
     "| 16-bit | 32 kHz | half the rate | on | 8 GB |\n"
-    ;
-static const char* const kManualText_part16 =
     "\n"
     "A published configuration's README states the least RAM the organ takes with\n"
     "every saving option (measured when saved so, else estimated from a sample of\n"
@@ -3431,11 +3434,11 @@ static const char* const kManualText_part16 =
     "  65 master, 47 and 64 crescendo, 48 to 50 level / polyphony / processor\n"
     "  (0 fine, 1 high, 2 over), 58 crescendo on, 84 loaded, 85 loading, 86 MIDI\n"
     "  running.\n"
+    ;
+static const char* const kManualText_part17 =
     "- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,\n"
     "  `F0 7D 1B 26 00 F7` first of all at the end.\n"
     "- **A Novation Launchpad's pad** (*LEDs* set to its colours): a note on - or\n"
-    ;
-static const char* const kManualText_part17 =
     "  a control change - on channel 1 whose velocity (value) is the colour.\n"
     "  Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,\n"
     "  13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).\n"
