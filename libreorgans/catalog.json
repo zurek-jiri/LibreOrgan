@@ -1195,6 +1195,47 @@
    "featured": false
   },
   {
+   "title": "Krzeszow, Engler",
+   "folder": "krzeszow-engler-organ",
+   "zip": "Krzeszow Surround.portable.zip",
+   "zipBytes": 14729,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/krzeszow-engler-organ/Krzeszow%20Surround.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/krzeszow-engler-organ/README.md",
+   "divisions": 4,
+   "stops": 52,
+   "routes": [
+    "Front",
+    "Rear"
+   ],
+   "ramBytes": 4618960896,
+   "published": "2026-12-21",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/germany/krzeszow-poland.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000871/pipe_atk/pedal",
+    "000873/pipe_re/pedal",
+    "000872/pipe_atk/pos",
+    "000874/pipe_re/pos",
+    "000871/pipe_atk/hw",
+    "000873/pipe_re/hw",
+    "000872/pipe_atk/brust",
+    "000874/pipe_re/brust"
+   ],
+   "fingerprints": {
+    "000871/pipe_atk/pedal": "flautbass8|35|6863563388079791130|-92802634886764729;principbass16|32|8467439009303639238|-4926019966896598915;violonbass16|34|-5022232787065677522|-1425815735699153778",
+    "000873/pipe_re/pedal": "re_flautbass8|35|6863563388079791130|3233084856421264674;re_principbass16|31|1625681180695225612|8042696881490393529;re_violonbass16|34|-5022232787065677522|-8041957859267249701",
+    "000872/pipe_atk/pos": "flautallemande8|57|-811203443937550470|-2206627685906766190;principal8|57|-831440553709314748|-7217560888667304902;superoctava2|60|948863403091932508|8626826457855023785",
+    "000874/pipe_re/pos": "re_flautallemande8|57|-811203443937550470|3537438010010414187;re_principal8|57|-831440553709314748|-1892030916294649939;re_superoctava2|60|948863403091932508|-437151616356844898",
+    "000871/pipe_atk/hw": "burdon16|57|8749020793851084731|-8573914050441563464;nachthorn4|56|8117616098003194410|-6023143126870210629;undamaris|60|1896088359271099|2262453025510903811",
+    "000873/pipe_re/hw": "re_burdon16|57|8749020793851084731|-4942084182231614367;re_nachthorn4|56|8117616098003194410|8644489836700506988;re_undamaris|60|1896088359271099|8383108120951503205",
+    "000872/pipe_atk/brust": "flautminor4|60|240873560995275364|6328537613994107550;rohrflaut8|57|7492318644926489236|1932090018394769523;voxhumana8|60|2197259572159330071|5989134120038234210",
+    "000874/pipe_re/brust": "re_flautminor4|60|240873560995275364|-2710376290416636523;re_rohrflaut8|57|7492318644926489236|6361766143380209774;re_voxhumana8|60|2197259572159330071|-5011337984848143836"
+   },
+   "featured": false
+  },
+  {
    "title": "Rural Organ - the demo",
    "folder": "rural-organ",
    "zip": "Rural-Organ.zip",
