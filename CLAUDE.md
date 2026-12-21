@@ -8677,6 +8677,52 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   over one another (nothing prevents it); a drawn card defaults to "holds anything" (a one-switch card then pages through
   the whole organ until its "holds" is set); question B (cards of the same "holds" continuing across DEVICES) is NOT done -
   per device as before; `bar size` of a Sowa gen. 2 display and "Shown as a number on" are in the list view only.
+  0.9.193 (21 Dec 2026, his first try of 0.9.192 and six furious messages; LOCAL commit, NOT pushed - his word). HIS RULES:
+  what a switch holds is the SWITCH's own, marked with the mouse over ANY switches in ANY shape ("Proč si uživatel prostě
+  nemůže objet myší všecky buttony") with an outline + colour - never "one holds per card / row / column"; ready-made hardware
+  (Tabula Magna, Launchpad) is ONE FIXED CARD as the unit stands (Tabula: 5 rows of 8 tabs + the strip of its 5 panel displays -
+  READ THE MANUAL I ALREADY READ, never ask him how it looks) and NOTHING is added to or taken from it - only custom devices
+  are built; a display's lines are separate rows, each clickable, saying what it shows; one physical keyboard plays MANY
+  divisions (ticks), keyboards are added / removed as hardware; the card of CCs is "Continuous controllers" ("Controllers"
+  refused, "Drawer" is Magnus's alone; the user renames it), any shape like switches, drawn as KNOB or FADER only; the buttons
+  that add hardware show in Build mode alone; mode names must say what they do. WHAT IS IN: MidiPanel.h - `Msg::Kind` bend /
+  pressure (pitch wheel and aftertouch teach a controller, never a switch); `Value::target / group / look / raw`, item "target"
+  -> `owner.applyMidiSliderValue(target, 0..1)` ("slider:global:*", "slider:division:<d>:*"), item "nothing";
+  `ValueGroup {name, x, y, columns, look, folded}` in `Panel::valueGroups`; `Keyboard {name, inName, channel, low, high, x, y}`
+  in host `keyboards` (JSON root "keyboards", "keyboardsMade", "plays" {organ: {division: keyboard}}, "compact");
+  `ensureKeyboards()` (first time: from the divisions' device + channel), `keyboardPlays / setKeyboardPlays` (writes
+  manualConfigs[d].deviceIdentifier / midiChannel - the ONE place a division's keyboard lives - + saveSettings),
+  `applyPlaysOfOrgan()` in tick, `addKeyboard / removeKeyboard / beginKeyboardHardwareLearning` (keyboardLearning = 100 + k);
+  `Group::folded / undecided`; `zoneOfRole(role)`; `Panel::kind` 0 custom / 1 Tabula / 2 Launchpad (`inferredKind` for older
+  files); `markPositions(panel, list, holds, continuing)` ("free:*", "pistons", "dpistons:<d>", "functions", "none";
+  continuing = numbered after the device's highest; clears the organs' own orders), `setPositionRole`; role "none" takes
+  nothing; fitRoles only re-orders the numbered buttons of a card. ConsoleCanvas.h rewritten: modes 1 "Build the console
+  (the hardware)", 3 "Mark what the switches hold", 2 "Place the stops (this organ)"; Mark = drag over switches
+  (`addMarkedAt` sampled along the drag, Shift adds), release -> `holdsMenu(list)` -> `applyHolds`; zone outlines drawn on
+  every cell edge whose neighbour holds something else + a tag; the "Holds" box of a card = all its switches; A CARD KEEPS
+  ITS SHAPE IN EVERY MODE (the first build grew the card by a line in Build mode and covered its neighbour): in Build mode
+  the line under the heading carries "In a row - n +", by rows / by columns, "+ Learn more" INSTEAD of Holds; values cards
+  have that line always (knobs / faders at its left); `askNumbers` for "+ Switches ..." (in a row, rows; or draw) and
+  "+ Continuous controllers ..." (how many, in a row); `beginValuesDraft / valueMoved` (one after another; the same message
+  again is not the next one); `valueMenu` (crescendo, swell of, master, top-row sliders, a division's sliders, nothing,
+  Inverse, knob / fader, learn again); Tabula card = `Card::unit` 1 with `lineRects / lineOf` (its displays 41-45 inside, not
+  cards of their own); `customDevice(what)` refuses displays / signals for ready-made devices; keyboard card with "plays"
+  tick cells; fold (`Group::folded`), `compact` (cells 68 x 30); every popup through `menuAtMouse()`; every learning and menu
+  logged "MIDI hardware: ...". Hook acts added: canvas|holds|<zone> (the next mouse marking takes it instead of the menu),
+  canvas|values|x|y|count|cols, canvas|valueitem|<dev>|<value>|<item>|<division>|<target>, canvas|fold|<dev>|<group>,
+  canvas|compact|0/1, canvas|addkeyboard, canvas|plays|<keyboard>|<division>|0/1; canvas|state dumps roles, values,
+  keyboards. RUN (Rural + mock; test_midi0162.ps1 -Tag can0193a/b/c, pictures looked at): older panels file opens (60
+  switches in one card with outlined zones), three shapes marked by synthetic mouse drags (free:division:1, :2, pistons ->
+  the organ's pages follow), Tabula added = one card with its display strip, Launchpad card, fold, compact, 3 controllers
+  learned from the mock (cc 1 21, cc 1 22, "bend 1"), purposes set (Pitch slider, Swell I: the display read "Swell I. 13 %"),
+  keyboard learned by two keys (loopMIDI Port, ch 1, 36-84) and ticked for II ("remembered for the organ rural organ"; the
+  Pedalboard then plays P and I), his own MidiPanels.json opened as it is, a display refused for a Launchpad; 0 crash files.
+  NOT run: a real mouse (every popup menu incl. the holds menu itself, the numbers dialogs, Shift-marking, the tick cells,
+  fold / look clicks, the build line's - / + / arrow / Learn more), real hardware, "plays" restored at an organ's load
+  (applyPlaysOfOrgan), "going on" numbering, a single switch's own function, target sliders of a division, the list view
+  after such changes (it shows per-group roles: a card marked for several things), Linux / macOS (not compiled).
+  THE AMPLIFIERS QUESTION (his): the signal is a Signal card "Amplifiers" of a CUSTOM device, sent through that device's MIDI
+  out; a relay on a MIDI output of its own = a custom device with that MIDI out alone.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

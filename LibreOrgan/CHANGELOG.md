@@ -12,6 +12,34 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.193] - 2026-12-21
+
+### Changed
+- **MIDI hardware: what the switches hold is marked with the mouse.** In *Mark what the switches hold* drag over any
+  switches, in any shape (Shift adds, a click takes one), release and choose - the stops of a division, couplers,
+  combinations, divisional combinations, functions, tremulants, noises, anything, nothing. The marked switches get an
+  outline, a tag and the colour of what they hold; a card may hold several things. The box *Holds* in a card's heading
+  marks the whole card.
+- **Ready-made hardware is one fixed card.** A Tabula Magna is drawn as it stands - five rows of eight tabs and its
+  five panel displays along the bottom, every line of a display its own row to click; nothing can be added to a
+  ready-made device or taken from it. Only custom devices are built.
+- **Physical keyboards are hardware**: *+ Keyboard* (lowest key, highest key), the cross removes one, and under
+  **plays** you tick the divisions it plays - as many as you like, remembered for each organ.
+- **Continuous controllers** (pedals, rollers, faders, knobs, a pitch wheel) come as cards of any number and shape,
+  learned one after another, drawn as knobs or faders. A learned one shows its message and follows the hand at once;
+  a click says what it moves - now also the sliders of the top row and a division's volume, tremulant and wind.
+  Pitch bend and channel pressure are read as controllers.
+- **Switches**: a new card by numbers (*in a row*, *rows*) or drawn; on the card *In a row - n +*, by rows / by
+  columns, *+ Learn more switches*. Cards fold to one line; *Size* makes them compact.
+- The three modes are *Build the console (the hardware)*, *Mark what the switches hold* and *Place the stops (this
+  organ)*; the buttons that add hardware show in the first one alone. A display's line shows what it is set to show.
+- Every learning and every menu of the window is written into the activity log.
+
+### Fixed
+- **A learned pedal looked unlearned** (orange text, a bar that did not move) until its purpose was chosen, and a
+  pitch wheel or aftertouch could not be learned at all.
+- Menus of the window opened away from the mouse when the interface was scaled.
+
 ## [0.9.192] - 2026-12-21
 
 ### Changed

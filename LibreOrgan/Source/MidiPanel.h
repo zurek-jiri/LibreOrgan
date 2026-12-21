@@ -42,7 +42,8 @@ inline std::atomic<float>& loadProgress() { static std::atomic<float> progress{ 
 //==============================================================================
 struct Msg
 {
-    enum Kind { none, note, cc, nrpn, pc };
+    // 0.9.193: bend = the pitch wheel of a channel, pressure = its aftertouch - continuous controllers only (no number)
+    enum Kind { none, note, cc, nrpn, pc, bend, pressure };
     int kind = none, channel = 1, number = 0;
 
     static Msg parse(const juce::String& text)
@@ -50,6 +51,7 @@ struct Msg
         Msg m;
         auto t = juce::StringArray::fromTokens(text.trim().toLowerCase(), " ", "");
         t.removeEmptyStrings();
+        if (t.size() == 2 && (t[0] == "bend" || t[0] == "pressure")) { m.kind = t[0] == "bend" ? bend : pressure; m.channel = juce::jlimit(1, 16, t[1].getIntValue()); return m; }
         if (t.size() < 3) return m;
         m.kind = t[0] == "note" ? note : t[0] == "cc" ? cc : t[0] == "nrpn" ? nrpn : t[0] == "pc" ? pc : none;
         m.channel = juce::jlimit(1, 16, t[1].getIntValue());
@@ -59,8 +61,9 @@ struct Msg
 
     juce::String text() const
     {
-        static const char* const names[] = { "-", "note", "cc", "nrpn", "pc" };
-        return kind == none ? juce::String("-") : juce::String(names[kind]) + " " + juce::String(channel) + " " + juce::String(number);
+        static const char* const names[] = { "-", "note", "cc", "nrpn", "pc", "bend", "pressure" };
+        if (kind == bend || kind == pressure) return juce::String(names[kind]) + " " + juce::String(channel);
+        return kind == none ? juce::String("-") : juce::String(names[juce::jlimit(0, 6, kind)]) + " " + juce::String(channel) + " " + juce::String(number);
     }
 
     bool operator== (const Msg& o) const { return kind == o.kind && (kind == none || (channel == o.channel && number == o.number)); }
@@ -278,7 +281,22 @@ struct Group
     // Role "own": every switch its own thing (the card "Learned on the console").
     int x = -1, y = -1, columns = 0;
     bool byColumns = false;
+    // 0.9.193: `folded` = the card shows its heading alone; `undecided` = a new card whose "holds" nobody chose yet.
+    bool folded = false, undecided = false;
 };
+
+// 0.9.193 WHAT A SWITCH HOLDS is the switch's own (Position::role) and is MARKED with the mouse over any switches, in
+// any shape - a card is not one thing. The kind of a role, i.e. what an outline on the canvas goes around:
+// "free:..." itself, "pistons", "dpistons:<division>", "functions", "own" (learned on the organ's console), "none", "gap".
+inline juce::String zoneOfRole(const juce::String& role)
+{
+    if (role.startsWith("free:")) return role;
+    if (role.startsWith("piston:")) return "pistons";
+    if (role.startsWith("dpiston:")) return "dpistons:" + role.fromFirstOccurrenceOf(":", false, false).upToFirstOccurrenceOf(":", false, false);
+    if (role.startsWith("target:")) return "own";
+    if (role == "gap" || role == "none") return role;
+    return "functions";
+}
 
 struct LineItem { juce::String item = "blank", text; int division = 1; };
 // A line of a display. With further things in "more" the line shows the one of them all that changed last
@@ -311,7 +329,47 @@ inline const juce::StringArray& displayKindNames()
 }
 // crescendo | swell | master | combination | bank | loading. 0.9.189: `inverse` = the hardware counts the other way
 // (a swell pedal that sends 127 when closed and 0 when open).
-struct Value { juce::String item = "crescendo"; int division = 1; Msg in, out; bool inverse = false; int x = -1, y = -1; };   // item "nothing": learned, not given a purpose yet
+// 0.9.193: item "target" = any slider of the program that MIDI can move (`target`, e.g. "slider:global:pitch"); `group` = the
+// card of several continuous controllers it stands on (-1 = a card of its own), `look` 0 a knob / 1 a fader (-1 = as its
+// card); `raw` = what the hardware said last (0..1, -1 = nothing yet) - shown by the window.
+struct Value
+{
+    juce::String item = "crescendo", target;   // item "nothing": learned, not given a purpose yet
+    int division = 1;
+    Msg in, out;
+    bool inverse = false;
+    int x = -1, y = -1, group = -1, look = -1;
+    float raw = -1.0f;
+};
+// A card of several continuous controllers (pedals, rollers, faders, knobs) that stand together on the console.
+struct ValueGroup { juce::String name = "Continuous controllers"; int x = -1, y = -1, columns = 0, look = 0; bool folded = false; };
+// 0.9.193 A physical keyboard of the console (hardware): which divisions it plays is ticked per organ; a division
+// listens to one keyboard (ManualConfig's device + channel), a keyboard may play as many divisions as wanted.
+struct Keyboard { juce::String name = "Keyboard", inName, identifier; int channel = 1, low = 36, high = 96, x = -1, y = -1; };
+
+// The name of a slider that MIDI can move ("slider:global:pitch", "slider:division:2:tremulantRate", "slider:crescendo").
+inline juce::String divisionNumeral(int division);
+inline juce::String sliderTargetName(const juce::String& target)
+{
+    if (target == "slider:crescendo") return "Crescendo";
+    if (target.startsWith("slider:global:"))
+    {
+        static const char* const pairs[][2] = { { "master", "Master" }, { "pitch", "Pitch" }, { "sustainFade", "Sustain fade" }, { "releaseFade", "Release fade" }, { "releaseScale", "Release volume" },
+                                                { "attackTime", "Attack min. time" }, { "attackDelay", "Attack min. delay" }, { "releaseCut", "Release cutting" }, { "releasePlayedFrom", "Release from" } };
+        const auto name = target.fromLastOccurrenceOf(":", false, false);
+        for (auto& p : pairs) if (name == p[0]) return p[1];
+        return name;
+    }
+    if (target.startsWith("slider:division:"))
+    {
+        static const char* const pairs[][2] = { { "volume", "Volume" }, { "maxSwell", "Swell max." }, { "windDepth", "Wind depth" }, { "windFrequency", "Wind freq." }, { "windOscillations", "Wind osc." },
+                                                { "windStrength", "Wind strength" }, { "tremulantRate", "Trem. rate" }, { "tremulantDepth", "Trem. depth" } };
+        const auto fields = juce::StringArray::fromTokens(target, ":", "");
+        for (auto& p : pairs) if (fields[3] == p[0]) return juce::String(p[1]) + " " + divisionNumeral(fields[2].getIntValue());
+        return fields[3] + " " + divisionNumeral(fields[2].getIntValue());
+    }
+    return target;
+}
 // 0.9.192 A SIGNAL: something the console gets although no button stands for it - a lamp or a relay that is ON while
 // a state of the program holds (`when`: one of the marks' states - ready | recording | set | clipping | crescendo |
 // loading | messages). `on`: "note 5 99" (a switch: on / off) or raw hex; `off`: raw hex for the end, empty = the
@@ -330,6 +388,9 @@ struct Panel
     std::vector<Display> displays;
     std::vector<Value> values;
     std::vector<Signal> signals;                   // 0.9.192
+    std::vector<ValueGroup> valueGroups;           // 0.9.193: the cards of several continuous controllers
+    int kind = 0;                                  // 0.9.193: 0 a custom console or panel, 1 a Tabula Magna, 2 a Novation Launchpad -
+                                                   // ready-made hardware is what it is: nothing is added to it or taken from it
     int readyX = -1, readyY = -1;                  // the card of the amplifiers' signal (readyHex / endHex)
     std::vector<int> signalSent;                   // per signal: -1 unknown, 0 / 1 as sent
     std::map<juce::String, juce::StringArray> organs;   // the user's own order: organ -> the keys of pages x positions
@@ -839,6 +900,8 @@ public:
                         group.x = (int) g.getProperty("x", -1); group.y = (int) g.getProperty("y", -1);
                         group.columns = juce::jlimit(0, 64, (int) g.getProperty("columns", 0));
                         group.byColumns = (bool) g.getProperty("byColumns", false);
+                        group.folded = (bool) g.getProperty("folded", false);
+                        group.undecided = (bool) g.getProperty("undecided", false);
                         panel.groups.push_back(group);
                     }
                 if (panel.groups.empty()) panel.groups.push_back({});
@@ -917,8 +980,26 @@ public:
                         value.out = Msg::parse(v.getProperty("out", "-").toString());
                         value.inverse = (bool) v.getProperty("inverse", false);
                         value.x = (int) v.getProperty("x", -1); value.y = (int) v.getProperty("y", -1);
+                        value.target = v.getProperty("target", {}).toString();
+                        value.group = (int) v.getProperty("group", -1);
+                        value.look = juce::jlimit(-1, 1, (int) v.getProperty("look", -1));
                         panel.values.push_back(value);
                     }
+                if (const auto* groups = p.getProperty("valueGroups", {}).getArray())
+                    for (auto& g : *groups)
+                    {
+                        MidiPanel::ValueGroup group;
+                        group.name = g.getProperty("name", "Continuous controllers").toString();
+                        group.x = (int) g.getProperty("x", -1); group.y = (int) g.getProperty("y", -1);
+                        group.columns = juce::jlimit(0, 64, (int) g.getProperty("columns", 0));
+                        group.look = juce::jlimit(0, 1, (int) g.getProperty("look", 0));
+                        group.folded = (bool) g.getProperty("folded", false);
+                        panel.valueGroups.push_back(group);
+                    }
+                for (auto& value : panel.values) if (value.group >= (int) panel.valueGroups.size()) value.group = -1;
+                // 0.9.193 what kind of hardware it is; a file from before says nothing: a device with the forty tabs and the
+                // five panel displays of a Tabula Magna is one, a device of eighty lit pads a Launchpad
+                panel.kind = juce::jlimit(0, 2, (int) p.getProperty("kind", -1) < 0 ? inferredKind(panel) : (int) p.getProperty("kind", 0));
                 if (const auto* organs = p.getProperty("organs", {}).getDynamicObject())
                     for (auto& entry : organs->getProperties())
                     {
@@ -933,7 +1014,44 @@ public:
             for (auto& entry : list->getProperties())
                 places[entry.name.toString()] = { entry.value.toString().upToFirstOccurrenceOf(",", false, false).getIntValue(),
                                                   entry.value.toString().fromFirstOccurrenceOf(",", false, false).getIntValue() };
+        // 0.9.193 the physical keyboards of the console, and which divisions each plays in an organ
+        keyboards.clear(); plays.clear();
+        keyboardsMade = (bool) root.getProperty("keyboardsMade", false);
+        compact = (bool) root.getProperty("compact", false);
+        if (const auto* list = root.getProperty("keyboards", {}).getArray())
+            for (auto& k : *list)
+            {
+                MidiPanel::Keyboard keyboard;
+                keyboard.name = k.getProperty("name", "Keyboard").toString();
+                keyboard.inName = k.getProperty("in", {}).toString();
+                keyboard.channel = juce::jlimit(1, 16, (int) k.getProperty("channel", 1));
+                keyboard.low = juce::jlimit(0, 127, (int) k.getProperty("low", 36));
+                keyboard.high = juce::jlimit(0, 127, (int) k.getProperty("high", 96));
+                keyboard.x = (int) k.getProperty("x", -1); keyboard.y = (int) k.getProperty("y", -1);
+                keyboards.push_back(keyboard);
+            }
+        if (const auto* organs = root.getProperty("plays", {}).getDynamicObject())
+            for (auto& organ : organs->getProperties())
+                if (const auto* divisions = organ.value.getDynamicObject())
+                    for (auto& entry : divisions->getProperties())
+                        plays[organ.name.toString()][entry.name.toString().getIntValue()] = (int) entry.value;
         rebuildInputMap();
+    }
+
+    // What kind of hardware a device of an older file is (it did not say): 1 a Tabula Magna - forty switches with the
+    // displays 1 to 40 and the panel displays 41 to 45; 2 a Launchpad - eighty lit pads; else 0, a custom device.
+    static int inferredKind(const Panel& panel)
+    {
+        if (panel.lamps != 0 && panel.positions.size() == 80) return 2;
+        if (panel.positions.size() != 40) return 0;
+        for (int i = 0; i < 40; ++i) if (panel.positions[(size_t) i].address != i + 1) return 0;
+        for (int a = 41; a <= 45; ++a)
+        {
+            bool there = false;
+            for (auto& d : panel.displays) if (d.address == a) there = true;
+            if (!there) return 0;
+        }
+        return 1;
     }
 
     void save()
@@ -993,6 +1111,8 @@ public:
                 if (group.x >= 0) { g->setProperty("x", group.x); g->setProperty("y", group.y); }
                 if (group.columns != 0) g->setProperty("columns", group.columns);
                 if (group.byColumns) g->setProperty("byColumns", true);
+                if (group.folded) g->setProperty("folded", true);
+                if (group.undecided) g->setProperty("undecided", true);
                 groups.add(juce::var(g));
             }
             p->setProperty("groups", groups);
@@ -1066,9 +1186,28 @@ public:
                 v->setProperty("out", value.out.text());
                 if (value.inverse) v->setProperty("inverse", true);
                 if (value.x >= 0) { v->setProperty("x", value.x); v->setProperty("y", value.y); }
+                if (value.target.isNotEmpty()) v->setProperty("target", value.target);
+                if (value.group >= 0) v->setProperty("group", value.group);
+                if (value.look >= 0) v->setProperty("look", value.look);
                 values.add(juce::var(v));
             }
             p->setProperty("values", values);
+            if (!panel.valueGroups.empty())
+            {
+                juce::Array<juce::var> valueGroups;
+                for (auto& group : panel.valueGroups)
+                {
+                    auto* g = new juce::DynamicObject();
+                    g->setProperty("name", group.name);
+                    if (group.x >= 0) { g->setProperty("x", group.x); g->setProperty("y", group.y); }
+                    if (group.columns != 0) g->setProperty("columns", group.columns);
+                    if (group.look != 0) g->setProperty("look", group.look);
+                    if (group.folded) g->setProperty("folded", true);
+                    valueGroups.add(juce::var(g));
+                }
+                p->setProperty("valueGroups", valueGroups);
+            }
+            p->setProperty("kind", panel.kind);
             auto* organs = new juce::DynamicObject();
             for (auto& entry : panel.organs)
             {
@@ -1083,6 +1222,26 @@ public:
         auto* placed = new juce::DynamicObject();
         for (auto& entry : places) placed->setProperty(entry.first, juce::String(entry.second.x) + "," + juce::String(entry.second.y));
         root->setProperty("places", juce::var(placed));
+        juce::Array<juce::var> keyboardList;
+        for (auto& keyboard : keyboards)
+        {
+            auto* k = new juce::DynamicObject();
+            k->setProperty("name", keyboard.name); k->setProperty("in", keyboard.inName); k->setProperty("channel", keyboard.channel);
+            k->setProperty("low", keyboard.low); k->setProperty("high", keyboard.high);
+            if (keyboard.x >= 0) { k->setProperty("x", keyboard.x); k->setProperty("y", keyboard.y); }
+            keyboardList.add(juce::var(k));
+        }
+        root->setProperty("keyboards", keyboardList);
+        if (keyboardsMade) root->setProperty("keyboardsMade", true);
+        if (compact) root->setProperty("compact", true);
+        auto* played = new juce::DynamicObject();
+        for (auto& organ : plays)
+        {
+            auto* divisions = new juce::DynamicObject();
+            for (auto& entry : organ.second) divisions->setProperty(juce::String(entry.first), entry.second);
+            played->setProperty(organ.first, juce::var(divisions));
+        }
+        root->setProperty("plays", juce::var(played));
         file.getParentDirectory().createDirectory();
         file.replaceWithText(juce::JSON::toString(juce::var(root)));
     }
@@ -1161,7 +1320,13 @@ public:
                 {
                     const int division = keyboardLearning, stage = keyboardLearnStage++, channel = message.getChannel(), note = message.getNoteNumber();
                     if (stage >= 1) keyboardLearning = -1;
-                    juce::MessageManager::callAsync([this, division, stage, identifier, channel, note] { owner.keyboardKeyLearned(division, stage, identifier, channel, note); ++version; });
+                    juce::MessageManager::callAsync([this, division, stage, identifier, channel, note]
+                    {
+                        // 0.9.193: 100 + n = the physical keyboard n of the console (its card's Learn), else a division's keyboard
+                        if (division >= 100) keyboardHardwareLearned(division - 100, stage, identifier, channel, note);
+                        else owner.keyboardKeyLearned(division, stage, identifier, channel, note);
+                        ++version;
+                    });
                 }
                 return 1;
             }
@@ -1227,7 +1392,8 @@ public:
             // 0.9.192: the canvas waits for the first press of a new card (or for a pedal to move) - from ANY MIDI input:
             // the device is found by where the message came from
             const bool value = anyLearnsValue.load();
-            if (value ? (event.kind == Msg::cc || event.kind == Msg::nrpn) : (event.value >= 64 || event.kind == Msg::pc))
+            const bool moves = event.kind == Msg::bend || event.kind == Msg::pressure;   // these are never a switch
+            if (value ? (event.kind == Msg::cc || event.kind == Msg::nrpn || moves) : (!moves && (event.value >= 64 || event.kind == Msg::pc)))
                 juce::MessageManager::callAsync([this, identifier, event]
                 {
                     if (!anyLearning.load() || !anyLearnTaker) return;
@@ -1238,8 +1404,9 @@ public:
         }
         if (learnPanel >= 0)
         {
-            // a release (off) teaches nothing: the press already did
-            if (event.value >= 64 || event.kind == Msg::pc || (learnsValue && (event.kind == Msg::cc || event.kind == Msg::nrpn)))
+            // a release (off) teaches nothing: the press already did; a pitch wheel or aftertouch teaches a controller alone
+            const bool moves = event.kind == Msg::bend || event.kind == Msg::pressure;
+            if (learnsValue ? (event.kind == Msg::cc || event.kind == Msg::nrpn || moves) : (!moves && (event.value >= 64 || event.kind == Msg::pc)))
                 juce::MessageManager::callAsync([this, learnPanel, event, sequence] { learned(learnPanel, event, sequence); });
             return 1;
         }
@@ -1275,6 +1442,7 @@ public:
         }
         sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
         noteChanges();
+        applyPlaysOfOrgan();   // 0.9.193: another organ - its divisions listen to the keyboards ticked for it
         if (panels.empty())
         {
             for (auto& act : testActs)
@@ -1429,6 +1597,236 @@ public:
     std::map<juce::String, juce::Point<int>> places;   // "keyboard:<division>", "colours", "learned:<target>" -> where that card stands
     std::function<void(const juce::StringArray&)> canvasTestAct;   // the open window's own test acts (ORGAN_TEST_MIDI_PANEL "canvas|...")
 
+    //==========================================================================
+    // 0.9.193 WHAT THE SWITCHES HOLD IS MARKED, switch by switch (the user: "označit některé buttony z panelu jako pro I.
+    // manuál ... jakýkoli tvar ... objet myší"). `holds`: "free:..." (stops of divisions, couplers, tremulants, noises,
+    // anything), "pistons", "dpistons:<division>", "functions", "none". `continuing`: numbered buttons go on after the
+    // highest number the device has elsewhere (toe pistons 5-9 beside 0-4), else they count from the first.
+    void markPositions(Panel& panel, std::vector<int> list, const juce::String& holds, bool continuing)
+    {
+        std::sort(list.begin(), list.end());
+        list.erase(std::unique(list.begin(), list.end()), list.end());
+        const std::set<int> chosen(list.begin(), list.end());
+        const juce::String prefix = holds == "pistons" ? juce::String("piston:") : holds.startsWith("dpistons:") ? "dpiston:" + juce::String(holds.getTrailingIntValue()) + ":" : juce::String();
+        int next = 0;
+        if (prefix.isNotEmpty() && continuing)
+            for (int i = 0; i < (int) panel.positions.size(); ++i)
+                if (chosen.count(i) == 0 && panel.positions[(size_t) i].role.startsWith(prefix)) next = juce::jmax(next, panel.positions[(size_t) i].role.getTrailingIntValue() + 1);
+        static const char* const functions[] = { "set", "generalCancel", "previous", "next", "bankDown", "bankUp", "tutti", "crescendo", "pageDown", "pageUp", "handRegistration" };
+        int place = 0;
+        std::set<int> groups;
+        for (int i : list)
+        {
+            if (i < 0 || i >= (int) panel.positions.size() || panel.positions[(size_t) i].isGap()) continue;
+            auto& position = panel.positions[(size_t) i];
+            position.role = prefix.isNotEmpty() ? prefix + juce::String(next + place) : holds == "functions" ? juce::String(functions[juce::jlimit(0, 10, place)]) : holds;
+            groups.insert(position.group);
+            ++place;
+        }
+        // a card whose switches all hold the same says so in its heading (and a newly learned switch of it takes that)
+        for (int g : groups)
+        {
+            juce::String all;
+            bool same = true;
+            for (auto& position : panel.positions)
+            {
+                if (position.group != g || position.isGap()) continue;
+                const auto zone = MidiPanel::zoneOfRole(position.role);
+                if (all.isEmpty()) all = zone; else if (all != zone) same = false;
+            }
+            if (g >= 0 && g < (int) panel.groups.size())
+            {
+                if (same && all.isNotEmpty() && all != "none") panel.groups[(size_t) g].role = all;
+                panel.groups[(size_t) g].undecided = false;
+            }
+        }
+        panel.organs.clear();   // the switches fill themselves anew
+        changed();
+        CrashHandler::note("MIDI hardware: " + juce::String(place) + " switch(es) of \"" + panel.name + "\" marked: " + holds + (continuing && prefix.isNotEmpty() ? " from " + juce::String(next) : juce::String()));
+    }
+
+    // One switch gets one function or one combination of its own.
+    void setPositionRole(Panel& panel, int index, const juce::String& role)
+    {
+        if (index < 0 || index >= (int) panel.positions.size()) return;
+        panel.positions[(size_t) index].role = role;
+        panel.organs.clear();
+        changed();
+    }
+
+    //==========================================================================
+    // 0.9.193 THE KEYBOARDS OF THE CONSOLE ARE HARDWARE (the user: "jeden manuál fyzický může hrát velké množství
+    // divizí ... skoro vždycky máme míň fyzických než divisions"). A division listens to ONE keyboard (its device and
+    // channel in ManualConfig, as ever); a keyboard plays every division that listens to it. Which ones is ticked on
+    // the keyboard's card and remembered for every organ (`plays`: organ -> division -> keyboard, -1 = none).
+    std::vector<MidiPanel::Keyboard> keyboards;
+    std::map<juce::String, std::map<int, int>> plays;
+    bool keyboardsMade = false, compact = false;
+    juce::String playsAppliedFor;
+
+    juce::String identifierOfInput(const juce::String& inputName)
+    {
+        const juce::ScopedLock lock(inputLock);
+        for (auto& entry : identifierNames) if (entry.second == inputName) return entry.first;
+        return {};
+    }
+    juce::String keyboardIdentifier(const MidiPanel::Keyboard& keyboard) { return keyboard.inName.isEmpty() ? juce::String() : identifierOfInput(keyboard.inName); }
+
+    // The first time: the keyboards are what the divisions listen to now (every device + channel once).
+    void ensureKeyboards()
+    {
+        if (keyboardsMade) return;
+        keyboardsMade = true;
+        for (int d = 0; d < SamplerEngine::maxManuals; ++d)
+        {
+            const auto& config = owner.manualConfigs[(size_t) d];
+            if (config.deviceIdentifier.isEmpty()) continue;
+            const auto name = inputNameOf(config.deviceIdentifier);
+            if (name.isEmpty()) continue;
+            bool there = false;
+            for (auto& k : keyboards) if (k.inName == name && k.channel == config.midiChannel) there = true;
+            if (there) continue;
+            MidiPanel::Keyboard keyboard;
+            keyboard.name = d == 0 ? juce::String("Pedalboard") : "Keyboard " + juce::String((int) keyboards.size() + 1);
+            keyboard.inName = name; keyboard.channel = juce::jlimit(1, 16, config.midiChannel);
+            keyboard.low = config.compassLow; keyboard.high = config.compassHigh;
+            keyboards.push_back(keyboard);
+        }
+        save();
+        CrashHandler::note("MIDI hardware: " + juce::String((int) keyboards.size()) + " keyboard(s) taken from what the divisions listen to");
+    }
+
+    bool keyboardPlays(int keyboard, int division)
+    {
+        if (keyboard < 0 || keyboard >= (int) keyboards.size() || division < 0 || division >= SamplerEngine::maxManuals) return false;
+        const auto identifier = keyboardIdentifier(keyboards[(size_t) keyboard]);
+        const auto& config = owner.manualConfigs[(size_t) division];
+        return identifier.isNotEmpty() && config.deviceIdentifier == identifier && config.midiChannel == keyboards[(size_t) keyboard].channel;
+    }
+
+    // A tick of "plays": the division listens to this keyboard (and to no other), or to none. False: the keyboard's MIDI input is not there now.
+    bool setKeyboardPlays(int keyboard, int division, bool on)
+    {
+        if (keyboard < 0 || keyboard >= (int) keyboards.size() || division < 0 || division >= SamplerEngine::maxManuals) return false;
+        const auto identifier = keyboardIdentifier(keyboards[(size_t) keyboard]);
+        if (identifier.isEmpty()) return false;
+        auto& config = owner.manualConfigs[(size_t) division];
+        if (on) { config.deviceIdentifier = identifier; config.midiChannel = keyboards[(size_t) keyboard].channel; }
+        else if (keyboardPlays(keyboard, division)) config.deviceIdentifier = {};
+        if (organKey().isNotEmpty()) plays[organKey()][division] = on ? keyboard : -1;
+        owner.saveSettings();
+        save();
+        ++version;
+        CrashHandler::note("MIDI hardware: the keyboard \"" + keyboards[(size_t) keyboard].name + "\" " + (on ? "plays " : "no longer plays ") + MidiPanel::divisionNumeral(division)
+                           + (organKey().isNotEmpty() ? " (remembered for the organ " + organKey() + ")" : juce::String()));
+        return true;
+    }
+
+    // An organ that was loaded: its divisions listen to the keyboards ticked for it the last time (tick; nothing remembered = as they are).
+    void applyPlaysOfOrgan()
+    {
+        const auto organ = organKey();
+        if (organ == playsAppliedFor) return;
+        playsAppliedFor = organ;
+        const auto found = plays.find(organ);
+        if (organ.isEmpty() || found == plays.end()) return;
+        int changedCount = 0;
+        for (auto& entry : found->second)
+        {
+            if (entry.first < 0 || entry.first >= SamplerEngine::maxManuals) continue;
+            auto& config = owner.manualConfigs[(size_t) entry.first];
+            if (entry.second < 0 || entry.second >= (int) keyboards.size())
+            {
+                // "none": only a division that listens to one of the console's keyboards is freed
+                for (int k = 0; k < (int) keyboards.size(); ++k) if (keyboardPlays(k, entry.first)) { config.deviceIdentifier = {}; ++changedCount; break; }
+                continue;
+            }
+            const auto identifier = keyboardIdentifier(keyboards[(size_t) entry.second]);
+            if (identifier.isEmpty() || (config.deviceIdentifier == identifier && config.midiChannel == keyboards[(size_t) entry.second].channel)) continue;
+            config.deviceIdentifier = identifier; config.midiChannel = keyboards[(size_t) entry.second].channel;
+            ++changedCount;
+        }
+        if (changedCount == 0) return;
+        owner.saveSettings();
+        ++version;
+        CrashHandler::note("MIDI hardware: the keyboards play the divisions ticked for the organ " + organ + " (" + juce::String(changedCount) + " division(s) changed)");
+    }
+
+    int addKeyboard()
+    {
+        MidiPanel::Keyboard keyboard;
+        keyboard.name = "Keyboard " + juce::String((int) keyboards.size() + 1);
+        keyboards.push_back(keyboard);
+        keyboardsMade = true;
+        save();
+        ++version;
+        return (int) keyboards.size() - 1;
+    }
+
+    void removeKeyboard(int keyboard)
+    {
+        if (keyboard < 0 || keyboard >= (int) keyboards.size()) return;
+        for (int d = 0; d < SamplerEngine::maxManuals; ++d) if (keyboardPlays(keyboard, d)) owner.manualConfigs[(size_t) d].deviceIdentifier = {};
+        CrashHandler::note("MIDI hardware: the keyboard \"" + keyboards[(size_t) keyboard].name + "\" removed");
+        keyboards.erase(keyboards.begin() + keyboard);
+        for (auto& organ : plays) for (auto& entry : organ.second) { if (entry.second == keyboard) entry.second = -1; else if (entry.second > keyboard) --entry.second; }
+        owner.saveSettings();
+        save();
+        ++version;
+    }
+
+    // "Learn" of a keyboard's card: its lowest key, then its highest (midiIn hands them over).
+    void beginKeyboardHardwareLearning(int keyboard)
+    {
+        { const juce::ScopedLock lock(inputLock); keyboardLearning = 100 + keyboard; keyboardLearnStage = 0; learningPanel = -1; }
+        ++version;
+    }
+    void keyboardHardwareLearned(int keyboard, int stage, const juce::String& identifier, int channel, int note)
+    {
+        if (keyboard < 0 || keyboard >= (int) keyboards.size()) return;
+        auto& k = keyboards[(size_t) keyboard];
+        if (stage == 0)
+        {
+            // the divisions that listened to it follow it to its new device and channel
+            std::vector<int> played;
+            for (int d = 0; d < SamplerEngine::maxManuals; ++d) if (keyboardPlays(keyboard, d)) played.push_back(d);
+            k.inName = inputNameOf(identifier); k.channel = juce::jlimit(1, 16, channel); k.low = note; k.high = juce::jmax(k.high, note);
+            for (int d : played) { owner.manualConfigs[(size_t) d].deviceIdentifier = identifier; owner.manualConfigs[(size_t) d].midiChannel = k.channel; }
+            if (!played.empty()) owner.saveSettings();
+            lastLearned = "\"" + k.name + "\": " + k.inName + ", channel " + juce::String(k.channel) + ", lowest key " + juce::String(note) + " - now press its HIGHEST key.";
+        }
+        else
+        {
+            const int low = juce::jmin(k.low, note), high = juce::jmax(k.low, note);
+            k.low = low; k.high = high;
+            lastLearned = "\"" + k.name + "\" learned: keys " + juce::String(low) + " to " + juce::String(high) + ". Tick the divisions it plays.";
+            CrashHandler::note("MIDI hardware: keyboard \"" + k.name + "\" learned: " + k.inName + ", channel " + juce::String(k.channel) + ", keys " + juce::String(low) + "-" + juce::String(high));
+        }
+        save();
+        ++version;
+    }
+
+    //==========================================================================
+    // 0.9.193 CARDS OF SEVERAL CONTINUOUS CONTROLLERS (pedals, rollers, faders, knobs)
+    int addValueGroup(Panel& panel, int x, int y, int columns)
+    {
+        MidiPanel::ValueGroup group;
+        group.x = x; group.y = y; group.columns = columns;
+        panel.valueGroups.push_back(group);
+        return (int) panel.valueGroups.size() - 1;
+    }
+    void removeValueGroup(Panel& panel, int group)
+    {
+        if (group < 0 || group >= (int) panel.valueGroups.size()) return;
+        for (int i = (int) panel.values.size() - 1; i >= 0; --i)
+        {
+            if (panel.values[(size_t) i].group == group) panel.values.erase(panel.values.begin() + i);
+            else if (panel.values[(size_t) i].group > group) --panel.values[(size_t) i].group;
+        }
+        panel.valueGroups.erase(panel.valueGroups.begin() + group);
+        changed();
+    }
+
     // "Arrange this organ": the thing on a switch is put on another switch, of the same device or of another one.
     // `also` (a Shift or right-button drag, as a transmission on the stop grid): it stands there AS WELL.
     void placeThing(int fromPanel, int fromPosition, int toPanel, int toPosition, bool also)
@@ -1491,6 +1889,7 @@ public:
             name = juce::String(names[kind]) + " " + juce::String(n);
         }
         panel.name = name;
+        panel.kind = kind == 0 ? 0 : kind == 1 ? 1 : 2;   // ready-made hardware is what it is
         if (kind == 1) { panel.groups[0].name = "Tabs"; panel.groups[0].columns = 8; makePositions(panel, 0, 40, 0, 1, 1, 0); }
         else if (kind >= 2) { panel.groups[0].name = "Pads"; panel.groups[0].role = "own"; panel.groups[0].columns = 8; makePositions(panel, kind + 1, 0, 0, 0, 1, 0); }
         // its port, by the name: one that no device has yet
@@ -1515,20 +1914,22 @@ public:
     {
         for (int g = 0; g < (int) panel.groups.size(); ++g)
         {
-            const auto r = panel.groups[(size_t) g].role;
-            int place = 0;
-            for (auto& position : panel.positions)
+            // 0.9.193: what a switch holds is the switch's own (it is marked). Only the NUMBERED buttons of a card are
+            // put in the order of their places again - the same numbers, so that buttons 5 to 9 stay 5 to 9.
+            for (const juce::String prefix : { juce::String("piston:"), juce::String("dpiston:") })
             {
-                if (position.group != g) continue;
-                const bool numbered = position.role.startsWith("piston:") || position.role.startsWith("dpiston:");
-                if (!position.isGap() && !position.role.startsWith("target:"))
-                {
-                    // a card of numbered buttons counts them by their places; a card of free switches is left as it is
-                    // (an older file's one card holds stops AND combination buttons: nothing of it may change here)
-                    if (r == "pistons" || r.startsWith("dpistons:")) position.role = roleInGroup(panel, g, place);
-                    else if (r == "functions" && (position.isFree() || numbered)) position.role = roleInGroup(panel, g, place);
-                }
-                ++place;
+                std::map<juce::String, std::vector<int>> numbers;   // per kind ("piston:", "dpiston:2:"): the numbers the card has
+                auto kindOf = [&prefix](const juce::String& role) { return prefix == "piston:" ? prefix : role.upToLastOccurrenceOf(":", true, false); };
+                for (auto& position : panel.positions)
+                    if (position.group == g && position.role.startsWith(prefix)) numbers[kindOf(position.role)].push_back(position.role.getTrailingIntValue());
+                for (auto& entry : numbers) std::sort(entry.second.begin(), entry.second.end());
+                std::map<juce::String, size_t> next;
+                for (auto& position : panel.positions)
+                    if (position.group == g && position.role.startsWith(prefix))
+                    {
+                        const auto kind = kindOf(position.role);
+                        position.role = kind + juce::String(numbers[kind][next[kind]++]);
+                    }
             }
         }
     }
@@ -2294,7 +2695,7 @@ private:
             const auto& position = panel.positions[i];
             const int keyboard = position.in.kind == Msg::note ? keyboardPlaying(panel.inIdentifier, position.in.channel, position.in.number) : -1;
             panel.clash[i] = keyboard + 1;
-            const bool holds = !position.isFree() || (i < panel.content.size() && itemOf(panel.content[i]) != nullptr);
+            const bool holds = position.role != "none" && (!position.isFree() || (i < panel.content.size() && itemOf(panel.content[i]) != nullptr));
             fresh[i] = holds && keyboard < 0 ? 1 : 0;
         }
         if (fresh == panel.takes && panels.size() == takesGiven) return;
@@ -2709,7 +3110,8 @@ private:
         for (int i = 0; i < (int) panel.values.size(); ++i)
         {
             const auto& value = panel.values[(size_t) i];
-            if (value.item == "nothing") continue;   // 0.9.192: learned on the canvas, not given a purpose yet
+            if (value.item == "nothing" || value.item == "target") continue;   // no purpose yet / a slider of the program: nothing is sent back
+            if (value.out.kind != Msg::cc && value.out.kind != Msg::pc && value.out.kind != Msg::nrpn) continue;
             int whole = -1;
             const double v = valueOf(value.item, value.division, whole);
             const bool wide = value.out.kind == Msg::nrpn;
@@ -2734,6 +3136,8 @@ private:
     static juce::String valueName(const MidiPanel::Value& value)
     {
         if (value.item == "swell") return "Swell " + MidiPanel::divisionNumeral(value.division);
+        if (value.item == "nothing") return "nothing yet";
+        if (value.item == "target") return MidiPanel::sliderTargetName(value.target);
         if (value.item == "master") return "Master";
         if (value.item == "combination") return "Combination";
         if (value.item == "bank") return "Bank";
@@ -3134,16 +3538,19 @@ private:
         if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
         auto& panel = panels[(size_t) panelIndex];
         if (index < 0 || index >= (int) panel.values.size()) return;
-        const auto& value = panel.values[(size_t) index];
+        auto& value = panel.values[(size_t) index];
         float v = event.wide >= 0 ? (float) event.wide / 16383.0f : (float) event.value / 127.0f;
         // what the hardware said is what it shows: nothing goes back for it (a moving pedal is not fought)
         if ((int) panel.valueSent.size() > index)
             panel.valueSent[(size_t) index] = value.out.kind == Msg::nrpn ? juce::roundToInt(v * 16383.0f) : juce::roundToInt(v * 127.0f);
         if (value.inverse) v = 1.0f - v;   // 0.9.189: a pedal that sends 127 when closed
+        value.raw = v;                      // 0.9.193: the window's knob follows the hardware at once, whatever it moves
         if (value.item == "crescendo") owner.applyMidiSliderValue("slider:crescendo", v);
         else if (value.item == "swell") owner.setExpressionTarget(juce::jlimit(0, SamplerEngine::maxManuals - 1, value.division), v);
         else if (value.item == "master") owner.applyMidiSliderValue("slider:global:master", v);
-        MidiPanel::monitor().setEffect(sequence, valueName(value) + " " + juce::String(juce::roundToInt(v * 100.0f)) + " %");
+        else if (value.item == "target" && value.target.isNotEmpty()) owner.applyMidiSliderValue(value.target, v);   // any slider that MIDI can move
+        MidiPanel::monitor().setEffect(sequence, value.item == "nothing" ? juce::String("a continuous controller that moves nothing yet")
+                                                                         : valueName(value) + " " + juce::String(juce::roundToInt(v * 100.0f)) + " %");
     }
 
     void learned(int panelIndex, const MidiPanel::Event& event, juce::uint64 sequence)
@@ -3164,7 +3571,7 @@ private:
             // 0.9.166 a pedal, a fader or a knob taught to a value (position = -1 - the value's index): what it sends
             // moves the value; a value that is shown nowhere yet is sent back by the same message (a motor fader)
             const int index = -1 - position;
-            if (index < (int) panel.values.size() && (m.kind == Msg::cc || m.kind == Msg::nrpn))
+            if (index < (int) panel.values.size() && (m.kind == Msg::cc || m.kind == Msg::nrpn || m.kind == Msg::bend || m.kind == Msg::pressure))
             {
                 auto& value = panel.values[(size_t) index];
                 if (value.out.kind == Msg::none || value.out == value.in) value.out = m;
@@ -3209,6 +3616,15 @@ private:
             added.in = added.out = m;
             added.momentary = panel.groups[(size_t) group].momentary;
             added.role = roleInGroup(panel, group, place);
+            {
+                // 0.9.193: a further numbered button goes on after the card's highest number (buttons 5 to 9 get a 10)
+                const auto kind = added.role.startsWith("piston:") ? juce::String("piston:") : added.role.startsWith("dpiston:") ? added.role.upToLastOccurrenceOf(":", true, false) : juce::String();
+                int highest = -1;
+                if (kind.isNotEmpty())
+                    for (auto& q : panel.positions) if (q.group == group && q.role.startsWith(kind)) highest = juce::jmax(highest, q.role.getTrailingIntValue());
+                if (highest >= 0) added.role = kind + juce::String(highest + 1);
+                if (added.role == "own") added.role = "free:all";
+            }
             appendPosition(panel, added);
             lastLearned = "\"" + panel.groups[(size_t) group].name + "\" switch " + juce::String(place + 1) + ": " + m.text();
             MidiPanel::monitor().setEffect(sequence, "learned as a new switch of \"" + panel.groups[(size_t) group].name + "\"");
@@ -3277,6 +3693,9 @@ private:
         if (m.isNoteOn()) { event.kind = Msg::note; event.number = m.getNoteNumber(); event.value = 127; return true; }
         if (m.isNoteOff()) { event.kind = Msg::note; event.number = m.getNoteNumber(); event.value = 0; return true; }
         if (m.isProgramChange()) { event.kind = Msg::pc; event.number = m.getProgramChangeNumber(); event.value = 127; return true; }
+        // 0.9.193: a pitch wheel and the channel's aftertouch move a continuous controller too (never a switch)
+        if (m.isPitchWheel()) { event.kind = Msg::bend; event.number = 0; event.wide = juce::jlimit(0, 16383, m.getPitchWheelValue()); event.value = event.wide >> 7; return true; }
+        if (m.isChannelPressure()) { event.kind = Msg::pressure; event.number = 0; event.value = m.getChannelPressureValue(); return true; }
         if (!m.isController()) return false;
         auto& s = nrpnStates[identifier][(size_t) (channel - 1)];
         const int n = m.getControllerNumber(), v = m.getControllerValue();
