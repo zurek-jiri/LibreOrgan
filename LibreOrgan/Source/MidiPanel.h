@@ -1396,10 +1396,12 @@ public:
     {
         const auto role = group >= 0 && group < (int) panel.groups.size() ? panel.groups[(size_t) group].role : juce::String("free:all");
         if (role == "pistons") return "piston:" + juce::String(place);
+        // 0.9.190: "dpistons:<division>" = the divisional combinations 1, 2, 3 ... of that division (the buttons under its manual)
+        if (role.startsWith("dpistons:")) return "dpiston:" + juce::String(role.getTrailingIntValue()) + ":" + juce::String(place);
         if (role == "functions")
         {
-            static const char* const order[] = { "set", "generalCancel", "previous", "next", "bankDown", "bankUp", "tutti", "crescendo", "pageDown", "pageUp" };
-            return order[juce::jlimit(0, 9, place)];
+            static const char* const order[] = { "set", "generalCancel", "previous", "next", "bankDown", "bankUp", "tutti", "crescendo", "pageDown", "pageUp", "handRegistration" };
+            return order[juce::jlimit(0, 10, place)];
         }
         return role;
     }
@@ -1582,7 +1584,7 @@ public:
                 else if (target.startsWith("tremulant:")) keys.add("trem|" + target.fromFirstOccurrenceOf(":", false, false));
                 juce::String key;
                 for (auto& k : keys) if (itemOf(k) != nullptr) { key = k; break; }
-                static const juce::StringArray functions{ "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "crescendo" };
+                static const juce::StringArray functions{ "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "crescendo", "handRegistration" };
                 const auto where = "switch " + juce::String(i + 1) + " of \"" + panel.name + "\"";
                 if (key.isNotEmpty())
                 {
@@ -1592,7 +1594,7 @@ public:
                     setContent(panel, i, key);
                     told = "It stands on " + where + " for this organ; its LED follows it.";
                 }
-                else if (target.startsWith("piston:") || functions.contains(target))
+                else if (target.startsWith("piston:") || target.startsWith("dpiston:") || functions.contains(target))
                 {
                     position.role = target;
                     position.momentary = flips;
@@ -1654,6 +1656,8 @@ public:
             else if (t.startsWith("coupler:")) { view.caption = "Coupler " + rest; const juce::ScopedLock lock(owner.couplerLock); for (auto& c : owner.couplers) if (c.id == rest) view.caption = c.label; }
             else if (t.startsWith("tremulant:")) view.caption = "Tremulant " + MidiPanel::divisionNumeral(rest.getIntValue());
             else if (t.startsWith("piston:")) view.caption = "Combination " + rest;
+            else if (t.startsWith("dpiston:")) { const auto f = juce::StringArray::fromTokens(t, ":", ""); view.caption = "Combination " + juce::String(f[2].getIntValue() + 1) + " of " + MidiPanel::divisionNumeral(f[1].getIntValue()); }
+            else if (t == "handRegistration") view.caption = "HR";
             else if (t == "slider:crescendo") view.caption = "Crescendo";
             else if (t.startsWith("slider:global:")) view.caption = "Slider: " + t.fromLastOccurrenceOf(":", false, false);
             else view.caption = t.startsWith("slider:") ? rest : t;
@@ -1866,6 +1870,15 @@ private:
             const int piston = rest.getIntValue();
             there = piston >= 0 && piston < owner.pistonCount;
             on = there && owner.pistonLit[(size_t) piston];
+        }
+        else if (target.startsWith("dpiston:"))   // 0.9.190: "dpiston:<division>:<button>"
+        {
+            const auto fields = juce::StringArray::fromTokens(target, ":", "");
+            const int division = fields[1].getIntValue(), button = fields[2].getIntValue();
+            there = division >= 0 && division <= owner.manualCount && division < SamplerEngine::maxManuals
+                 && button >= 0 && button < owner.manualConfigs[(size_t) division].divisionalPistons;
+            on = there && owner.divisionalLit[(size_t) division][(size_t) button];
+            colour = colours.divisions[juce::jlimit(0, 7, division)];
         }
         else if (target == "set") { there = true; on = owner.combinationSetButton.getToggleState(); }
         else if (target == "crescendo") { there = true; on = owner.crescendoEnabled; }
@@ -2201,6 +2214,17 @@ private:
             s.on = piston >= 0 && piston < owner.pistonCount && owner.pistonLit[(size_t) piston];
             s.line1 = "Combination"; s.line2 = juce::String(piston);
         }
+        else if (role.startsWith("dpiston:"))   // 0.9.190: a divisional combination, "II. 3"
+        {
+            const auto fields = juce::StringArray::fromTokens(role, ":", "");
+            const int division = fields[1].getIntValue(), button = fields[2].getIntValue();
+            const bool there = division >= 0 && division <= owner.manualCount && division < SamplerEngine::maxManuals
+                            && button >= 0 && button < owner.manualConfigs[(size_t) division].divisionalPistons;
+            s.on = there && owner.divisionalLit[(size_t) division][(size_t) button];
+            s.line1 = "Comb. " + MidiPanel::divisionNumeral(division); s.line2 = juce::String(button + 1);
+            s.colour = colours.divisions[juce::jlimit(0, 7, division)];
+        }
+        else if (role == "handRegistration") s.line1 = "HR";
         else if (role == "set") { s.on = owner.combinationSetButton.getToggleState(); s.line1 = "Set"; }
         else if (role == "crescendo") { s.on = owner.crescendoEnabled; s.line1 = "Crescendo"; }
         else if (role == "previous") s.line1 = "<<";

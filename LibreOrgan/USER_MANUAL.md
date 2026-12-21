@@ -475,7 +475,8 @@ tooltip holds them whole); click the display and two boxes open in it: the
 bank number on the left, a note on the right (the piece it serves, where it
 starts), Enter sets both; the small *v* in its corner lists the annotated
 banks -, the display of the combination in use,
-*Tutti* (every stop on), *X* (every stop off), *Save* / *Load* for
+*Tutti* (every stop on), *X* (every stop off), *HR* (back to the hand
+registration), *Save* / *Load* for
 combination files (their own folder, `Documents\LibreOrgan\LibreCombinations`;
 the file last used with an organ is read again when the organ loads), and
 the crescendo.
@@ -488,6 +489,39 @@ the crescendo.
   same combination are a lighter dark grey.
 - *<<*, *>>*, the bank buttons and every piston are MIDI-learnable
   (right-click). Combinations are part of the configuration.
+
+### HR - back to the hand registration
+
+When a combination (general or divisional) or the crescendo takes over, the
+program keeps what you had set by hand. *HR* switches exactly that on again
+and everything else off. What is kept is the registration as it stood before
+the first combination since your hand last changed a stop; change stops by
+hand after a recall and the next recall keeps that state instead. The
+blower is left alone. MIDI-learnable (right-click);
+[Show the HR button](#show-the-hr-button) hides it.
+
+### Divisional combinations
+
+A division can have its own combination buttons, 1 to 10, in a row under the
+couplers of its heading. A divisional combination holds what is on **in that
+division alone** - its stops, the transmissions that sound in it, its
+tremulant and, if you say so, the couplers played from its keyboard - and a
+recall leaves every other division as it is.
+
+- **Store:** light the *Set* of the combination row and press the button -
+  there is no second Set. **Recall:** press it with *Set* off.
+- The buttons **follow the bank**, like the general pistons. A button that
+  holds something is darker; it is orange while exactly its registration is
+  on in the division.
+- **How many** (Off = none) and whether they hold the **couplers**: a right
+  click on the division's name or on one of the buttons, the Divisions
+  dialog, or the division's section of the Configuration Editor - one
+  setting, three places. Switched off, the buttons go; what they hold stays.
+- **Size:** as large as the coupler buttons, or small - the same menu, or
+  [Divisional combination buttons](#divisional-combination-buttons).
+- A right click on a button also learns its MIDI message and clears it.
+  They are saved with the general combinations (configuration and
+  combination files).
 
 ### How a combination works
 
@@ -584,7 +618,8 @@ it travels with the organ), the swell bar (drag it; right-click to learn the swe
 or open *Swell settings...*), the *Tremulant* button (registration, like a
 stop; right-click: *Tremulant settings...*) and *Settings*, which opens the
 Divisions dialog. A right-click on the division's name lists the swell,
-tremulant and wind settings of the division and moves the division to the
+tremulant and wind settings of the division, its
+[divisional combinations](#divisional-combinations) and moves the division to the
 other program window; a right-click on the coupler rows below opens the
 [couplers' own menu](#61-couplers). Drag the dividers between the
 columns to share out the width. The mouse wheel scrolls the workspace, over
@@ -1725,7 +1760,9 @@ another at the right, a box of displays. Every device has five tabs:
   the console: the left jamb, the buttons under a manual, the general
   pistons. *New group...*, name it and say what it **holds**: the stops and
   tremulants of one division or several, the couplers of one keyboard, the
-  combinations 0, 1, 2 ..., or functions (Set, Cancel, <<, >>, the bank).
+  combinations 0, 1, 2 ..., the
+  [divisional combinations](#divisional-combinations) of one division, or
+  functions (Set, Cancel, <<, >>, the bank, HR).
   Then *Learn in a row* and press the group's switches one after another -
   every press adds a switch. *each press flips* is for buttons that send
   presses only; it holds for the whole group.
@@ -2510,6 +2547,17 @@ nothing. On: it is a general cancel, like *X* (the blower runs on).
 
 On by default. Hidden, its MIDI assignment still works.
 
+### Show the HR button
+
+On by default: [HR](#hr---back-to-the-hand-registration) in the combination
+row. Hidden, its MIDI assignment still works.
+
+### Divisional combination buttons
+
+*As large as the coupler buttons* (default) or *Small* - the size of the
+[divisional combination](#divisional-combinations) buttons in every
+division's heading.
+
 ### Load the last combinations file with the organ
 
 On by default. The combinations file (all banks of pistons) last loaded or
@@ -2687,6 +2735,13 @@ On: it moves with the MIDI transposition and sits on the keys that play the
 division's lowest octave. No difference with the *Standard* layout or a
 transposition of 0; the keyboard drawing of the Divisions dialog shows where
 the layout sits.
+
+### Divisional combinations hold the couplers
+
+Off by default: a [divisional combination](#divisional-combinations) leaves
+every coupler alone. On: it also stores and switches the couplers played
+from this division's keyboard. (How many buttons the division has is the row
+*Divisional combinations* above it.)
 
 ### MIDI transposition
 

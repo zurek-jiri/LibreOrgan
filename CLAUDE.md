@@ -8488,6 +8488,46 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   CONTRIBUTING.md ("New features"), README (Links) and the website ("New features"). Never invite ideas or
   requests in a text again; never take a way of contact away unasked.
 
+  0.9.190 (21 Dec 2026, the user's design in three rounds: "divizní kombinace musí jít i vypnout ... i pravým tlačítkem z gridu ... obojí musí
+  vždy do stejného místa, nechceme žádné duplicity"; "V hlavičce pouze buttony samotné, 2 různé velikosti ... Set budou mít společný se
+  sekvencerem. Nedělej další set tlačítka. Banka: ano. Číslo libovolné 1-10, na pravém tlačítku volba kliknutím"; HR "vedle X a tutti"):
+  DIVISIONAL COMBINATIONS + HR. MODEL: `ManualConfig::divisionalPistons` (0 = off .. 10) + `divisionalHoldsCouplers` (configuration keys of
+  the manualKeyboards item, written when set), `divisionalPistonSize` (0 small, 1 as the couplers; key beside couplerButtonSize),
+  `showHrButton` (beside showTuttiButton); `divisionalCombinations` (map key divisionalKey(bank, piston, division) -> MemorySlot; saved in
+  combinationsToVar / FromVar as "divisional" [{bank, piston, division, stops, couplers, tremulants, holds}] = memories.json, the
+  configuration, a combinations file), `divisionalLit / divisionalFilled` filled by updateCombinationLights. THE ONE SET OF SETTERS -
+  setDivisionalPistons / setDivisionalHoldsCouplers / setDivisionalPistonSize - is called by: the right-click menu of a division's name
+  (showDivisionMenu) and of a divisional button (showMidiLearnMenu for the target "dpiston:<division>:<button>": Learn, Clear this
+  combination, the same settings) through addDivisionalMenuItems / handleDivisionalMenuResult (ids 100-110 = Off, 1..10 as a submenu, 120
+  couplers, 121 / 122 size); the Divisions dialog (a line under the keyboard: divisionalCountBoxes, divisionalCouplersButtons,
+  divisionalSizeBoxes, refreshed by refreshControls; dialog 852 x 558, placeDialog "divisions5"); the Editor (division section:
+  "Divisional combinations", "Divisional combinations hold the couplers"; Console > Combinations: "Divisional combination buttons", "Show
+  the HR button"). A NEW PLACE THAT SETS THEM CALLS THE SETTERS, never the members. LOGIC: pressDivisionalPiston = store when the GENERAL
+  Set is lit (storeDivisional: captureCombination cut to the division - stops by primaryManual, transmissions by their receiving manual,
+  the tremulant, couplers by sourceManual when the division says so; nothing on = erased), else recallDivisional (switches only keys with
+  keyOfDivisional = divisionOfCombinationKey == division; the rest of the organ untouched); switchCombinationItem = the former lambda of
+  restoreCombination, shared by general, divisional and HR. Count 0 hides the buttons, what they hold stays. HEADER (voicer.cpp
+  SectionHeader): setDivisional(count, smallButtons, press, state, menu) from Voicer's divisionalCountGetter / SmallGetter / Press /
+  StateGetter / Menu; a row of LeftOnlyTextButtons "1".."10" under the coupler grid (couplerAreaBottom; large = couplerCellHeight x 44
+  px x couplerScale, small 26 x 20, narrowed to the column), lamps by refreshDivisionalLamps in the 25 Hz timer (empty base, holds
+  filledColour, lit onColour), right click -> divisionalMenu. `small` IS A WINDOWS MACRO AGAIN (C2632) - never a parameter of that name.
+  HR: `handRegistration` (MemorySlot) kept by noteHandRegistration(live) before a general recall, a divisional recall and the crescendo's
+  enabling - only when the registration differs from what the last recall left (lastProgramOn, set by registrationSetByProgram after
+  every recall / HR / crescendo off); recallHandRegistration switches exactly it on; button `handRegistrationButton` after X (target
+  "handRegistration", MIDI-learnable). MIDI HARDWARE: group role "dpistons:<d>" (roleInGroup -> "dpiston:<d>:<place>", the groups' holds
+  menu "Divisional combinations 1, 2, 3 ... of"), function "handRegistration" (LAST in the functions order: older consoles keep their
+  places), shownAt / learnedState / learnedViews / learnedOnGrid know both. HOOK ORGAN_TEST_DIVISIONAL="<s>|count|<d>|<n>^<s>|couplers|
+  <d>|<0/1>^<s>|size|<0/1>^<s>|set|<0/1>^<s>|press|<d>|<button 1-10>^<s>|clear|<d>|<n>^<s>|piston|<n>^<s>|hr|0^<s>|stop|<d>|<name part>|
+  <0/1>^<s>|coupler|<id>|<0/1>^<s>|tutti|0^<s>|cancel|0^<s>|bank|<n>^<s>|midi|dpiston|<d>|<n>^<s>|state|0" (every act logs what is on,
+  the lamps, Set, HR). RUN on Rural: store with the general Set, recall switches the division alone (the stop of II stays), lamps empty /
+  holds / LIT, bank 1 empty and back, MIDI target, clear, count 0 and back (content kept), HR after a divisional and after a general
+  recall; pictured: headers large and small, the Divisions dialog's line, the Editor's two Console rows; mock console
+  (%TEMP%\midi0190\make_panels.py: group "Under I" dpistons:1 + functions Set / HR on notes of channel 11): Set by its switch, store,
+  LED of the button on / off with the registration, recall, HR. NOT run: a real mouse (the two menus, the dialog's boxes, the Editor's
+  division rows - compiled only), "they hold the couplers" with a coupler on, a transmission into the division, a combinations FILE's
+  round trip of "divisional", swapDivisionStops with divisional combinations (they are NOT swapped - not looked at), a real console,
+  Linux / macOS (CI). The ready signal read from Hauptwerk still waits for his Lomnice Config.Config_Hauptwerk_xml.
+
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

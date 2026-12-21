@@ -158,6 +158,7 @@ private:
     LeftOnlyTextButton resetButton{ "GLOBAL RESET" };
     LeftOnlyTextButton enableAllButton{ "Enable All Stops" };
     LeftOnlyTextButton disableAllButton{ "Disable All Stops" };
+    LeftOnlyTextButton handRegistrationButton{ "HR" };   // 0.9.190: back to the hand registration
     LeftOnlyTextButton saveStopSettingsButton{ "Save Voicing" };
     LeftOnlyTextButton loadStopSettingsButton{ "Load Voicing" };
     LeftOnlyTextButton mergeStopsButton{ "Stop-Merging" };
@@ -586,6 +587,8 @@ private:
         int expressionMinimum = 127;
         int expressionMaximum = 0;
         bool expressionInverted = false;   // 0.9.189: the swell pedal sends its highest value when CLOSED ("Inverse MIDI value")
+        int divisionalPistons = 0;          // 0.9.190: how many divisional combinations the division has (0 = off)
+        bool divisionalHoldsCouplers = false;   // ... and whether they hold the couplers of its keyboard
         float expressionPosition = 1.0f;
         float expressionMaxAttenuationDb = 13.0f;
         float expressionInertiaMs = 300.0f;
@@ -2037,6 +2040,34 @@ private:
     // reloadDivisions, whose new stops adopt the samples in the memory; only what is new is read.
     void applyPortableConfiguration(juce::var configuration,
         const juce::File& configurationFile, const juce::File& libraryRoot, bool keepLoadedOrgan = false);
+    // 0.9.190 DIVISIONAL COMBINATIONS (the user's design): a division has 0-10 of them (ManualConfig::divisionalPistons,
+    // 0 = off - set by a right click on the division's heading, in the Divisions dialog and in the Editor: ONE value).
+    // One holds what is ON in its division alone - its stops, the transmissions INTO it, its tremulant and, when
+    // the division says so, the couplers of its keyboard; a recall switches the rest of THAT division off and
+    // touches nothing else. Stored with the general Set (no Set of their own), kept per bank beside the general
+    // ones (the combinations file, "divisional").
+    std::map<int, MemorySlot> divisionalCombinations;   // (bank * maxPistons + piston) * 8 + division
+    static int divisionalKey(int bank, int piston, int division) { return (bank * maxPistons + piston) * 8 + division; }
+    std::array<std::array<bool, 10>, SamplerEngine::maxManuals> divisionalLit{}, divisionalFilled{};   // set by updateCombinationLights
+    int divisionalPistonSize = 1;   // 0 small buttons, 1 as large as the coupler buttons (configuration key "divisionalPistonSize")
+    void pressDivisionalPiston(int division, int piston);
+    void storeDivisional(int division, int piston);
+    void recallDivisional(int division, int piston);
+    void clearDivisional(int division, int piston);
+    void setDivisionalPistons(int division, int count);
+    void setDivisionalHoldsCouplers(int division, bool holds);
+    void setDivisionalPistonSize(int size);
+    // The settings of a division's combinations as menu items (the division's menu and a divisional button's): how
+    // many (Off, 1 .. 10 - chosen by a click), the couplers, the buttons' size. Ids 100-122; true = the result was ours.
+    void addDivisionalMenuItems(juce::PopupMenu& menu, int division);
+    bool handleDivisionalMenuResult(int division, int result);
+    // 0.9.190 HR - back to the hand registration: what was on before the first combination (general or divisional)
+    // or the crescendo took over. Kept whenever a recall finds the registration changed by hand since the last one.
+    MemorySlot handRegistration;
+    bool handRegistrationValid = false, lastProgramValid = false, showHrButton = true;
+    std::set<std::string> lastProgramOn;      // what was on right after the last recall
+    void registrationSetByProgram();
+    void recallHandRegistration();
     void pressPiston(int piston);
     void storeCombination(int piston);
     void restoreCombination(int piston);
@@ -2082,6 +2113,11 @@ private:
     static int groupOfCombinationKey(const std::string& key);
     std::set<std::string> combinationOnSet(const MemorySlot& slot, const CombinationLive& live, int groups, juce::StringArray* notHere = nullptr) const;
     MemorySlot captureCombination(int groups, const CombinationLive& live) const;
+    // 0.9.190: the divisional combinations' and HR's side of the same machinery
+    int divisionOfCombinationKey(const std::string& key, const CombinationLive& live) const;   // the division an item belongs to (-1: none); a coupler: its keyboard
+    bool keyOfDivisional(const std::string& key, int division, const CombinationLive& live) const;
+    void switchCombinationItem(const std::string& key, bool on, const CombinationLive& live, bool& couplersChanged, bool& tremulantsChanged);
+    void noteHandRegistration(const CombinationLive& live);
     void retargetRegistrationMemories(int fromManual, const juce::String& oldName, int toManual, const juce::String& newName);
     void noteCombinationItemsNotHere(const juce::String& why, bool message);
     static juce::String pistonBaseTooltip(int piston)

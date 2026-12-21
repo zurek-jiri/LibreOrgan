@@ -12,6 +12,26 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.190] - 2026-12-21
+
+### Added
+- **Divisional combinations.** A division can have its own combination buttons (1 to 10) in a row under the couplers
+  of its heading. A divisional combination holds what is on in that division alone - its stops, the transmissions that
+  sound in it, its tremulant and, when set so, the couplers played from its keyboard - and a recall leaves every other
+  division as it is. Stored with the Set of the combination row (there is no second Set); they follow the bank and are
+  saved with the general combinations. How many (Off = none) and the couplers: a right click on the division's name
+  or on a button (chosen by a click), the Divisions dialog, or the division's section of the Configuration Editor -
+  one setting in three places. Two sizes of buttons: as large as the couplers, or small. MIDI-learnable; a right click
+  clears one.
+- **HR - back to the hand registration.** A new button beside X: when a combination (general or divisional) or the
+  crescendo takes over, the registration set by hand is kept; HR brings it back. MIDI-learnable; Console >
+  Combinations > "Show the HR button" hides it.
+- **MIDI hardware:** a group of switches may hold the divisional combinations of one division (the buttons under that
+  manual), and HR is one of the functions; their LEDs follow.
+
+### Changed
+- The Divisions dialog is a little higher (the line of the divisional combinations under the keyboard).
+
 ## [0.9.189] - 2026-12-21
 
 A console of its own make (four manuals, 128 stop tabs with LEDs, pistons, swell pedals, a display) was set up with the

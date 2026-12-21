@@ -3260,10 +3260,17 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
             for (const auto& cell : couplerCellsFor(width)) rows = juce::jmax(rows, cell.second + 1);
             return rows + (couplerArrange ? 1 : 0);
         }
+        // 0.9.190: the divisional combination buttons stand in a row of their own under the couplers.
+        int couplerAreaBottom(int width) const
+        {
+            if (couplerButtons.isEmpty() && !couplerArrange) return 40;
+            return 40 + juce::jmax(1, couplerRows(width)) * (couplerCellHeight() + 5);
+        }
+        int divisionalButtonHeight() const { return divisionalSmall ? 20 : couplerCellHeight(); }
+        int divisionalRowHeight() const { return divisionalButtons.isEmpty() ? 0 : divisionalButtonHeight() + 5; }
         int basePreferredHeight(int width) const
         {
-            if (couplerButtons.isEmpty() && !couplerArrange) return 42;
-            return 40 + juce::jmax(1, couplerRows(width)) * (couplerCellHeight() + 5);
+            return juce::jmax(42, couplerAreaBottom(width) + divisionalRowHeight());
         }
         void paint(juce::Graphics& g) override
         {
@@ -3301,6 +3308,10 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
                 couplerMenu(manual, event.getScreenPosition());   // 0.9.81: the coupler grid below the header line has its own menu
             else if (event.mods.isPopupMenu() && (event.eventComponent == this || event.eventComponent == &title) && headerMenu)
                 headerMenu(manual);   // the header's own background or the name (0.9.80, #235): the division's menu
+            else if (event.mods.isPopupMenu() && event.eventComponent != this && divisionalIndexOf(event.eventComponent) >= 0)
+            {
+                if (divisionalMenu) divisionalMenu(manual, divisionalIndexOf(event.eventComponent));   // 0.9.190
+            }
             else if (event.mods.isPopupMenu() && midiLearn && event.eventComponent != this)
             {
                 if (event.eventComponent == &tremulant)
@@ -3406,6 +3417,15 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
             const auto cells = couplerCellsFor(getWidth());
             for (int i = 0; i < couplerButtons.size(); ++i)
                 couplerButtons[i]->setBounds(5 + cells[(size_t)i].first * (cellW + 5), 40 + cells[(size_t)i].second * (cellH + 5), cellW, cellH);
+            if (!divisionalButtons.isEmpty())   // 0.9.190: one row, the buttons narrowed when the column is narrow
+            {
+                const int count = divisionalButtons.size(), gap = 4;
+                const int wanted = divisionalSmall ? 26 : juce::roundToInt(44.0f * couplerScale);
+                const int w = juce::jmax(12, juce::jmin(wanted, (getWidth() - 10 - (count - 1) * gap) / count));
+                const int y = couplerAreaBottom(getWidth());
+                for (int i = 0; i < count; ++i)
+                    divisionalButtons[i]->setBounds(5 + i * (w + gap), y, w, divisionalButtonHeight());
+            }
             if (missing.isVisible()) missing.setBounds(5, getHeight() - 34, juce::jmax(60, getWidth() - 10), 30);
         }
     private:
@@ -3497,7 +3517,29 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
                             button->setColour(juce::TextButton::buttonColourId,
                                 info.enabled ? onColour() : juce::Colours::darkgrey);
                         }
+            refreshDivisionalLamps();
         }
+        // 0.9.190: the lamps of the divisional combination buttons - the general pistons' colours (empty plain,
+        // holding something darker, its registration on now orange).
+        void refreshDivisionalLamps()
+        {
+            const auto base = getLookAndFeel().findColour(juce::TextButton::buttonColourId);
+            for (int i = 0; i < divisionalButtons.size(); ++i)
+            {
+                const int state = divisionalState ? divisionalState(manual, i) : 0;
+                divisionalButtons[i]->setColour(juce::TextButton::buttonColourId, state == 2 ? onColour() : state == 1 ? filledColour(base) : base);
+            }
+        }
+        int divisionalIndexOf(const juce::Component* component) const
+        {
+            for (int i = 0; i < divisionalButtons.size(); ++i) if (divisionalButtons[i] == component) return i;
+            return -1;
+        }
+        juce::OwnedArray<LeftOnlyTextButton> divisionalButtons;
+        bool divisionalSmall = false;
+        std::function<void(int, int)> divisionalPress;
+        std::function<int(int, int)> divisionalState;
+        std::function<void(int, int)> divisionalMenu;
         int manual;
         std::function<void(int)> keyboardLearn;
         std::function<std::vector<DivisionCouplerInfo>(int)> couplerGetter;
@@ -3595,6 +3637,29 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
         }
         bool isArranging() const noexcept { return couplerArrange; }
         void stopArranging() { endArranging(); }
+        // 0.9.190: the divisional combination buttons of this division - nothing but the buttons, numbered from 1.
+        void setDivisional(int count, bool smallButtons, std::function<void(int, int)> press, std::function<int(int, int)> state, std::function<void(int, int)> menu)
+        {
+            divisionalButtons.clear();
+            divisionalSmall = smallButtons;
+            divisionalPress = std::move(press);
+            divisionalState = std::move(state);
+            divisionalMenu = std::move(menu);
+            static const juce::String names[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+            for (int i = 0; i < count; ++i)
+            {
+                auto* button = divisionalButtons.add(new LeftOnlyTextButton(juce::String(i + 1)));
+                button->setTooltip("Divisional combination " + juce::String(i + 1) + " of " + names[juce::jlimit(0, 7, manual)]
+                    + ": it switches what is on in this division alone and leaves the other divisions as they are. "
+                      "With Set lit a press stores this division's registration here. It follows the bank. Right-click: MIDI learn, clear, how many buttons.");
+                button->getProperties().set("manualChapter", "Divisional combinations");
+                button->getProperties().set("testName", "dpiston " + juce::String(manual) + " " + juce::String(i + 1));
+                button->addMouseListener(this, false);   // the right click: see mouseDown
+                button->onClick = [this, i] { if (divisionalPress) divisionalPress(manual, i); };
+                addAndMakeVisible(button);
+            }
+            refreshDivisionalLamps();
+        }
         // 0.9.80: the division's alias (shown beside the numeral; edited by a double-click on the name).
         std::function<juce::String(int)> aliasGetter;
         std::function<void(int, const juce::String&)> aliasSetter;
@@ -3837,6 +3902,8 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
             juce::Component::SafePointer<SectionHeader> testHeader(header.get());
             juce::MessageManager::callAsync([testHeader] { if (testHeader != nullptr && !testHeader->isArranging()) testHeader->beginArranging(); });
         }
+        header->setDivisional(divisionalCountGetter ? divisionalCountGetter(manual) : 0, divisionalSmallGetter && divisionalSmallGetter(),
+            divisionalPress, divisionalStateGetter, divisionalMenu);   // 0.9.190
         header->aliasGetter = divisionAliasGetter;   // 0.9.80: "I. Hauptwerk"
         header->aliasSetter = divisionAliasSetter;
         header->refreshTitle();

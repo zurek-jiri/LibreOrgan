@@ -785,6 +785,13 @@ public:
     }
     std::function<int(int)> screenGetter;   // manual -> 0 or 1
     // 0.9.80: the division's alias beside its numeral in the header (set by MainComponent; the owner rebuilds on a change).
+    // 0.9.190: the divisional combination buttons of a division's heading - how many (0 = none), their size, a press,
+    // their state (0 empty, 1 holds something, 2 its registration is on now) and their right-click menu.
+    std::function<int(int)> divisionalCountGetter;
+    std::function<bool()> divisionalSmallGetter;
+    std::function<void(int, int)> divisionalPress;
+    std::function<int(int, int)> divisionalStateGetter;
+    std::function<void(int, int)> divisionalMenu;
     std::function<juce::String(int)> divisionAliasGetter;
     std::function<void(int, const juce::String&)> divisionAliasSetter;
     std::function<void()> couplersDialogRequest;   // 0.9.81: the coupler grid's menu opens the Couplers dialog

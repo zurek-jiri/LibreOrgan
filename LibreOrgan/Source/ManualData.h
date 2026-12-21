@@ -483,7 +483,8 @@ static const char* const kManualText_part2 =
     "bank number on the left, a note on the right (the piece it serves, where it\n"
     "starts), Enter sets both; the small *v* in its corner lists the annotated\n"
     "banks -, the display of the combination in use,\n"
-    "*Tutti* (every stop on), *X* (every stop off), *Save* / *Load* for\n"
+    "*Tutti* (every stop on), *X* (every stop off), *HR* (back to the hand\n"
+    "registration), *Save* / *Load* for\n"
     "combination files (their own folder, `Documents\\LibreOrgan\\LibreCombinations`;\n"
     "the file last used with an organ is read again when the organ loads), and\n"
     "the crescendo.\n"
@@ -496,6 +497,39 @@ static const char* const kManualText_part2 =
     "  same combination are a lighter dark grey.\n"
     "- *<<*, *>>*, the bank buttons and every piston are MIDI-learnable\n"
     "  (right-click). Combinations are part of the configuration.\n"
+    "\n"
+    "### HR - back to the hand registration\n"
+    "\n"
+    "When a combination (general or divisional) or the crescendo takes over, the\n"
+    "program keeps what you had set by hand. *HR* switches exactly that on again\n"
+    "and everything else off. What is kept is the registration as it stood before\n"
+    "the first combination since your hand last changed a stop; change stops by\n"
+    "hand after a recall and the next recall keeps that state instead. The\n"
+    "blower is left alone. MIDI-learnable (right-click);\n"
+    "[Show the HR button](#show-the-hr-button) hides it.\n"
+    "\n"
+    "### Divisional combinations\n"
+    "\n"
+    "A division can have its own combination buttons, 1 to 10, in a row under the\n"
+    "couplers of its heading. A divisional combination holds what is on **in that\n"
+    "division alone** - its stops, the transmissions that sound in it, its\n"
+    "tremulant and, if you say so, the couplers played from its keyboard - and a\n"
+    "recall leaves every other division as it is.\n"
+    "\n"
+    "- **Store:** light the *Set* of the combination row and press the button -\n"
+    "  there is no second Set. **Recall:** press it with *Set* off.\n"
+    "- The buttons **follow the bank**, like the general pistons. A button that\n"
+    "  holds something is darker; it is orange while exactly its registration is\n"
+    "  on in the division.\n"
+    "- **How many** (Off = none) and whether they hold the **couplers**: a right\n"
+    "  click on the division's name or on one of the buttons, the Divisions\n"
+    "  dialog, or the division's section of the Configuration Editor - one\n"
+    "  setting, three places. Switched off, the buttons go; what they hold stays.\n"
+    "- **Size:** as large as the coupler buttons, or small - the same menu, or\n"
+    "  [Divisional combination buttons](#divisional-combination-buttons).\n"
+    "- A right click on a button also learns its MIDI message and clears it.\n"
+    "  They are saved with the general combinations (configuration and\n"
+    "  combination files).\n"
     "\n"
     "### How a combination works\n"
     "\n"
@@ -572,6 +606,8 @@ static const char* const kManualText_part2 =
     "over the last seconds (*PEAK*), the *DSP* load (the time the busiest audio\n"
     "thread needed for its last block, as a share of the block; above 100 % the\n"
     "sound breaks - [Getting the most polyphony](#57-getting-the-most-polyphony)), the memory the program holds\n"
+    ;
+static const char* const kManualText_part3 =
     "(*RAM GB*; orange when the computer is nearly full) and the polyphony *LIMIT*\n"
     "(editable; the measurement writes its verdict there). The DSP cell shows\n"
     "\"!N\" in orange when the program found N clicks in its own output\n"
@@ -592,7 +628,8 @@ static const char* const kManualText_part2 =
     "or open *Swell settings...*), the *Tremulant* button (registration, like a\n"
     "stop; right-click: *Tremulant settings...*) and *Settings*, which opens the\n"
     "Divisions dialog. A right-click on the division's name lists the swell,\n"
-    "tremulant and wind settings of the division and moves the division to the\n"
+    "tremulant and wind settings of the division, its\n"
+    "[divisional combinations](#divisional-combinations) and moves the division to the\n"
     "other program window; a right-click on the coupler rows below opens the\n"
     "[couplers' own menu](#61-couplers). Drag the dividers between the\n"
     "columns to share out the width. The mouse wheel scrolls the workspace, over\n"
@@ -606,8 +643,6 @@ static const char* const kManualText_part2 =
     "where you left it. *Console > Program windows* opens a second window; *Shown\n"
     "in window* in a division's section, or *Move this division to window 2* in\n"
     "the right-click menu of its header, moves the division there. *Interface\n"
-    ;
-static const char* const kManualText_part3 =
     "size* is the program's own scale over the system's display scale, estimated\n"
     "at the first start for Full HD, 4K and Retina screens alike. Every dialog\n"
     "scrolls when the window is smaller than its content.\n"
@@ -773,6 +808,8 @@ static const char* const kManualText_part3 =
     "bottom and the top of the compass.\n"
     "\n"
     "### Formants (filled pipes)\n"
+    ;
+static const char* const kManualText_part4 =
     "\n"
     "0-100 % (default 30): how far the body of the sound follows the pitch shift\n"
     "of the pipes this stop borrows from neighbours - [Filled pipes](#7-filled-pipes).\n"
@@ -808,8 +845,6 @@ static const char* const kManualText_part3 =
     "starts the sample that far into its attack with a fade-in\n"
     "([Attack cut fade-in](#attack-cut-fade-in), 20 ms by default), so a lazy\n"
     "pipe speaks promptly. *Randomize* (on by default): 30 to 100 % of the value at\n"
-    ;
-static const char* const kManualText_part4 =
     "every stroke, and a tone repeated within the delay comes sooner, as the global\n"
     "delay does; off = the value exactly. *Reset to 0 ms* beside the header; the\n"
     "right mouse button paints a value across the row. A transmission has the row\n"
@@ -975,6 +1010,8 @@ static const char* const kManualText_part4 =
     "\n"
     "**Loaded, unloaded, taken out.** Beside every folder and beside every\n"
     "perspective's name stands a switch with three places: **left** = loaded,\n"
+    ;
+static const char* const kManualText_part5 =
     "**middle** (the dash) = the folder stays in the table but is not loaded\n"
     "(dimmed; it leaves the memory), **right** (x) = taken out of the row (the\n"
     "column: removed). A perspective's switch stands between left and middle when\n"
@@ -1010,8 +1047,6 @@ static const char* const kManualText_part4 =
     "divisions or into a stop folder reloads nothing. A stop with transmissions\n"
     "cannot be removed or renamed without a warning. Closing the window with\n"
     "changes not applied asks: *Apply and reload*, *Discard* or *Cancel*. What\n"
-    ;
-static const char* const kManualText_part5 =
     "the window shows while it loads: [The loading window](#the-loading-window).\n"
     "\n"
     "---\n"
@@ -1177,6 +1212,8 @@ static const char* const kManualText_part5 =
     "asks at once). On Linux a card open\n"
     "through another driver is grey; it takes a drop only when the drop moves\n"
     "every route off that other card. A card whose driver fails while the program\n"
+    ;
+static const char* const kManualText_part6 =
     "runs (some do when their output goes away - headphones pulled out) is stopped\n"
     "and grey until it answers again, the other cards play on; a second failure\n"
     "keeps it grey until the next start. A card that opens is asked for 48 kHz\n"
@@ -1212,8 +1249,6 @@ static const char* const kManualText_part5 =
     "(yellow, blue, red, then green, magenta, cyan, orange, white) in the order of\n"
     "the perspectives; the auxiliary takes the next one. The header of\n"
     "the dialog carries the **Master volume** (the console's slider itself - one\n"
-    ;
-static const char* const kManualText_part6 =
     "value, two places), the console's **audio meter** with its CLIP dot, and\n"
     "**Measure Polyphony**, the [polyphony measurement](#measure-the-maximum-polyphony).\n"
     "Three or more routes dropped onto an Aggregated WASAPI card at once go one by\n"
@@ -1379,6 +1414,8 @@ static const char* const kManualText_part6 =
     "audio buffer's time. Stereo and mono plug-ins\n"
     "are taken (a mono one works on each channel separately); instruments are not\n"
     "offered.\n"
+    ;
+static const char* const kManualText_part7 =
     "\n"
     "**Use plug-ins sparingly and expect little.** Many of them were made for\n"
     "mixing recorded tracks, not for an instrument played in real time: they\n"
@@ -1414,8 +1451,6 @@ static const char* const kManualText_part6 =
     "plug-in is there.\n"
     "\n"
     "## 5.4 The auxiliary route\n"
-    ;
-static const char* const kManualText_part7 =
     "\n"
     "One more route per division: a mixdown of everything the division plays -\n"
     "all its perspectives together - with its own sound card, outputs, volume,\n"
@@ -1581,6 +1616,8 @@ static const char* const kManualText_part7 =
     "[The combination row](#22-the-combination-row) and [The crescendo](#23-the-crescendo).\n"
     "\n"
     "## 6.3 Temperaments\n"
+    ;
+static const char* const kManualText_part8 =
     "\n"
     "*Temperaments* (top bar): thirty historical temperaments and your own (\"+\"\n"
     "shows the cent deviations per pitch class; a custom one can be edited).\n"
@@ -1616,8 +1653,6 @@ static const char* const kManualText_part7 =
     "Everything a console can play is learned by a right-click and *Learn MIDI\n"
     "...*, then a move of the control: stops, transmissions, couplers, tremulants,\n"
     "pistons and stepping buttons, the crescendo, the swell bars, every global\n"
-    ;
-static const char* const kManualText_part8 =
     "slider, every top-bar button, the keyboards themselves (the keyboard icon in\n"
     "the header). The bindings are part of the configuration. A switch may send a\n"
     "note, a control change, a program change or an NRPN.\n"
@@ -1745,7 +1780,9 @@ static const char* const kManualText_part8 =
     "  the console: the left jamb, the buttons under a manual, the general\n"
     "  pistons. *New group...*, name it and say what it **holds**: the stops and\n"
     "  tremulants of one division or several, the couplers of one keyboard, the\n"
-    "  combinations 0, 1, 2 ..., or functions (Set, Cancel, <<, >>, the bank).\n"
+    "  combinations 0, 1, 2 ..., the\n"
+    "  [divisional combinations](#divisional-combinations) of one division, or\n"
+    "  functions (Set, Cancel, <<, >>, the bank, HR).\n"
     "  Then *Learn in a row* and press the group's switches one after another -\n"
     "  every press adds a switch. *each press flips* is for buttons that send\n"
     "  presses only; it holds for the whole group.\n"
@@ -1781,6 +1818,8 @@ static const char* const kManualText_part8 =
     "\n"
     "**Text displays.** A display is a card: its address, what it is, and under\n"
     "*Line 1* and *Line 2* the things each line may show - the organ's name or\n"
+    ;
+static const char* const kManualText_part9 =
     "the loading in per cent, the combination, the temperament, the crescendo or a\n"
     "swell as per cent or as a bar, the polyphony, a fixed text. The **+** of a\n"
     "line adds another thing to it: the line then shows the one that changed last\n"
@@ -1818,8 +1857,6 @@ static const char* const kManualText_part8 =
     "the organ's state and other texts. A display takes the colour of the thing\n"
     "it shows that changed last. Click a colour dot beside a thing to choose the\n"
     "colour of its function - the same setting as on *Signals and colours*.\n"
-    ;
-static const char* const kManualText_part9 =
     "\n"
     "**Novation Launchpad.** *Hardware with known numbers* makes all of it: the 64 pads for the\n"
     "organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right\n"
@@ -1983,6 +2020,8 @@ static const char* const kManualText_part9 =
     "Effect at the next load; the load box asks it before every load and\n"
     "saves it with the organ. What each choice costs, measured:\n"
     "[RAM: the storage options measured](#107-ram-the-storage-options-measured).\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "### Compress samples in RAM (lossless)\n"
     "\n"
@@ -2020,8 +2059,6 @@ static const char* const kManualText_part9 =
     "reduced to its direct channels - a fraction of the work, the same room.\n"
     "*Automatic* (default) measures every reverb when it is built and chooses\n"
     "Light when the reverbs would take more than 18 % of a render thread (35 %\n"
-    ;
-static const char* const kManualText_part10 =
     "for a single route) or fall behind while playing. Routes with the same device,\n"
     "channels, IR and settings share one convolution (\"(shared)\" in the caption).\n"
     "\n"
@@ -2185,6 +2222,8 @@ static const char* const kManualText_part10 =
     "### Tremulant: harmonic filter\n"
     "\n"
     "The shelf following the tremulant: this much loss at the bottom of its dip\n"
+    ;
+static const char* const kManualText_part11 =
     "(default 4 dB).\n"
     "\n"
     "### Tremulant: harmonic filter steady loss\n"
@@ -2222,8 +2261,6 @@ static const char* const kManualText_part10 =
     "gets 60 %; 0 = as recorded). Travels with the organ.\n"
     "\n"
     "### Key velocity: full strike from velocity\n"
-    ;
-static const char* const kManualText_part11 =
     "\n"
     "From this velocity up a stroke is a full one (2 to 127, default 80); the two\n"
     "settings below ramp from velocity 1 to here.\n"
@@ -2387,6 +2424,8 @@ static const char* const kManualText_part11 =
     "sparse rank neighbouring filled pipes take turns between the real pipes within\n"
     "that width.\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Filled pipes: release length (pitch shift)\n"
     "\n"
     "Pitch shift method: the decay of a filled pipe's release as a share of its\n"
@@ -2424,8 +2463,6 @@ static const char* const kManualText_part11 =
     "### Filled pipes: loudness kept when pitch shifting\n"
     "\n"
     "On (default): every shifted copy is brought to the loudness of its source.\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "### Filled pipes: keep the generated copies on disk (cache)\n"
     "\n"
@@ -2538,6 +2575,17 @@ static const char* const kManualText_part12 =
     "\n"
     "On by default. Hidden, its MIDI assignment still works.\n"
     "\n"
+    "### Show the HR button\n"
+    "\n"
+    "On by default: [HR](#hr---back-to-the-hand-registration) in the combination\n"
+    "row. Hidden, its MIDI assignment still works.\n"
+    "\n"
+    "### Divisional combination buttons\n"
+    "\n"
+    "*As large as the coupler buttons* (default) or *Small* - the size of the\n"
+    "[divisional combination](#divisional-combinations) buttons in every\n"
+    "division's heading.\n"
+    "\n"
     "### Load the last combinations file with the organ\n"
     "\n"
     "On by default. The combinations file (all banks of pistons) last loaded or\n"
@@ -2578,6 +2626,8 @@ static const char* const kManualText_part12 =
     "On: both share one row whenever they fit the window - switch off the\n"
     "buttons and sliders you do not use.\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "### LibreOrgans folder\n"
     "\n"
@@ -2626,8 +2676,6 @@ static const char* const kManualText_part12 =
     "One-shot Patterns, Stop-Merging, Load Voicing, Save Voicing, Load\n"
     "Configuration, Save Configuration, Shut down PC, Unpack archive, GLOBAL RESET\n"
     "([Top bar buttons](#21-top-bar-buttons)). A hidden button still fires from its learned MIDI\n"
-    ;
-static const char* const kManualText_part13 =
     "control. The button beside each switch does the same as the one in the top\n"
     "bar.\n"
     "\n"
@@ -2718,6 +2766,13 @@ static const char* const kManualText_part13 =
     "transposition of 0; the keyboard drawing of the Divisions dialog shows where\n"
     "the layout sits.\n"
     "\n"
+    "### Divisional combinations hold the couplers\n"
+    "\n"
+    "Off by default: a [divisional combination](#divisional-combinations) leaves\n"
+    "every coupler alone. On: it also stores and switches the couplers played\n"
+    "from this division's keyboard. (How many buttons the division has is the row\n"
+    "*Divisional combinations* above it.)\n"
+    "\n"
     "### MIDI transposition\n"
     "\n"
     "The keyboard plays this many semitones away from what it sends (-24 to +24).\n"
@@ -2773,6 +2828,8 @@ static const char* const kManualText_part13 =
     "recorded at (the tick in the Divisions dialog is orange then); at another\n"
     "rate the model plays. Off: the model plays, the rate stays. Shown only while\n"
     "the organ holds such recordings.\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "### Tremulant depth\n"
     "\n"
@@ -2828,8 +2885,6 @@ static const char* const kManualText_part13 =
     "\n"
     "---\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "## 8.7 Plug-ins (VST3)\n"
     "\n"
     "### Plug-ins\n"
@@ -2975,6 +3030,8 @@ static const char* const kManualText_part14 =
     "velocity layer (`036-C_bis_070.wav`: a variant inside layer 070). The release\n"
     "folders: `rel500` (also `rel_0500`, `rel-500`, `release 500ms`) for keys held\n"
     "up to 500 ms, `rel1500` up to 1.5 s, plain `rel` (= `rel99999`) for the rest,\n"
+    ;
+static const char* const kManualText_part15 =
     "files named like the attacks.\n"
     "\n"
     "Folder names: the stop's label is built from the folder path; a folder nested\n"
@@ -3030,8 +3087,6 @@ static const char* const kManualText_part14 =
     "are looked through from the top before anything else, and the first place\n"
     "that holds an organ's sample folders is the one it plays from (copy an organ\n"
     "to a faster disk, put that disk first, and every configuration takes it from\n"
-    ;
-static const char* const kManualText_part15 =
     "there). A folder line also stands for the archives lying in it, but never for\n"
     "all of them: only an archive whose name resembles the organ's (or one read\n"
     "before) is opened, so a folder of hundreds of archives costs nothing. A line\n"
@@ -3177,6 +3232,8 @@ static const char* const kManualText_part15 =
     "| 16-bit | 48 kHz | half the rate | off | 32 GB |\n"
     "| 16-bit | 48 kHz | half the rate | on | 12 GB |\n"
     "| 16-bit | 32 kHz | half the rate | on | 8 GB |\n"
+    ;
+static const char* const kManualText_part16 =
     "\n"
     "A published configuration's README states the least RAM the organ takes with\n"
     "every saving option (measured when saved so, else estimated from a sample of\n"
@@ -3232,8 +3289,6 @@ static const char* const kManualText_part15 =
     "system's shared mixer with many streams on one endpoint, a USB card starved\n"
     "by the system, an endpoint's \"audio enhancements\" boosting every quiet stream\n"
     "- leaves the run clean and the sound not. Such a case shows in the activity\n"
-    ;
-static const char* const kManualText_part16 =
     "log as \"Audio callback anomaly: ... no callbacks\" for a route, or not at all;\n"
     "the cure is the device layout (one driver for everything, ASIO where there is\n"
     "one, no unused routes left open on the same endpoint), never the limit. The\n"
@@ -3379,6 +3434,8 @@ static const char* const kManualText_part16 =
     "- **Ready for the amplifiers**: `F0 7D 1B 26 01 F7` when everything is ready,\n"
     "  `F0 7D 1B 26 00 F7` first of all at the end.\n"
     "- **A Novation Launchpad's pad** (*LEDs* set to its colours): a note on - or\n"
+    ;
+static const char* const kManualText_part17 =
     "  a control change - on channel 1 whose velocity (value) is the colour.\n"
     "  Mk2, X, Mini Mk3, Pro: 0 dark, 3 / 1 white, 5 / 7 red, 21 / 23 green,\n"
     "  13 / 15 yellow, 45 / 47 blue, 53 / 55 magenta, 37 / 39 cyan (on / off).\n"
@@ -3434,8 +3491,6 @@ static const char* const kManualText_part16 =
     "  would leave is taken out by letting the ratio differ by hundredths of a\n"
     "  cent inside the loop (a few tenths for a short loop, listed). The seam of\n"
     "  every loop is measured before and after.\n"
-    ;
-static const char* const kManualText_part17 =
     "  The period of a loop is its end less its start.\n"
     "- **Filled pipes.** The pipes the organ fills from their neighbours - the\n"
     "  division's compass; a pipe switched off in the voicing is not filled - are\n"

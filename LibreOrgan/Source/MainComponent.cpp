@@ -1476,6 +1476,14 @@ MainComponent::MainComponent()
     disableAllButton.setButtonText("X");
     disableAllButton.onClick = [this] { disableAllStops(); };
 
+    // 0.9.190: HR - back to the hand registration (what was on before a combination or the crescendo took over)
+    handRegistrationButton.setTooltip("HR: back to the hand registration - what was on before the first combination, divisional combination "
+                                      "or the crescendo took over; everything else goes off. Right-click: MIDI learn.");
+    addAndMakeVisible(handRegistrationButton);
+    handRegistrationButton.onClick = [this] { recallHandRegistration(); };
+    handRegistrationButton.addMouseListener(this, false);
+    handRegistrationButton.getProperties().set("manualChapter", "HR - back to the hand registration");
+
     saveCombinationsButton.setTooltip("Writes all combination pistons to a file.");
     addAndMakeVisible(saveCombinationsButton);
     saveCombinationsButton.onClick = [this] { chooseCombinationsFileToSave(); };
@@ -2129,6 +2137,16 @@ MainComponent::MainComponent()
     voicer->missingTreesDetail = [this](int manual) { return missingTreeNotice(manual, true); };
     voicer->missingTreesAction = [this](int manual) { showMissingTreesMenu(manual); };
     voicer->divisionMenu = [this](int manual) { showDivisionMenu(manual); };
+    // 0.9.190: the divisional combination buttons of the division headers
+    voicer->divisionalCountGetter = [this](int manual) { return manual >= 0 && manual < SamplerEngine::maxManuals ? manualConfigs[(size_t)manual].divisionalPistons : 0; };
+    voicer->divisionalSmallGetter = [this] { return divisionalPistonSize == 0; };
+    voicer->divisionalPress = [this](int manual, int button) { pressDivisionalPiston(manual, button); };
+    voicer->divisionalStateGetter = [this](int manual, int button)
+    {
+        if (manual < 0 || manual >= SamplerEngine::maxManuals || button < 0 || button >= 10) return 0;
+        return divisionalLit[(size_t)manual][(size_t)button] ? 2 : divisionalFilled[(size_t)manual][(size_t)button] ? 1 : 0;
+    };
+    voicer->divisionalMenu = [this](int manual, int button) { showMidiLearnMenu("dpiston:" + juce::String(manual) + ":" + juce::String(button)); };
     voicer->setCompassGetter([this](int manual)
     {
         const auto& config = manualConfigs[(size_t)juce::jlimit(0, SamplerEngine::maxManuals - 1, manual)];
@@ -2913,6 +2931,62 @@ MainComponent::MainComponent()
                                << ", \"" << o.tremulantRecordedText(m) << "\" shown " << (o.tremulantRecordedNow(m) ? "on" : "off") << (o.tremulantRecordedNow(m) && !o.tremulantWaitsForSpeed(m) ? " ORANGE" : " white") << ", targets " << (int)o.manualConfigs[(size_t)m].tremulantTargetMask << "]";
                 CrashHandler::note("ORGAN_TEST_TREMMED " + parts.joinIntoString("|") + ": polyphony " + juce::String(o.engine.getCurrentPolyphony()) + "; tremulants" + tremulants
                     + "; " + juce::String(lines.size()) + " recording(s)" + (lines.isEmpty() ? juce::String() : ": " + lines.joinIntoString(" ; ").substring(0, 1800)));
+            });
+        }
+    }
+    // ORGAN_TEST_DIVISIONAL="<seconds>|<act>|...^..." (tests, 0.9.190): count|<division>|<0-10>; couplers|<division>|<0 or 1>;
+    // size|<0 small, 1 large>; set|<0 or 1> = the general Set; press|<division>|<button 1-10>; clear|<division>|<button>;
+    // piston|<n> = a general piston; hr|0; stop|<division>|<name part>|<0 or 1> = a stop by hand; coupler|<id>|<0 or 1>;
+    // tutti|0; cancel|0; bank|<n>; midi|<target> = a learned MIDI press; state|0. Every act logs what is on and the lamps.
+    if (const char* env = std::getenv("ORGAN_TEST_DIVISIONAL"))
+    {
+        juce::Component::SafePointer<MainComponent> safeThis(this);
+        for (const auto& step : juce::StringArray::fromTokens(juce::String::fromUTF8(env), "^", ""))
+        {
+            const auto parts = juce::StringArray::fromTokens(step, "|", "");
+            if (parts.size() < 2) continue;
+            juce::Timer::callAfterDelay(juce::jmax(1, parts[0].getIntValue()) * 1000, [safeThis, parts]
+            {
+                if (safeThis == nullptr) return;
+                auto& o = *safeThis;
+                const auto act = parts[1];
+                const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, parts[2].getIntValue());
+                if (act == "count") o.setDivisionalPistons(division, parts[3].getIntValue());
+                else if (act == "couplers") o.setDivisionalHoldsCouplers(division, parts[3].getIntValue() != 0);
+                else if (act == "size") o.setDivisionalPistonSize(parts[2].getIntValue());
+                else if (act == "set") o.combinationSetButton.setToggleState(parts[2].getIntValue() != 0, juce::sendNotification);
+                else if (act == "press") o.pressDivisionalPiston(division, parts[3].getIntValue() - 1);
+                else if (act == "clear") o.clearDivisional(division, parts[3].getIntValue() - 1);
+                else if (act == "piston") o.pressPiston(parts[2].getIntValue());
+                else if (act == "hr") o.recallHandRegistration();
+                else if (act == "tutti") o.enableAllStops();
+                else if (act == "cancel") o.disableAllStops();
+                else if (act == "bank") { o.currentBank = juce::jmax(0, parts[2].getIntValue()); o.updateCombinationControls(); o.updateCombinationLights(); }
+                else if (act == "midi") o.activateMidiTarget(parts[2] + (parts.size() > 3 ? ":" + parts[3] : juce::String()) + (parts.size() > 4 ? ":" + parts[4] : juce::String()), true, false);
+                else if (act == "coupler") o.setCouplerEnabled(parts[2], parts[3].getIntValue() != 0);
+                else if (act == "stop")
+                {
+                    for (auto* stop : o.engine.getStops())
+                        if (stop->primaryManual == division && stop->tremmedManual < 0 && stop->name.containsIgnoreCase(parts[3]))
+                        { o.engine.setStopEnabled(stop, parts[4].getIntValue() != 0); break; }
+                    if (o.voicer) o.voicer->updateStopStates();
+                }
+                o.updateCombinationLights();
+                const auto live = o.combinationLive();
+                juce::StringArray on;
+                for (const auto& key : live.on) on.add(juce::String(key));
+                juce::String lamps;
+                for (int m = 0; m <= o.manualCount; ++m)
+                {
+                    const int count = o.manualConfigs[(size_t)m].divisionalPistons;
+                    if (count == 0) continue;
+                    lamps << " [" << MidiPanel::divisionNumeral(m) << (o.manualConfigs[(size_t)m].divisionalHoldsCouplers ? " +couplers" : "") << ":";
+                    for (int b = 0; b < count; ++b) lamps << " " << (b + 1) << (o.divisionalLit[(size_t)m][(size_t)b] ? "=LIT" : o.divisionalFilled[(size_t)m][(size_t)b] ? "=holds" : "=empty");
+                    lamps << "]";
+                }
+                CrashHandler::note("ORGAN_TEST_DIVISIONAL " + parts.joinIntoString("|") + ": on now (" + juce::String(on.size()) + "): " + on.joinIntoString(", ").substring(0, 1400)
+                    + "; divisional buttons" + (lamps.isEmpty() ? juce::String(" none") : lamps) + "; bank " + juce::String(o.currentBank)
+                    + "; Set " + (o.combinationSetButton.getToggleState() ? "lit" : "off") + "; HR " + (o.handRegistrationValid ? "holds a hand registration" : "holds nothing"));
             });
         }
     }
@@ -4390,6 +4464,8 @@ void MainComponent::resized()
     enableAllButton.setVisible(showTuttiButton);   // 0.9.119: Console > Combinations
     if (showTuttiButton) items.push_back({ &enableAllButton, 78, 50, false });
     items.push_back({ &disableAllButton, 58, 40, false });
+    handRegistrationButton.setVisible(showHrButton);   // 0.9.190: Console > Combinations
+    if (showHrButton) items.push_back({ &handRegistrationButton, 58, 40, false });
     items.push_back({ nullptr, 12, 4, false });
     items.push_back({ &saveCombinationsButton, 64, 44, false });
     items.push_back({ &loadCombinationsButton, 64, 44, false });
@@ -12789,6 +12865,38 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                     };
                     addAndMakeVisible(follows);
                 }
+                // 0.9.190: the divisional combinations of this division - the SAME values as the right-click menu of
+                // its heading and the Editor (setDivisionalPistons / setDivisionalHoldsCouplers / setDivisionalPistonSize).
+                {
+                    auto& label = divisionalLabels[(size_t)manual];
+                    label.setText("Divisional combinations", juce::dontSendNotification);
+                    label.setJustificationType(juce::Justification::centredLeft);
+                    addAndMakeVisible(label);
+                    auto& count = divisionalCountBoxes[(size_t)manual];
+                    count.addItem("Off", 1);
+                    for (int n = 1; n <= 10; ++n) count.addItem(juce::String(n), n + 1);
+                    count.setTooltip("How many divisional combination buttons this division's heading shows (Off = none). A divisional combination switches what is on in this division alone. "
+                        "It is stored with the general Set and follows the bank. Switched off, the buttons go; what they hold stays.");
+                    count.onChange = [this, manual] { this->owner.setDivisionalPistons(manual, divisionalCountBoxes[(size_t)manual].getSelectedId() - 1); };
+                    addAndMakeVisible(count);
+                    auto& withCouplers = divisionalCouplersButtons[(size_t)manual];
+                    withCouplers.setButtonText("they hold the couplers of this keyboard");
+                    withCouplers.setTooltip("On: a divisional combination of this division also stores and switches the couplers played from its keyboard (the coupler buttons of its heading). Off: it leaves every coupler alone.");
+                    withCouplers.onClick = [this, manual] { this->owner.setDivisionalHoldsCouplers(manual, divisionalCouplersButtons[(size_t)manual].getToggleState()); };
+                    addAndMakeVisible(withCouplers);
+                    auto& sizeLabel = divisionalSizeLabels[(size_t)manual];
+                    sizeLabel.setText("Buttons", juce::dontSendNotification);
+                    sizeLabel.setJustificationType(juce::Justification::centredRight);
+                    addAndMakeVisible(sizeLabel);
+                    auto& size = divisionalSizeBoxes[(size_t)manual];
+                    size.addItem("as the couplers", 2);
+                    size.addItem("small", 1);
+                    size.setTooltip("The size of the divisional combination buttons in the headings of every division: as large as the coupler buttons, or small.");
+                    size.onChange = [this, manual] { this->owner.setDivisionalPistonSize(divisionalSizeBoxes[(size_t)manual].getSelectedId() - 1); };
+                    addAndMakeVisible(size);
+                    for (juce::Component* c : { (juce::Component*)&label, (juce::Component*)&count, (juce::Component*)&withCouplers, (juce::Component*)&sizeLabel, (juce::Component*)&size })
+                        c->getProperties().set("manualChapter", "Divisional combinations");
+                }
                 for (auto* box : { &compassLowBoxes[(size_t)manual], &compassHighBoxes[(size_t)manual] })
                 {
                     for (int key = 12; key <= 120; ++key)
@@ -13247,6 +13355,11 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 compassLabels[(size_t)manual].setVisible(visible);
                 compassToLabels[(size_t)manual].setVisible(visible);
                 layoutFollowsButtons[(size_t)manual].setVisible(visible);
+                divisionalLabels[(size_t)manual].setVisible(visible);
+                divisionalCountBoxes[(size_t)manual].setVisible(visible);
+                divisionalCouplersButtons[(size_t)manual].setVisible(visible);
+                divisionalSizeLabels[(size_t)manual].setVisible(visible);
+                divisionalSizeBoxes[(size_t)manual].setVisible(visible);
                 aliasBoxes[(size_t)manual].setVisible(visible);
                 compassLowBoxes[(size_t)manual].setVisible(visible);
                 compassHighBoxes[(size_t)manual].setVisible(visible);
@@ -13300,9 +13413,19 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 if (!visible) continue;
                 labels[(size_t)manual].setFont(juce::FontOptions(30.0f, juce::Font::bold));
                 labels[(size_t)manual].setJustificationType(juce::Justification::centredLeft);
-                const auto fullRow = area.removeFromTop(460);   // the MIDI column: device, channel, three boxes, the transposition line (0.9.89: 420 -> 460 - the transposition line overflowed into the bass layout row and was hidden under it)
+                const auto fullRow = area.removeFromTop(460 + 36);   // the MIDI column: device, channel, three boxes, the transposition line (0.9.89: 420 -> 460 - the transposition line overflowed into the bass layout row and was hidden under it); 0.9.190: + the divisional combinations' line
                 auto row = fullRow;
-                auto bottomStrip = row.removeFromBottom(78);
+                auto bottomStrip = row.removeFromBottom(78 + 36);
+                {   // 0.9.190: the divisional combinations, a line of their own under the keyboard
+                    auto line = bottomStrip.removeFromBottom(36).withWidth(232 + 28 + 260 + 28 + 260 - 6 + 4).reduced(4, 3);
+                    divisionalLabels[(size_t)manual].setBounds(line.removeFromLeft(178));
+                    divisionalCountBoxes[(size_t)manual].setBounds(line.removeFromLeft(84));
+                    line.removeFromLeft(14);
+                    divisionalCouplersButtons[(size_t)manual].setBounds(line.removeFromLeft(292));
+                    divisionalSizeBoxes[(size_t)manual].setBounds(line.removeFromRight(150));
+                    line.removeFromRight(6);
+                    divisionalSizeLabels[(size_t)manual].setBounds(line.removeFromRight(70));
+                }
                 // The layout + compass line is as wide as the keyboard canvas (the last
                 // compass box may stick out a little); the stop pool keeps its column.
                 // 0.9.93: the keyboard runs to the right edge of the wind column's boxes (dialogRightEdge), its keys as
@@ -13448,6 +13571,10 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
         std::array<juce::Label, SamplerEngine::maxManuals> compassLabels;
         std::array<juce::Label, SamplerEngine::maxManuals> compassToLabels;                 // 0.9.93: "Compass to" (compassLabels reads "Compass from")
         std::array<juce::ToggleButton, SamplerEngine::maxManuals> layoutFollowsButtons;     // 0.9.93: "follows MIDI transposition" of the bass octave layout
+        // 0.9.190: the divisional combinations' line (how many, the couplers, the buttons' size)
+        std::array<juce::Label, SamplerEngine::maxManuals> divisionalLabels, divisionalSizeLabels;
+        std::array<juce::ComboBox, SamplerEngine::maxManuals> divisionalCountBoxes, divisionalSizeBoxes;
+        std::array<juce::ToggleButton, SamplerEngine::maxManuals> divisionalCouplersButtons;
         std::array<int, SamplerEngine::maxManuals> keyboardMarks{};                         // what the keyboard drawing marked last (layout, transposition, compass): repainted on a change
         std::array<juce::ComboBox, SamplerEngine::maxManuals> transposeBoxes;   // MIDI transposition of the keyboard
         std::array<juce::Label, SamplerEngine::maxManuals> transposeLabels;
@@ -13632,6 +13759,11 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                         layout == keyboardLayout, juce::dontSendNotification);
                 compassLowBoxes[(size_t)manual].setSelectedId(config.compassLow + 1, juce::dontSendNotification);
                 compassHighBoxes[(size_t)manual].setSelectedId(config.compassHigh + 1, juce::dontSendNotification);
+                // 0.9.190: the divisional combinations follow the model (the heading's menu and the Editor set them too)
+                divisionalCountBoxes[(size_t)manual].setSelectedId(config.divisionalPistons + 1, juce::dontSendNotification);
+                divisionalCouplersButtons[(size_t)manual].setToggleState(config.divisionalHoldsCouplers, juce::dontSendNotification);
+                if (divisionalCouplersButtons[(size_t)manual].isEnabled() != (config.divisionalPistons > 0)) divisionalCouplersButtons[(size_t)manual].setEnabled(config.divisionalPistons > 0);
+                divisionalSizeBoxes[(size_t)manual].setSelectedId(owner.divisionalPistonSize + 1, juce::dontSendNotification);
                 transposeBoxes[(size_t)manual].setSelectedId(juce::jlimit(-24, 24, config.midiTranspose) + 25, juce::dontSendNotification);
                 {
                     // 0.9.93: "follows MIDI transposition" matters only with a layout other than Standard AND a transposition:
@@ -13809,7 +13941,7 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
 
     auto* content = new KeyboardsDialog(*this, onlyManual);
     const int dialogWidth = onlyManual >= 0 ? 852 : 1032;   // 0.9.91: the three columns and the 800 px layout line - nothing stands right of the wind column (the stop pool list has not been built since the Stop List took it over)
-    const int dialogHeight = onlyManual >= 0 ? 522 : 562;   // 0.9.89: the division row (460) + the button row + margins (the audio tabs are gone)
+    const int dialogHeight = onlyManual >= 0 ? 558 : 598;   // 0.9.89: the division row (460) + the button row + margins (the audio tabs are gone); 0.9.190: + 36 for the divisional combinations' line
     content->setSize(dialogWidth, dialogHeight);
     keyboardsWindow = std::make_unique<ModelessKeyboardWindow>([this]
     {
@@ -13821,7 +13953,7 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
     keyboardsWindow->setUsingNativeTitleBar(true);
     keyboardsWindow->setResizable(true, true);
     keyboardsWindow->setContentOwned(new ScrollableContent(content), true);   // scrollbars when the window is smaller
-    placeDialog(*keyboardsWindow, "divisions4", dialogWidth, dialogHeight);   // one position for all divisions; a new key at every size change (0.9.89, 0.9.90: a remembered larger size would leave the window half empty)
+    placeDialog(*keyboardsWindow, "divisions5", dialogWidth, dialogHeight);   // one position for all divisions; a new key at every size change (0.9.89, 0.9.90: a remembered larger size would leave the window half empty)
     keyboardsWindow->setVisible(true);
     keyboardsWindow->toFront(true);
     // 0.8.250 (the user: he opens the dialog to see whether the card came back): a
@@ -14572,6 +14704,7 @@ void MainComponent::setCrescendoEnabled(bool enabled)
         if (enabled)
         {
             // Remember the hand registration; the current step takes effect at once.
+            noteHandRegistration(combinationLive());   // 0.9.190: for the HR button too
             crescendoRestore = captureCurrentState();
             crescendoRestoreValid = true;
             crescendoAdded.clear();
@@ -14594,6 +14727,7 @@ void MainComponent::setCrescendoEnabled(bool enabled)
             crescendoAdded.clear();
             crescendoRestoreValid = false;
             if (voicer) voicer->updateStopStates();
+            registrationSetByProgram();   // 0.9.190: what the crescendo left is no change by hand
             updateCombinationLights();
         }
     }
@@ -16251,6 +16385,21 @@ juce::var MainComponent::combinationsToVar() const
     }
 
     root->setProperty("combinations", scenes);
+    // 0.9.190: the divisional combinations - the same slots (what is ON in one division), by bank, button and division
+    juce::Array<juce::var> divisional;
+    for (const auto& entry : divisionalCombinations)
+    {
+        juce::DynamicObject::Ptr scene = new juce::DynamicObject();
+        scene->setProperty("bank", (entry.first / 8) / maxPistons);
+        scene->setProperty("piston", (entry.first / 8) % maxPistons);
+        scene->setProperty("division", entry.first % 8);
+        scene->setProperty("stops", entry.second.stopData);
+        scene->setProperty("couplers", entry.second.couplerData);
+        scene->setProperty("tremulants", entry.second.tremulantData);
+        scene->setProperty("holds", holdsOf(entry.second));
+        divisional.add(juce::var(scene.get()));
+    }
+    if (!divisional.isEmpty()) root->setProperty("divisional", divisional);
     return juce::var(root.get());
 }
 
@@ -16281,6 +16430,21 @@ bool MainComponent::combinationsFromVar(const juce::var& parsed)
     if (auto* notes = parsed.getProperty("bankNotes", juce::var()).getDynamicObject())
         for (const auto& note : notes->getProperties())
             if (note.value.toString().isNotEmpty()) bankNotes[juce::jlimit(0, maxBank, note.name.toString().getIntValue())] = note.value.toString();
+    // 0.9.190: the divisional combinations (a file without them has none)
+    divisionalCombinations.clear();
+    if (const auto* divisional = parsed.getProperty("divisional", juce::var()).getArray())
+        for (const auto& scene : *divisional)
+        {
+            const int bank = (int)scene.getProperty("bank", -1), piston = (int)scene.getProperty("piston", -1), division = (int)scene.getProperty("division", -1);
+            if (bank < 0 || bank > maxBank || piston < 0 || piston >= 10 || division < 0 || division >= 8) continue;
+            MemorySlot slot;
+            if (const auto* list = scene.getProperty("stops", juce::var()).getArray()) for (const auto& item : *list) if (item.isObject()) slot.stopData.add(item);
+            if (const auto* list = scene.getProperty("couplers", juce::var()).getArray()) for (const auto& item : *list) if (item.isObject()) slot.couplerData.add(item);
+            if (const auto* list = scene.getProperty("tremulants", juce::var()).getArray()) for (const auto& item : *list) if (item.isObject()) slot.tremulantData.add(item);
+            slot.holds = (int)scene.getProperty("holds", combStops | combTremulants) | combStops;
+            if (!slot.stopData.isEmpty() || !slot.couplerData.isEmpty() || !slot.tremulantData.isEmpty())
+                divisionalCombinations[divisionalKey(bank, piston, division)] = std::move(slot);
+        }
     combinations.clear();
     for (int i = 0; i < memoriesArray.size(); ++i)
     {
@@ -31557,6 +31721,7 @@ void MainComponent::loadSettings()
     // whether it is read again once the organ is loaded.
     loadLastCombinationsFile = parsed.getProperty("loadLastCombinationsFile", true);
     showTuttiButton = parsed.getProperty("showTuttiButton", true);   // 0.9.119: Console > Combinations
+    showHrButton = parsed.getProperty("showHrButton", true);         // 0.9.190
     emptyPistonCancels = parsed.getProperty("emptyPistonCancels", false);
     combinationsHoldVoicing = parsed.getProperty("combinationsHoldVoicing", false);
     combinationsHoldSliders = parsed.getProperty("combinationsHoldSliders", false);
@@ -31852,6 +32017,8 @@ void MainComponent::loadSettings()
             manualConfigs[(size_t)i].expressionMinimum = (int)item.getProperty("expressionMinimum", 127);
             manualConfigs[(size_t)i].expressionMaximum = (int)item.getProperty("expressionMaximum", 0);
             manualConfigs[(size_t)i].expressionInverted = (bool)item.getProperty("expressionInverted", false);   // 0.9.189
+            manualConfigs[(size_t)i].divisionalPistons = juce::jlimit(0, 10, (int)item.getProperty("divisionalPistons", 0));   // 0.9.190
+            manualConfigs[(size_t)i].divisionalHoldsCouplers = (bool)item.getProperty("divisionalHoldsCouplers", false);
             manualConfigs[(size_t)i].expressionPosition = (float)(double)item.getProperty("expressionPosition", 1.0);
             expressionTargetPositions[(size_t)i].store(
                 manualConfigs[(size_t)i].expressionPosition, std::memory_order_relaxed);
@@ -32108,6 +32275,7 @@ void MainComponent::loadSettings()
                 }
     // 0.9.79 (#233): the size of the coupler buttons (0 small, 1 normal, 2 large; travels with the organ).
     couplerButtonSize = juce::jlimit(0, 2, (int)parsed.getProperty("couplerButtonSize", 1));
+    divisionalPistonSize = juce::jlimit(0, 1, (int)parsed.getProperty("divisionalPistonSize", 1));   // 0.9.190
     if (voicer) voicer->setCouplerButtonScale(couplerButtonScale());
 
     auto buttonBindings = parsed.getProperty("midiButtonBindings", juce::var());
@@ -32582,6 +32750,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("outputDiscontinuityDetector", outputDiscontinuityDetector.load());
     obj->setProperty("loadLastCombinationsFile", loadLastCombinationsFile);   // 0.9.79 (#232)
     obj->setProperty("showTuttiButton", showTuttiButton);   // 0.9.119: Console > Combinations
+    obj->setProperty("showHrButton", showHrButton);         // 0.9.190
     obj->setProperty("emptyPistonCancels", emptyPistonCancels);
     obj->setProperty("combinationsHoldVoicing", combinationsHoldVoicing);
     obj->setProperty("combinationsHoldSliders", combinationsHoldSliders);
@@ -32810,6 +32979,8 @@ void MainComponent::saveSettingsNow()
         item->setProperty("expressionMinimum", config.expressionMinimum);
         item->setProperty("expressionMaximum", config.expressionMaximum);
         if (config.expressionInverted) item->setProperty("expressionInverted", true);
+        if (config.divisionalPistons > 0) item->setProperty("divisionalPistons", config.divisionalPistons);   // 0.9.190
+        if (config.divisionalHoldsCouplers) item->setProperty("divisionalHoldsCouplers", true);
         item->setProperty("expressionPosition", config.expressionPosition);
         item->setProperty("expressionMaxAttenuationDb", config.expressionMaxAttenuationDb);
         item->setProperty("expressionInertiaMs", config.expressionInertiaMs);
@@ -32963,6 +33134,7 @@ void MainComponent::saveSettingsNow()
         obj->setProperty("couplers", couplerSettings);
     }
     obj->setProperty("couplerButtonSize", couplerButtonSize);   // 0.9.79 (#233)
+    obj->setProperty("divisionalPistonSize", divisionalPistonSize);   // 0.9.190
 
     juce::Array<juce::var> buttonBindings;
     {
@@ -33864,6 +34036,8 @@ void MainComponent::restoreCombination(int piston)
     activePiston = piston;
     const auto found = combinations.find(combinationKey(currentBank, piston));
     const auto live = combinationLive();
+    noteHandRegistration(live);   // 0.9.190: what the hand set, before the combination takes over (HR)
+    struct ByProgram { MainComponent& owner; ~ByProgram() { owner.registrationSetByProgram(); } } byProgram{ *this };
     // 0.9.153: a group counts when the combination was stored with it AND Console > Combinations still names it.
     const int groups = found != combinations.end() ? (holdsOf(found->second) & combinationGroupsNow()) : 0;
     juce::StringArray notHere;
@@ -33883,44 +34057,7 @@ void MainComponent::restoreCombination(int piston)
     // off - a stop loaded after it was stored too -, what it has and is off goes on. What stays, sounds on.
     int switchedOff = 0, switchedOn = 0;
     bool couplersChanged = false, tremulantsChanged = false;
-    auto switchItem = [&](const std::string& key, bool on)
-    {
-        const juce::String text(key);
-        const int first = text.indexOfChar('|');
-        const auto kind = text.substring(0, first);
-        if (kind == "coupler")
-        {
-            const juce::ScopedLock lock(couplerLock);
-            if (auto* coupler = findCoupler(text.substring(first + 1))) { coupler->enabled = on; couplersChanged = true; }
-            return;
-        }
-        if (kind == "trem")
-        {
-            const int manual = text.substring(first + 1).getIntValue();
-            if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
-            auto& config = manualConfigs[(size_t)manual];
-            if (config.tremulantEnabled == on) return;
-            config.tremulantEnabled = on;
-            engine.setManualTremulant(manual, on, config.tremulantRateHz, config.tremulantDepthCents, config.tremulantRankDriftDegrees);
-            tremulantsChanged = true;
-            return;
-        }
-        const int second = text.indexOfChar(first + 1, '|');
-        const int manual = text.substring(first + 1, second).getIntValue();
-        const int idAt = kind == "trans" ? text.lastIndexOf("|id") : -1;
-        const auto name = idAt > second ? text.substring(second + 1, idAt) : text.substring(second + 1);
-        for (const auto& item : live.stops)
-        {
-            if (item.manual != manual || item.name != name) continue;
-            if (kind == "trans")
-            {
-                const int index = item.stop->transmissionIndexOfId(text.substring(idAt + 3).getIntValue());
-                if (index >= 0) engine.setTransmissionEnabled(item.stop, index, on);
-            }
-            else engine.setStopEnabled(item.stop, on);
-            return;
-        }
-    };
+    auto switchItem = [&](const std::string& key, bool on) { switchCombinationItem(key, on, live, couplersChanged, tremulantsChanged); };
     for (const auto& key : live.on)
         if ((groupOfCombinationKey(key) & groups) != 0 && wanted.count(key) == 0) { switchItem(key, false); ++switchedOff; }
     for (const auto& key : wanted)
@@ -34316,6 +34453,271 @@ void MainComponent::pressPiston(int piston)
         restoreCombination(piston);
 }
 
+// One item of a combination switched (the body of restoreCombination's own lambda until 0.9.190; the divisional
+// combinations and HR switch the same way).
+void MainComponent::switchCombinationItem(const std::string& key, bool on, const CombinationLive& live, bool& couplersChanged, bool& tremulantsChanged)
+{
+    const juce::String text(key);
+    const int first = text.indexOfChar('|');
+    const auto kind = text.substring(0, first);
+    if (kind == "coupler")
+    {
+        const juce::ScopedLock lock(couplerLock);
+        if (auto* coupler = findCoupler(text.substring(first + 1))) { coupler->enabled = on; couplersChanged = true; }
+        return;
+    }
+    if (kind == "trem")
+    {
+        const int manual = text.substring(first + 1).getIntValue();
+        if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
+        auto& config = manualConfigs[(size_t)manual];
+        if (config.tremulantEnabled == on) return;
+        config.tremulantEnabled = on;
+        engine.setManualTremulant(manual, on, config.tremulantRateHz, config.tremulantDepthCents, config.tremulantRankDriftDegrees);
+        tremulantsChanged = true;
+        return;
+    }
+    const int second = text.indexOfChar(first + 1, '|');
+    const int manual = text.substring(first + 1, second).getIntValue();
+    const int idAt = kind == "trans" ? text.lastIndexOf("|id") : -1;
+    const auto name = idAt > second ? text.substring(second + 1, idAt) : text.substring(second + 1);
+    for (const auto& item : live.stops)
+    {
+        if (item.manual != manual || item.name != name) continue;
+        if (kind == "trans")
+        {
+            const int index = item.stop->transmissionIndexOfId(text.substring(idAt + 3).getIntValue());
+            if (index >= 0) engine.setTransmissionEnabled(item.stop, index, on);
+        }
+        else engine.setStopEnabled(item.stop, on);
+        return;
+    }
+}
+
+//==============================================================================
+// 0.9.190 DIVISIONAL COMBINATIONS
+// The division an item of a combination belongs to: a stop its own, a transmission the division it sounds in, a
+// tremulant its own, a coupler the keyboard that is played (the buttons under that manual). -1: none (a noise).
+int MainComponent::divisionOfCombinationKey(const std::string& key, const CombinationLive& live) const
+{
+    const juce::String text(key);
+    const int first = text.indexOfChar('|');
+    const auto kind = text.substring(0, first);
+    if (kind == "trem") return text.substring(first + 1).getIntValue();
+    if (kind == "coupler")
+    {
+        const juce::ScopedLock lock(couplerLock);
+        for (const auto& coupler : couplers) if (coupler.id == text.substring(first + 1)) return coupler.sourceManual;
+        return -1;
+    }
+    if (kind == "noise") return -1;
+    const int second = text.indexOfChar(first + 1, '|');
+    const int manual = text.substring(first + 1, second).getIntValue();
+    if (kind == "stop") return manual;
+    const int idAt = text.lastIndexOf("|id");
+    if (kind != "trans" || idAt <= second) return -1;
+    const auto name = text.substring(second + 1, idAt);
+    const int id = text.substring(idAt + 3).getIntValue();
+    for (const auto& item : live.stops)
+        if (item.manual == manual && item.name == name)
+            for (const auto& t : item.transmissions) if (t.id == id) return t.manual;
+    return -1;
+}
+
+bool MainComponent::keyOfDivisional(const std::string& key, int division, const CombinationLive& live) const
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals || divisionOfCombinationKey(key, live) != division) return false;
+    return key.compare(0, 8, "coupler|") != 0 || manualConfigs[(size_t)division].divisionalHoldsCouplers;
+}
+
+void MainComponent::pressDivisionalPiston(int division, int piston)
+{
+    if (division < 0 || division > manualCount || piston < 0 || piston >= manualConfigs[(size_t)division].divisionalPistons) return;
+    if (combinationSetButton.getToggleState()) storeDivisional(division, piston);   // the general Set: there is no other
+    else recallDivisional(division, piston);
+}
+
+void MainComponent::storeDivisional(int division, int piston)
+{
+    const auto live = combinationLive();
+    const bool withCouplers = manualConfigs[(size_t)division].divisionalHoldsCouplers;
+    auto slot = captureCombination(combStops | combTremulants | (withCouplers ? combCouplers : 0), live);
+    // what is on in THIS division alone: its stops, the transmissions into it, its tremulant, the couplers of its keyboard
+    for (int k = slot.stopData.size(); --k >= 0;)
+    {
+        auto* entry = slot.stopData.getReference(k).getDynamicObject();
+        if (entry == nullptr) { slot.stopData.remove(k); continue; }
+        const bool own = (int)entry->getProperty("primaryManual") == division;
+        if (!own) entry->setProperty("enabled", false);
+        juce::Array<juce::var> kept;
+        if (const auto* list = entry->getProperty("transmissions").getArray())
+            for (const auto& t : *list) if ((int)t.getProperty("manual", -1) == division) kept.add(t);
+        if (kept.isEmpty()) entry->removeProperty("transmissions"); else entry->setProperty("transmissions", kept);
+        if (!(bool)entry->getProperty("enabled") && kept.isEmpty()) slot.stopData.remove(k);
+    }
+    for (int k = slot.couplerData.size(); --k >= 0;)
+        if (divisionOfCombinationKey(("coupler|" + slot.couplerData.getReference(k).getProperty("id", "").toString()).toStdString(), live) != division) slot.couplerData.remove(k);
+    for (int k = slot.tremulantData.size(); --k >= 0;)
+        if ((int)slot.tremulantData.getReference(k).getProperty("manual", -1) != division) slot.tremulantData.remove(k);
+    const auto name = "Divisional combination " + juce::String(piston + 1) + " of " + MidiPanel::divisionNumeral(division) + " (bank " + juce::String(currentBank) + ")";
+    const int key = divisionalKey(currentBank, piston, division);
+    if (slot.stopData.isEmpty() && slot.couplerData.isEmpty() && slot.tremulantData.isEmpty())
+    {
+        divisionalCombinations.erase(key);
+        CrashHandler::note(name + " stored with nothing on in that division: it is empty now");
+    }
+    else
+    {
+        CrashHandler::note(name + " stored: " + juce::String(slot.stopData.size()) + " stop(s) with something on, " + juce::String(slot.couplerData.size())
+            + " coupler(s), " + juce::String(slot.tremulantData.size()) + " tremulant(s)");
+        divisionalCombinations[key] = std::move(slot);
+    }
+    saveMemories();
+    updateCombinationLights();
+}
+
+void MainComponent::recallDivisional(int division, int piston)
+{
+    const auto found = divisionalCombinations.find(divisionalKey(currentBank, piston, division));
+    const auto name = "Divisional combination " + juce::String(piston + 1) + " of " + MidiPanel::divisionNumeral(division);
+    if (found == divisionalCombinations.end()) { CrashHandler::note(name + " holds nothing: nothing changes"); return; }
+    const auto live = combinationLive();
+    noteHandRegistration(live);
+    const int groups = holdsOf(found->second);
+    juce::StringArray notHere;
+    const auto wanted = combinationOnSet(found->second, live, groups, &notHere);
+    int switchedOff = 0, switchedOn = 0;
+    bool couplersChanged = false, tremulantsChanged = false;
+    for (const auto& key : live.on)
+        if ((groupOfCombinationKey(key) & groups) != 0 && keyOfDivisional(key, division, live) && wanted.count(key) == 0) { switchCombinationItem(key, false, live, couplersChanged, tremulantsChanged); ++switchedOff; }
+    for (const auto& key : wanted)
+        if (live.on.count(key) == 0 && keyOfDivisional(key, division, live)) { switchCombinationItem(key, true, live, couplersChanged, tremulantsChanged); ++switchedOn; }
+    if (couplersChanged)
+    {
+        const juce::ScopedLock lock(couplerLock);
+        for (int source = 0; source <= manualCount; ++source) recomputeCouplersForSource(source);
+    }
+    refreshCouplerRailState();
+    if (tremulantsChanged) saveSettings();
+    CrashHandler::note(name + " recalled: " + juce::String(switchedOn) + " switched on, " + juce::String(switchedOff) + " switched off in that division"
+        + (notHere.isEmpty() ? juce::String() : "; " + juce::String(notHere.size()) + " item(s) of it are not in the organ now"));
+    if (voicer) { if (tremulantsChanged) voicer->rebuildUI(stopsContent, stopsViewport); else voicer->updateStopStates(); }
+    registrationSetByProgram();
+    updateCombinationLights();
+}
+
+void MainComponent::clearDivisional(int division, int piston)
+{
+    if (divisionalCombinations.erase(divisionalKey(currentBank, piston, division)) == 0) return;
+    CrashHandler::note("Divisional combination " + juce::String(piston + 1) + " of " + MidiPanel::divisionNumeral(division) + " (bank " + juce::String(currentBank) + ") cleared");
+    saveMemories();
+    updateCombinationLights();
+}
+
+// The ONE value behind the right-click menu of a division's heading, the Divisions dialog and the Editor.
+void MainComponent::setDivisionalPistons(int division, int count)
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals) return;
+    count = juce::jlimit(0, 10, count);
+    if (manualConfigs[(size_t)division].divisionalPistons == count) return;
+    manualConfigs[(size_t)division].divisionalPistons = count;
+    CrashHandler::note("Divisional combinations of " + MidiPanel::divisionNumeral(division) + ": " + (count == 0 ? juce::String("off (what they hold stays in the combinations)") : juce::String(count)));
+    saveSettings();
+    updateCombinationLights();
+    if (voicer) voicer->rebuildUI(stopsContent, stopsViewport);
+    refreshConfigurationEditor();
+}
+
+void MainComponent::setDivisionalHoldsCouplers(int division, bool holds)
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals || manualConfigs[(size_t)division].divisionalHoldsCouplers == holds) return;
+    manualConfigs[(size_t)division].divisionalHoldsCouplers = holds;
+    CrashHandler::note("Divisional combinations of " + MidiPanel::divisionNumeral(division) + (holds ? ": they hold the couplers of its keyboard" : ": they leave the couplers alone"));
+    saveSettings();
+    updateCombinationLights();
+    refreshConfigurationEditor();
+}
+
+void MainComponent::setDivisionalPistonSize(int size)
+{
+    size = juce::jlimit(0, 1, size);
+    if (divisionalPistonSize == size) return;
+    divisionalPistonSize = size;
+    CrashHandler::note(juce::String("Divisional combination buttons: ") + (size == 0 ? "small" : "as large as the coupler buttons"));
+    saveSettings();
+    if (voicer) voicer->rebuildUI(stopsContent, stopsViewport);
+    refreshConfigurationEditor();
+}
+
+void MainComponent::addDivisionalMenuItems(juce::PopupMenu& menu, int division)
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals) return;
+    const auto& config = manualConfigs[(size_t)division];
+    juce::PopupMenu count;
+    count.addItem(100, "Off", true, config.divisionalPistons == 0);
+    for (int n = 1; n <= 10; ++n) count.addItem(100 + n, juce::String(n), true, config.divisionalPistons == n);
+    menu.addSubMenu("Divisional combinations of " + MidiPanel::divisionNumeral(division) + ": "
+        + (config.divisionalPistons == 0 ? juce::String("off") : juce::String(config.divisionalPistons) + " button(s)"), count);
+    menu.addItem(120, "They hold the couplers of this keyboard too", config.divisionalPistons > 0, config.divisionalHoldsCouplers);
+    menu.addItem(121, "Their buttons: as large as the couplers (every division)", true, divisionalPistonSize == 1);
+    menu.addItem(122, "Their buttons: small (every division)", true, divisionalPistonSize == 0);
+}
+
+bool MainComponent::handleDivisionalMenuResult(int division, int result)
+{
+    if (result >= 100 && result <= 110) setDivisionalPistons(division, result - 100);
+    else if (result == 120) setDivisionalHoldsCouplers(division, !manualConfigs[(size_t)juce::jlimit(0, SamplerEngine::maxManuals - 1, division)].divisionalHoldsCouplers);
+    else if (result == 121) setDivisionalPistonSize(1);
+    else if (result == 122) setDivisionalPistonSize(0);
+    else return false;
+    return true;
+}
+
+//==============================================================================
+// 0.9.190 HR - BACK TO THE HAND REGISTRATION. Before a combination (general or divisional) or the crescendo takes
+// over, what is on is kept - but only when it differs from what the last recall left, i.e. when the HAND changed
+// something since. HR switches exactly that on again and everything else off.
+void MainComponent::noteHandRegistration(const CombinationLive& live)
+{
+    if (crescendoEnabled && handRegistrationValid) return;   // under the crescendo the registration is the crescendo's
+    if (lastProgramValid && handRegistrationValid && live.on == lastProgramOn) return;
+    handRegistration = captureCombination(combStops | combNoise | combCouplers | combTremulants, live);
+    handRegistrationValid = true;
+    CrashHandler::note("Hand registration kept for HR: " + juce::String((int)live.on.size()) + " item(s) on");
+}
+
+void MainComponent::registrationSetByProgram()
+{
+    lastProgramOn = combinationLive().on;
+    lastProgramValid = true;
+}
+
+void MainComponent::recallHandRegistration()
+{
+    if (!handRegistrationValid) { CrashHandler::note("HR: no combination was used since the hand set the stops - nothing to return to"); return; }
+    const auto live = combinationLive();
+    const int groups = combStops | combNoise | combCouplers | combTremulants;
+    const auto wanted = combinationOnSet(handRegistration, live, groups);
+    int switchedOff = 0, switchedOn = 0;
+    bool couplersChanged = false, tremulantsChanged = false;
+    for (const auto& key : live.on)
+        if (wanted.count(key) == 0) { switchCombinationItem(key, false, live, couplersChanged, tremulantsChanged); ++switchedOff; }
+    for (const auto& key : wanted)
+        if (live.on.count(key) == 0) { switchCombinationItem(key, true, live, couplersChanged, tremulantsChanged); ++switchedOn; }
+    if (couplersChanged)
+    {
+        const juce::ScopedLock lock(couplerLock);
+        for (int source = 0; source <= manualCount; ++source) recomputeCouplersForSource(source);
+    }
+    refreshCouplerRailState();
+    if (tremulantsChanged) saveSettings();
+    activePiston = -1;
+    CrashHandler::note("HR: back to the hand registration - " + juce::String(switchedOn) + " switched on, " + juce::String(switchedOff) + " switched off");
+    if (voicer) { if (tremulantsChanged) voicer->rebuildUI(stopsContent, stopsViewport); else voicer->updateStopStates(); }
+    registrationSetByProgram();
+    updateCombinationLights();
+}
+
 // 0.9.153 COMBINATIONS AS SETS OF WHAT IS ON. Before, a combination listed every stop of the engine with on / off,
 // a recall touched only the stops it listed (a stop loaded later stayed as it was) and the lamp wanted the very
 // same number of stops - it went dark for good with any change of the organ (#342: an older combinations file in
@@ -34622,6 +35024,28 @@ void MainComponent::updateCombinationLights()
         matchesByPiston[(size_t)piston] = matches;
         if (matches && firstMatch < 0)
             firstMatch = piston;
+    }
+    // 0.9.190: the divisional combinations' lamps - lit when what is on in the division equals what the button holds
+    for (int division = 0; division < SamplerEngine::maxManuals; ++division)
+    {
+        divisionalLit[(size_t)division].fill(false);
+        divisionalFilled[(size_t)division].fill(false);
+        const int count = division <= manualCount ? juce::jlimit(0, 10, manualConfigs[(size_t)division].divisionalPistons) : 0;
+        for (int piston = 0; piston < count; ++piston)
+        {
+            const auto found = divisionalCombinations.find(divisionalKey(currentBank, piston, division));
+            if (found == divisionalCombinations.end()) continue;
+            const int groups = holdsOf(found->second);
+            size_t wantedHere = 0, onNow = 0;
+            const auto wanted = combinationOnSet(found->second, live, groups);
+            for (const auto& key : wanted) if (keyOfDivisional(key, division, live)) ++wantedHere;
+            divisionalFilled[(size_t)division][(size_t)piston] = wantedHere > 0;
+            if (wantedHere == 0) continue;
+            bool same = true;
+            for (const auto& key : live.on)
+                if ((groupOfCombinationKey(key) & groups) != 0 && keyOfDivisional(key, division, live)) { ++onNow; if (wanted.count(key) == 0) { same = false; break; } }
+            divisionalLit[(size_t)division][(size_t)piston] = same && onNow == wantedHere;
+        }
     }
     if (activePiston < 0 || activePiston >= pistonCount)
         activePiston = firstMatch;
@@ -35245,6 +35669,7 @@ juce::String MainComponent::targetForComponent(const juce::Component* component)
     if (component == &bankUpButton) return "bankUp";
     if (component == &enableAllButton) return "tutti";
     if (component == &disableAllButton) return "generalCancel";
+    if (component == &handRegistrationButton) return "handRegistration";   // 0.9.190
     if (component == &crescendoButton) return "crescendo";
     for (int i = 0; i < pistonButtons.size(); ++i)
         if (component == pistonButtons[i]) return "piston:" + juce::String(i);
@@ -35293,6 +35718,8 @@ juce::String MainComponent::manualChapterForTarget(const juce::String& target)
     if (target.startsWith("transmission:")) return "Transmissions and extensions";
     if (target.startsWith("coupler")) return "Couplers";
     if (target.startsWith("tremulant:")) return "The tremulant";
+    if (target.startsWith("dpiston:")) return "Divisional combinations";   // 0.9.190
+    if (target == "handRegistration") return "HR - back to the hand registration";
     if (target.startsWith("fxon:")) return "Effects";
     if (target.startsWith("temperament:")) return "Temperaments";
     if (target.startsWith("header:"))
@@ -35463,12 +35890,25 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
         menu.addItem(7, "Arrange the top bar (drag the buttons to their places)...");
         menu.addItem(8, "Top bar: back to the built-in order", !headerButtonOrder.isEmpty());
     }
+    // 0.9.190: a divisional combination button - clear what it holds, and the division's settings right here
+    int divisionalDivision = -1, divisionalButton = -1;
+    if (target.startsWith("dpiston:"))
+    {
+        const auto fields = juce::StringArray::fromTokens(target, ":", "");
+        divisionalDivision = juce::jlimit(0, SamplerEngine::maxManuals - 1, fields[1].getIntValue());
+        divisionalButton = fields[2].getIntValue();
+        menu.addSeparator();
+        menu.addItem(11, "Clear this combination (bank " + juce::String(currentBank) + ")", divisionalCombinations.count(divisionalKey(currentBank, divisionalButton, divisionalDivision)) != 0);
+        addDivisionalMenuItems(menu, divisionalDivision);
+    }
     const auto chapter = manualChapterForTarget(target);
     menu.addSeparator();
     menu.addItem(6, "Manual: " + chapter);   // 0.8.232: every menu ends with its chapter of the manual
-    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, switchTarget, inverse, feature, featureManual, chapter](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, switchTarget, inverse, feature, featureManual, chapter, divisionalDivision, divisionalButton](int result)
     {
-        if (result == 1 || result == 2)
+        if (divisionalDivision >= 0 && result == 11) clearDivisional(divisionalDivision, divisionalButton);
+        else if (divisionalDivision >= 0 && handleDivisionalMenuResult(divisionalDivision, result)) {}
+        else if (result == 1 || result == 2)
         {
             if (switchTarget && midiLearnFlips != (result == 2)) { midiLearnFlips = result == 2; saveSettings(); }
             beginMidiLearn(target, !continuousTarget && result == 2, continuousTarget);
@@ -35541,11 +35981,14 @@ void MainComponent::showDivisionMenu(int manualIndex)
     const bool inSecond = twoWindows && divisionScreen[(size_t)manualIndex] == 1;
     menu.addItem(7, inSecond ? "Move this division to window 1 (main)" : "Move this division to window 2");
     menu.addSeparator();
+    addDivisionalMenuItems(menu, manualIndex);   // 0.9.190
+    menu.addSeparator();
     menu.addItem(6, "Manual: Division headers");
     juce::Component::SafePointer<MainComponent> safeThis(this);
     menu.showMenuAsync(menuOptionsAtMouse(this), [safeThis, manualIndex](int result)
     {
         if (safeThis == nullptr) return;
+        if (safeThis->handleDivisionalMenuResult(manualIndex, result)) return;
         if (result == 1) safeThis->showFeatureSettings(manualIndex, "swell");
         else if (result == 2) safeThis->showFeatureSettings(manualIndex, "tremulant");
         else if (result == 3) safeThis->showFeatureSettings(manualIndex, "wind");
@@ -36432,6 +36875,12 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
     else if (target == "next") stepCombination(1);
     else if (target == "tutti") enableAllStops();
     else if (target == "generalCancel") disableAllStops();
+    else if (target == "handRegistration") recallHandRegistration();   // 0.9.190: HR
+    else if (target.startsWith("dpiston:"))                            // 0.9.190: "dpiston:<division>:<button>" - a divisional combination
+    {
+        const auto fields = juce::StringArray::fromTokens(target, ":", "");
+        if (fields.size() >= 3) pressDivisionalPiston(fields[1].getIntValue(), fields[2].getIntValue());
+    }
     else if (target.startsWith("piston:")) pressPiston(target.fromFirstOccurrenceOf(":", false, false).getIntValue());
 }
 
@@ -40909,6 +41358,14 @@ void MainComponent::showConfigurationEditor()
             addToggle("Show the Tutti button", o.showTuttiButton, [&o](bool state)
                 { o.showTuttiButton = state; o.saveSettings(); o.resized(); },
                 "The Tutti button of the combination row (every stop on). Hidden, its MIDI assignment still works.");
+            addToggle("Show the HR button", o.showHrButton, [&o](bool state)   // 0.9.190
+                { o.showHrButton = state; o.saveSettings(); o.resized(); },
+                "The HR button of the combination row: back to the registration set by hand before a combination or the crescendo took over. "
+                "Hidden, its MIDI assignment still works.");
+            addCombo("Divisional combination buttons", { "Small", "As large as the coupler buttons  [default]" }, o.divisionalPistonSize, [&o](int index)
+                { o.setDivisionalPistonSize(index); },
+                "The size of the divisional combination buttons in the headings of the divisions. How many a division has is set in its own "
+                "section below (Divisional combinations), in the Divisions dialog, or by a right click on its heading.");
             addToggle("Load the last combinations file with the organ", o.loadLastCombinationsFile, [&o](bool state)   // 0.9.79 (#232)
                 { o.loadLastCombinationsFile = state; o.saveSettings(); },
                 "The combinations file (all banks of pistons) last loaded or saved with this organ is read again once the "
@@ -41021,6 +41478,17 @@ void MainComponent::showConfigurationEditor()
                     o.saveSettings();
                 }, "Off: the layout sits on the keys MIDI 36-44 as the keyboard sends them. On: it moves with the MIDI transposition and "
                    "sits on the keys that play the division's lowest octave. No difference with the Standard layout or a transposition of 0.");
+                {   // 0.9.190: the same two values as the heading's right-click menu and the Divisions dialog
+                    juce::StringArray counts{ "Off" };
+                    for (int n = 1; n <= 10; ++n) counts.add(juce::String(n));
+                    addCombo("Divisional combinations", counts, juce::jlimit(0, 10, config.divisionalPistons), [&o, manual](int index)
+                        { o.setDivisionalPistons(manual, index); },
+                        "How many divisional combination buttons this division's heading shows (Off = none). A divisional combination switches "
+                        "what is on in this division alone; it is stored with the general Set and follows the bank.");
+                    addToggle("Divisional combinations hold the couplers", config.divisionalHoldsCouplers, [&o, manual](bool state)
+                        { o.setDivisionalHoldsCouplers(manual, state); },
+                        "On: a divisional combination of this division also stores and switches the couplers played from its keyboard. Off: it leaves every coupler alone.");
+                }
                 {
                     juce::StringArray semitoneNames;
                     for (int semitones = -24; semitones <= 24; ++semitones)

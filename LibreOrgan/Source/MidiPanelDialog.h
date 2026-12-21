@@ -166,7 +166,7 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
         for (int d = 0; d < 8; ++d) ids.add("free:couplers:" + juce::String(d));
         ids.addArray({ "free:tremulants", "free:noises" });
         for (int p = 0; p < 20; ++p) ids.add("piston:" + juce::String(p));      // the console's own buttons, counted from 0
-        ids.addArray({ "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "crescendo", "pageDown", "pageUp" });
+        ids.addArray({ "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "handRegistration", "crescendo", "pageDown", "pageUp" });
         return ids;
     }
 
@@ -185,6 +185,9 @@ class MidiPanelContent final : public juce::Component, private juce::Timer
         if (id.startsWith("free:divisions:")) return "Free: stops and tremulants of " + divisionsText(id.fromLastOccurrenceOf(":", false, false));
         if (id.startsWith("free:couplers:")) return "Free: couplers of the keyboard " + MidiPanel::divisionNumeral(id.getTrailingIntValue());
         if (id == "pistons") return "Combinations 0, 1, 2 ... in their order";
+        if (id.startsWith("dpistons:")) return "Divisional combinations 1, 2, 3 ... of " + MidiPanel::divisionNumeral(id.getTrailingIntValue());
+        if (id.startsWith("dpiston:")) { const auto f = juce::StringArray::fromTokens(id, ":", ""); return "Combination " + juce::String(f[2].getIntValue() + 1) + " of " + MidiPanel::divisionNumeral(f[1].getIntValue()); }
+        if (id == "handRegistration") return "HR (back to the hand registration)";
         if (id == "functions") return "Functions: Set, Cancel, <<, >> ... one each";
         if (id == "free:couplers") return "Free: couplers";
         if (id == "free:tremulants") return "Free: tremulants";
@@ -1069,7 +1072,7 @@ public:
         juce::StringArray divisionsNow;   // the divisions a stops group holds now
         if (role.startsWith("free:division:")) divisionsNow.add(juce::String(role.getTrailingIntValue()));
         else if (role.startsWith("free:divisions:")) divisionsNow = juce::StringArray::fromTokens(role.fromLastOccurrenceOf(":", false, false), ",", "");
-        juce::PopupMenu menu, stops, couplers;
+        juce::PopupMenu menu, stops, couplers, divisional;
         menu.addSectionHeader("\"" + p->groups[(size_t) group].name + "\" holds");
         menu.addItem(1, "Anything, in the grid's order", true, role == "free:all");
         for (int d = 0; d < 8; ++d) stops.addItem(100 + d, MidiPanel::divisionNumeral(d), true, divisionsNow.contains(juce::String(d)));
@@ -1081,7 +1084,9 @@ public:
         menu.addItem(4, "Noises (blower, Zimbelstern ...)", true, role == "free:noises");
         menu.addSeparator();
         menu.addItem(5, "Combinations 0, 1, 2 ... in the switches' order", true, role == "pistons");
-        menu.addItem(6, "Functions: Set, Cancel, <<, >>, bank ... (each switch its own - choose it at the right)", true, role == "functions");
+        for (int d = 0; d < 8; ++d) divisional.addItem(300 + d, MidiPanel::divisionNumeral(d) + " (the buttons under that manual)", true, role == "dpistons:" + juce::String(d));
+        menu.addSubMenu("Divisional combinations 1, 2, 3 ... of", divisional);
+        menu.addItem(6, "Functions: Set, Cancel, <<, >>, bank, HR ... (each switch its own - choose it at the right)", true, role == "functions");
         juce::Component::SafePointer<MidiPanelContent> safe(this);
         const int panelIndex = current;
         menu.showMenuAsync(juce::PopupMenu::Options(), [safe, group, panelIndex, divisionsNow](int chosen)
@@ -1104,6 +1109,7 @@ public:
             else if (chosen == 3) fresh = "free:tremulants";
             else if (chosen == 4) fresh = "free:noises";
             else if (chosen == 5) fresh = "pistons";
+            else if (chosen >= 300 && chosen < 308) fresh = "dpistons:" + juce::String(chosen - 300);
             else if (chosen == 6) fresh = "functions";
             if (fresh.isEmpty()) return;
             safe->host().setGroupRole(*q, group, fresh);
