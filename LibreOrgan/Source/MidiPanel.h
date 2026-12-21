@@ -265,6 +265,38 @@ struct Position
     // = a switch learned by a right click on the console - it is that thing in every organ that has it
     bool isFree() const { return role.startsWith("free:"); }
     bool isGap() const { return role == "gap"; }
+    // 0.9.195 TWO LAYERS OF "WHAT IT HOLDS" (the user: the hardware's mark must not depend on one organ): the mark of
+    // the HARDWARE holds for every organ; an organ may have a mark OF ITS OWN on a switch (`organRoles`: organ -> role;
+    // `followed`: the organs whose own mark came by itself, from a stop dragged onto the switch - "Automatic order"
+    // takes those back). `role` is always what holds NOW, for the loaded organ: while that organ's own mark is in
+    // force (`own`), the hardware's mark waits in `hardwareRole`.
+    std::map<juce::String, juce::String> organRoles;
+    std::set<juce::String> followed;
+    juce::String hardwareRole;
+    bool own = false;
+    const juce::String& markOfHardware() const { return own ? hardwareRole : role; }
+    void setMarkOfHardware(juce::String fresh, const juce::String& organ)   // the loaded organ's own mark there goes (by value: `fresh` may be hardwareRole itself)
+    {
+        organRoles.erase(organ); followed.erase(organ);
+        own = false; hardwareRole.clear();
+        role = fresh;
+    }
+    void setMarkOfOrgan(juce::String fresh, const juce::String& organ, bool byItself)
+    {
+        const auto hardware = markOfHardware();
+        if (fresh == hardware) { setMarkOfHardware(hardware, organ); return; }   // the same as the hardware's: no mark of its own
+        organRoles[organ] = fresh;
+        if (byItself) followed.insert(organ); else followed.erase(organ);
+        hardwareRole = hardware; own = true; role = fresh;
+    }
+    void forOrgan(const juce::String& organ)   // another organ was loaded (or none)
+    {
+        if (own) { role = hardwareRole; hardwareRole.clear(); own = false; }
+        const auto found = organRoles.find(organ);
+        if (organ.isEmpty() || found == organRoles.end()) return;
+        if (found->second == role) { organRoles.erase(found); followed.erase(organ); return; }
+        hardwareRole = role; role = found->second; own = true;
+    }
 };
 
 // 0.9.189 A GROUP = the switches that stand together on the console ("Left jamb", "Under manual II", "General
@@ -931,6 +963,10 @@ public:
                         position.address = (int) q.getProperty("address", 0);
                         position.momentary = (bool) q.getProperty("momentary", false);
                         position.group = juce::jlimit(0, (int) panel.groups.size() - 1, (int) q.getProperty("group", 0));
+                        if (const auto* own = q.getProperty("organRoles", {}).getDynamicObject())   // 0.9.195: the organs' own marks
+                            for (auto& entry : own->getProperties()) position.organRoles[entry.name.toString()] = entry.value.toString();
+                        if (const auto* followed = q.getProperty("followed", {}).getArray())
+                            for (auto& organ : *followed) position.followed.insert(organ.toString());
                         panel.positions.push_back(position);
                     }
                 auto readLine = [](const juce::var& v, MidiPanel::Line& line)
@@ -1120,7 +1156,16 @@ public:
             for (auto& position : panel.positions)
             {
                 auto* q = new juce::DynamicObject();
-                q->setProperty("role", position.role);
+                q->setProperty("role", position.markOfHardware());   // 0.9.195: the hardware's mark; the organs' own beside it
+                if (!position.organRoles.empty())
+                {
+                    auto* own = new juce::DynamicObject();
+                    for (auto& entry : position.organRoles) own->setProperty(juce::Identifier(entry.first), entry.second);
+                    q->setProperty("organRoles", juce::var(own));
+                    juce::Array<juce::var> followed;
+                    for (auto& organ : position.followed) followed.add(organ);
+                    if (!followed.isEmpty()) q->setProperty("followed", followed);
+                }
                 q->setProperty("in", position.in.text());
                 q->setProperty("out", position.out.text());
                 q->setProperty("address", position.address);
@@ -1466,7 +1511,12 @@ public:
         if (organ != lastOrgan)
         {
             lastOrgan = organ;
-            for (auto& panel : panels) { panel.page = 0; resetSent(panel); }
+            for (auto& panel : panels)
+            {
+                panel.page = 0; resetSent(panel);
+                for (auto& position : panel.positions) position.forOrgan(organ);   // 0.9.195: this organ's own marks, else the hardware's
+            }
+            ++version;
         }
         for (int index = 0; index < (int) panels.size(); ++index)
         {
@@ -1610,8 +1660,22 @@ public:
     // manuál ... jakýkoli tvar ... objet myší"). `holds`: "free:..." (stops of divisions, couplers, tremulants, noises,
     // anything), "pistons", "dpistons:<division>", "functions", "none". `continuing`: numbered buttons go on after the
     // highest number the device has elsewhere (toe pistons 5-9 beside 0-4), else they count from the first.
-    void markPositions(Panel& panel, std::vector<int> list, const juce::String& holds, bool continuing)
+    // 0.9.195 `forThisOrgan`: the mark is the loaded organ's own (the hardware's mark stays for every other organ);
+    // `holds` "hardware" with it = the organ's own marks of those switches are taken away again.
+    void markPositions(Panel& panel, std::vector<int> list, const juce::String& holds, bool continuing, bool forThisOrgan = false)
     {
+        const auto organ = organKey();
+        if (organ.isEmpty()) forThisOrgan = false;
+        if (holds == "hardware")
+        {
+            int back = 0;
+            for (int i : list)
+                if (i >= 0 && i < (int) panel.positions.size() && panel.positions[(size_t) i].own) { auto& q = panel.positions[(size_t) i]; q.setMarkOfHardware(q.markOfHardware(), organ); ++back; }
+            panel.organs.erase(organ);
+            changed();
+            CrashHandler::note("MIDI hardware: " + juce::String(back) + " switch(es) of \"" + panel.name + "\" hold what the hardware's mark says again (the own marks of the organ " + organ + " taken away)");
+            return;
+        }
         std::sort(list.begin(), list.end());
         list.erase(std::unique(list.begin(), list.end()), list.end());
         const std::set<int> chosen(list.begin(), list.end());
@@ -1627,9 +1691,19 @@ public:
         {
             if (i < 0 || i >= (int) panel.positions.size() || panel.positions[(size_t) i].isGap()) continue;
             auto& position = panel.positions[(size_t) i];
-            position.role = prefix.isNotEmpty() ? prefix + juce::String(next + place) : holds == "functions" ? juce::String(functions[juce::jlimit(0, 10, place)]) : holds;
+            const auto fresh = prefix.isNotEmpty() ? prefix + juce::String(next + place) : holds == "functions" ? juce::String(functions[juce::jlimit(0, 10, place)]) : holds;
+            if (forThisOrgan) position.setMarkOfOrgan(fresh, organ, false);
+            else position.setMarkOfHardware(fresh, organ);
             groups.insert(position.group);
             ++place;
+        }
+        if (forThisOrgan)
+        {
+            panel.organs.erase(organ);   // this organ's switches fill themselves anew by its own marks
+            for (int g : groups) if (g >= 0 && g < (int) panel.groups.size()) panel.groups[(size_t) g].undecided = false;
+            changed();
+            CrashHandler::note("MIDI hardware: " + juce::String(place) + " switch(es) of \"" + panel.name + "\" marked for the organ " + organ + " alone: " + holds);
+            return;
         }
         // a card whose switches all hold the same says so in its heading (and a newly learned switch of it takes that)
         for (int g : groups)
@@ -1657,7 +1731,7 @@ public:
     void setPositionRole(Panel& panel, int index, const juce::String& role)
     {
         if (index < 0 || index >= (int) panel.positions.size()) return;
-        panel.positions[(size_t) index].role = role;
+        panel.positions[(size_t) index].setMarkOfHardware(role, organKey());
         panel.organs.clear();
         changed();
     }
@@ -1858,6 +1932,7 @@ public:
         endAnyLearning();
         endLearning();
         load();
+        for (auto& panel : panels) for (auto& position : panel.positions) position.forOrgan(organKey());   // the loaded organ's own marks of the file
         playsAppliedFor = juce::String();   // the keyboards of the file play what it ticked for the loaded organ
         changed();
         CrashHandler::note("MIDI hardware: loaded from " + source.getFullPathName() + " (" + juce::String((int) panels.size()) + " device(s), " + juce::String((int) keyboards.size())
@@ -1877,8 +1952,10 @@ public:
         const auto* item = itemOf(panel.content[(size_t) position]);
         if (item == nullptr || fieldFor(*item, juce::StringArray(q.role)).isNotEmpty()) return;
         const auto fresh = item->kind == 1 ? juce::String("free:couplers") : item->kind == 3 ? juce::String("free:noises") : "free:division:" + juce::String(item->division);
-        CrashHandler::note("MIDI hardware: switch " + juce::String(position + 1) + " of \"" + panel.name + "\" was marked " + q.role + " and holds \"" + item->caption + "\" now - marked " + fresh);
-        q.role = fresh;
+        // 0.9.195: for THIS ORGAN alone - the hardware's mark holds for every other organ (0.9.194 re-marked the hardware)
+        CrashHandler::note("MIDI hardware: switch " + juce::String(position + 1) + " of \"" + panel.name + "\" is marked " + q.markOfHardware() + " and holds \"" + item->caption + "\" for the organ "
+                           + organKey() + " - its own mark there: " + fresh);
+        q.setMarkOfOrgan(fresh, organKey(), true);
         save();
         ++version;
     }
@@ -2466,7 +2543,16 @@ public:
     }
 
     bool hasOwnOrder(const Panel& panel) const { return panel.organs.count(organKey()) != 0; }
-    void automaticOrder(Panel& panel) { panel.organs.erase(organKey()); save(); ++version; }
+    void automaticOrder(Panel& panel)
+    {
+        const auto organ = organKey();
+        panel.organs.erase(organ);
+        // 0.9.195: the organ's own marks that came by themselves with a dragged stop go with the places; marks set on purpose stay
+        for (auto& q : panel.positions)
+            if (q.followed.count(organ) != 0) q.setMarkOfHardware(q.markOfHardware(), organ);
+        save();
+        ++version;
+    }
 
     static void makePositions(Panel& panel, int preset, int count, int firstNumber, int firstAddress, int channel, int group = 0)
     {

@@ -45,7 +45,7 @@ namespace ProjectInfo
 {
     const char* const  projectName    = "LibreOrgan";
     const char* const  companyName    = "LibreOrgan";
-    const char* const  versionString  = "0.9.194";
-    const int          versionNumber  = 0x9c2;
+    const char* const  versionString  = "0.9.195";
+    const int          versionNumber  = 0x9c3;
 }
 #endif

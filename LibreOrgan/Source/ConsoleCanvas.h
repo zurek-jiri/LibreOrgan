@@ -29,6 +29,13 @@ public:
                [this] { setMode(mode == 1 ? 0 : 1); });
         button(markButton, "Mark what the switches hold", "Drag the mouse over any switches (any shape; Shift adds, a click takes one), release, and choose what they hold: the stops of a division, couplers, combinations ... They get an outline and that colour.",
                [this] { setMode(mode == 3 ? 0 : 3); });
+        // 0.9.195: whom a mark is for - the hardware (every organ), or the loaded organ alone
+        button(scopeAllButton, "For every organ", "The mark is the hardware's: it holds for every organ (a full outline).", [this] { markForOrgan = false; showModeButtons(); });
+        button(scopeOrganButton, "Only this organ", "The mark is the loaded organ's own (a dashed outline): the other organs keep the hardware's mark. For an organ of another size - a jamb for III that holds more stops of I on a two-manual organ.", [this]
+        {
+            if (owner.currentConfigurationName.isEmpty()) { told("No organ is loaded: a mark can only be the hardware's now."); return; }
+            markForOrgan = true; showModeButtons();
+        });
         button(placeButton, "Place the stops  (this organ)", "Which stop stands on which switch for the organ that is loaded: drag a stop onto another switch (Shift or the right button: it stands there as well); the red cross takes it off.",
                [this] { setMode(mode == 2 ? 0 : 2); });
         button(addDeviceButton, "+ Add device  v", "A device = a MIDI in and a MIDI out. Ready-made hardware comes whole; a custom console or panel is built and learned.", [this] { addDeviceMenu(); });
@@ -119,6 +126,8 @@ public:
             if (p < (int) ps.size() && g < (int) ps[(size_t) p].groups.size()) { ps[(size_t) p].groups[(size_t) g].folded = !ps[(size_t) p].groups[(size_t) g].folded; store(); rebuild(); }
         }
         else if (act == "compact") { host().compact = f[3].getIntValue() != 0; rebuild(); }
+        else if (act == "scope") { markForOrgan = f[3].getIntValue() != 0; showModeButtons(); }   // 1 = marks for this organ alone
+        else if (act == "automatic") automaticButton.onClick();
         else if (act == "savefile") savedTo(juce::File(f[3]));
         else if (act == "loadfile") loadedFrom(juce::File(f[3]));
         else if (act == "numbers") numbersButton.onClick();
@@ -157,7 +166,7 @@ public:
             {
                 juce::String roles;
                 auto& panel = host().panels[(size_t) p];
-                for (int i = 0; i < (int) panel.positions.size(); ++i) roles << " " << (i + 1) << "=" << panel.positions[(size_t) i].role;
+                for (int i = 0; i < (int) panel.positions.size(); ++i) roles << " " << (i + 1) << "=" << panel.positions[(size_t) i].role << (panel.positions[(size_t) i].own ? "*[hardware " + panel.positions[(size_t) i].hardwareRole + "]" : juce::String());
                 juce::String values;
                 for (auto& v : panel.values) values << " [" << v.in.text() << " " << v.item << (v.item == "target" ? " " + v.target : juce::String()) << " g" << v.group << "]";
                 CrashHandler::note("Console canvas: roles of \"" + panel.name + "\" (kind " + juce::String(panel.kind) + "):" + roles.substring(0, 1500) + " values:" + values.substring(0, 600));
@@ -183,7 +192,7 @@ public:
         devicesTitle.setBounds(strip.removeFromTop(24));
         // 0.9.194: the buttons that add hardware are always there (hidden outside "Build the console" nobody found
         // "+ Add device"); those that build switch that mode on themselves
-        const int below = 31 + 3 * 33 + 3 * 31 + 5 * 31 + 150;
+        const int below = 31 + 3 * 33 + (mode == 3 ? 31 : 0) + 3 * 31 + 5 * 31 + 150;
         auto bottom = strip.removeFromBottom(juce::jmin(strip.getHeight() - 110, below));
         deviceView.setBounds(strip);
         auto row = [&bottom](int h) { auto r = bottom.removeFromTop(h); bottom.removeFromTop(5); return r; };
@@ -191,6 +200,8 @@ public:
         addDeviceButton.setBounds(row(26));
         buildButton.setBounds(row(28));
         markButton.setBounds(row(28));
+        scopeAllButton.setVisible(mode == 3); scopeOrganButton.setVisible(mode == 3);
+        if (mode == 3) pair(scopeAllButton, scopeOrganButton);
         placeButton.setBounds(row(28));
         addSwitchesButton.setBounds(row(26));
         addValuesButton.setBounds(row(26));
@@ -805,6 +816,9 @@ private:
             b.setColour(juce::TextButton::textColourOffId, on ? juce::Colours::black : juce::Colours::white);
         };
         light(buildButton, mode == 1); light(markButton, mode == 3); light(placeButton, mode == 2);
+        if (owner.currentConfigurationName.isEmpty()) markForOrgan = false;
+        light(scopeAllButton, !markForOrgan); light(scopeOrganButton, markForOrgan);
+        scopeOrganButton.setButtonText(owner.currentConfigurationName.isEmpty() ? juce::String("Only this organ") : "Only " + owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false).substring(0, 14));
         placeButton.setButtonText("Place the stops  (" + (owner.currentConfigurationName.isEmpty() ? juce::String("no organ is loaded") : owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false)) + ")");
         resized();
     }
@@ -1338,10 +1352,13 @@ private:
         }
         // what every place is marked for (for the outlines)
         std::map<std::pair<int, int>, juce::String> zoneAt;
+        bool anyOwn = false;
         for (int k = 0; k < (int) c.cells.size(); ++k)
         {
             const int pos = c.cellPosition[(size_t) k];
-            zoneAt[{ c.cellGrid[(size_t) k].x, c.cellGrid[(size_t) k].y }] = pos >= 0 ? MidiPanel::zoneOfRole(p.positions[(size_t) pos].role) : juce::String("gap");
+            // 0.9.195: "*" at its end = the loaded organ's own mark (drawn dashed), else the hardware's
+            zoneAt[{ c.cellGrid[(size_t) k].x, c.cellGrid[(size_t) k].y }] = pos >= 0 ? MidiPanel::zoneOfRole(p.positions[(size_t) pos].role) + (p.positions[(size_t) pos].own ? "*" : "") : juce::String("gap");
+            anyOwn = anyOwn || (pos >= 0 && p.positions[(size_t) pos].own);
         }
         const bool learnsHere = learningCard == std::make_pair(c.panel, c.index);
         bool waitingShown = false;
@@ -1402,33 +1419,48 @@ private:
             }
         }
         // the outlines of what is marked: every edge of a place whose neighbour holds something else; a small tag names it
-        if (zoneAll.isEmpty())
+        // A mark of the loaded organ's own (0.9.195) is DASHED and its tag says "this organ"; the hardware's is a full line.
+        if (zoneAll.isEmpty() || anyOwn)
         {
             std::set<juce::String> labelled;
             for (int k = 0; k < (int) c.cells.size(); ++k)
             {
                 const auto at = c.cellGrid[(size_t) k];
-                const auto zone = zoneAt[{ at.x, at.y }];
-                if (functionOfZone(zone) < 0) continue;
+                const auto marked = zoneAt[{ at.x, at.y }];
+                const bool ownMark = marked.endsWithChar('*');
+                const auto zone = marked.upToLastOccurrenceOf("*", false, false);
+                if (functionOfZone(zone) < 0 && !ownMark) continue;
                 const auto r = cellRect(c, k).toFloat().expanded((float) cellGap * 0.5f);
-                g.setColour(zoneColour(zone));
-                auto other = [&](int dx, int dy) { const auto found = zoneAt.find({ at.x + dx, at.y + dy }); return found == zoneAt.end() || found->second != zone; };
-                if (other(0, -1)) g.fillRect(juce::Rectangle<float>(r.getX(), r.getY() - 1.0f, r.getWidth(), 2.5f));
-                if (other(0, 1)) g.fillRect(juce::Rectangle<float>(r.getX(), r.getBottom() - 1.5f, r.getWidth(), 2.5f));
-                if (other(-1, 0)) g.fillRect(juce::Rectangle<float>(r.getX() - 1.0f, r.getY(), 2.5f, r.getHeight()));
-                if (other(1, 0)) g.fillRect(juce::Rectangle<float>(r.getRight() - 1.5f, r.getY(), 2.5f, r.getHeight()));
+                g.setColour(functionOfZone(zone) < 0 ? juce::Colours::lightgrey : zoneColour(zone));
+                auto other = [&](int dx, int dy) { const auto found = zoneAt.find({ at.x + dx, at.y + dy }); return found == zoneAt.end() || found->second != marked; };
+                auto edge = [&](juce::Rectangle<float> line, bool horizontal)
+                {
+                    if (!ownMark) { g.fillRect(line); return; }
+                    const float length = horizontal ? line.getWidth() : line.getHeight();
+                    for (float at2 = 0.0f; at2 < length; at2 += 12.0f)
+                        g.fillRect(horizontal ? juce::Rectangle<float>(line.getX() + at2, line.getY(), juce::jmin(7.0f, length - at2), line.getHeight())
+                                              : juce::Rectangle<float>(line.getX(), line.getY() + at2, line.getWidth(), juce::jmin(7.0f, length - at2)));
+                };
+                if (other(0, -1)) edge(juce::Rectangle<float>(r.getX(), r.getY() - 1.0f, r.getWidth(), 2.5f), true);
+                if (other(0, 1)) edge(juce::Rectangle<float>(r.getX(), r.getBottom() - 1.5f, r.getWidth(), 2.5f), true);
+                if (other(-1, 0)) edge(juce::Rectangle<float>(r.getX() - 1.0f, r.getY(), 2.5f, r.getHeight()), false);
+                if (other(1, 0)) edge(juce::Rectangle<float>(r.getRight() - 1.5f, r.getY(), 2.5f, r.getHeight()), false);
             }
             for (int k = 0; k < (int) c.cells.size(); ++k)
             {
                 const auto at = c.cellGrid[(size_t) k];
-                const auto zone = zoneAt[{ at.x, at.y }];
-                if (functionOfZone(zone) < 0 || labelled.count(zone) != 0) continue;
-                labelled.insert(zone);
-                const auto text = holdsShort(zone);
+                const auto marked = zoneAt[{ at.x, at.y }];
+                const bool ownMark = marked.endsWithChar('*');
+                const auto zone = marked.upToLastOccurrenceOf("*", false, false);
+                if ((functionOfZone(zone) < 0 && !ownMark) || labelled.count(marked) != 0) continue;
+                labelled.insert(marked);
+                // an own mark's tag is kept short (one switch is 92 px wide: "P. - this organ" fits, "P.  stops - this organ" ran under its neighbour's)
+                const auto shortName = holdsShort(zone).isEmpty() ? (zone == "free:all" ? juce::String("anything") : zone == "none" ? juce::String("nothing") : zone) : holdsShort(zone);
+                const auto text = ownMark ? shortName.replace("  stops", "") + " - this organ" : shortName;
                 const juce::Font f(juce::FontOptions(10.0f, juce::Font::bold));
                 const auto r = cellRect(c, k);
                 const juce::Rectangle<int> tag(r.getX() + 16, r.getY() - 7, juce::roundToInt(juce::GlyphArrangement::getStringWidth(f, text)) + 10, 13);
-                g.setColour(zoneColour(zone)); g.fillRoundedRectangle(tag.toFloat(), 3.0f);
+                g.setColour(functionOfZone(zone) < 0 ? juce::Colours::lightgrey : zoneColour(zone)); g.fillRoundedRectangle(tag.toFloat(), 3.0f);
                 g.setColour(juce::Colours::black); g.setFont(f); g.drawText(text, tag, juce::Justification::centred);
             }
         }
@@ -2251,10 +2283,12 @@ private:
         auto& h = host();
         std::map<int, std::vector<int>> byPanel;
         for (auto& m : list) byPanel[m.first].push_back(m.second);
+        const bool organOnly = markForOrgan && owner.currentConfigurationName.isNotEmpty();
         for (auto& entry : byPanel)
-            if (entry.first >= 0 && entry.first < (int) h.panels.size()) h.markPositions(h.panels[(size_t) entry.first], entry.second, holds, continuing);
+            if (entry.first >= 0 && entry.first < (int) h.panels.size()) h.markPositions(h.panels[(size_t) entry.first], entry.second, holds, continuing, organOnly || holds == "hardware");
         marked.clear();
-        told(juce::String((int) list.size()) + " switch(es) hold: " + holdsLong(holds) + ".");
+        told(holds == "hardware" ? juce::String((int) list.size()) + " switch(es) hold what the hardware's mark says again."
+                                 : juce::String((int) list.size()) + " switch(es) hold: " + holdsLong(holds) + (organOnly ? " - for this organ alone (dashed)." : " - for every organ."));
         rebuild();
     }
 
@@ -2287,7 +2321,13 @@ private:
             if (role.startsWith("dpiston:")) { const int d = MidiPanel::zoneOfRole(role).getTrailingIntValue(); dpistonsElsewhere[d] = juce::jmax(dpistonsElsewhere[d], role.getTrailingIntValue() + 1); }
         }
         juce::PopupMenu menu, stops, couplers, divisional, divisionalOn, one;
-        menu.addSectionHeader(list.size() == 1 ? juce::String("This switch holds") : "These " + juce::String((int) list.size()) + " switches hold");
+        // 0.9.195: whom the mark is for stands in the menu's heading (chosen at the left: for every organ / only this organ)
+        const bool organOnly = markForOrgan && owner.currentConfigurationName.isNotEmpty();
+        bool anyOwn = false;
+        for (auto& m : list) anyOwn = anyOwn || h.panels[(size_t) m.first].positions[(size_t) m.second].own;
+        menu.addSectionHeader((list.size() == 1 ? juce::String("This switch holds") : "These " + juce::String((int) list.size()) + " switches hold")
+                              + (organOnly ? "  -  ONLY FOR " + owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false) : juce::String("  -  for every organ")));
+        if (anyOwn) menu.addItem(8, "What the hardware's mark says  (this organ's own mark is taken away)");
         for (int d = 0; d < 8; ++d) stops.addItem(100 + d, MidiPanel::divisionNumeral(d), true, now == "free:division:" + juce::String(d));
         menu.addSubMenu("Stops and tremulant of", stops);
         couplers.addItem(200, "every keyboard", true, now == "free:couplers");
@@ -2329,6 +2369,7 @@ private:
             juce::String holds;
             bool continuing = false;
             if (chosenId == 1) holds = "free:all";
+            else if (chosenId == 8) holds = "hardware";
             else if (chosenId == 2) holds = "none";
             else if (chosenId == 3) holds = "free:tremulants";
             else if (chosenId == 4) holds = "free:noises";
@@ -2819,6 +2860,7 @@ private:
             const auto& q = p.positions[(size_t) chosenCell.second];
             const auto shown = h.shownAt(p, chosenCell.second);
             text = "Switch " + juce::String(chosenCell.second + 1) + " of \"" + p.name + "\": " + holdsLong(MidiPanel::zoneOfRole(q.role))
+                 + (q.own ? " (this organ's own mark; the hardware's: " + holdsLong(MidiPanel::zoneOfRole(q.hardwareRole)) + ")" : juce::String())
                  + "\nnow: " + (shown.caption.isEmpty() ? (shown.line1.isEmpty() ? juce::String("nothing") : shown.line1 + " " + shown.line2) : shown.caption)
                  + "\nsends " + q.in.text() + ", LED " + q.out.text() + (q.address > 0 ? ", display " + juce::String(q.address) : juce::String()) + (q.momentary ? "; each press flips" : "");
         }
@@ -2855,6 +2897,8 @@ private:
     juce::Viewport canvasView, deviceView;
     juce::Component deviceList;
     juce::OwnedArray<DeviceRow> deviceRows;
+    juce::TextButton scopeAllButton, scopeOrganButton;
+    bool markForOrgan = false;   // "Mark what the switches hold": the mark is the loaded organ's own (else the hardware's, for every organ)
     juce::TextButton buildButton, markButton, placeButton, addDeviceButton, addSwitchesButton, addValuesButton, addDisplayButton, addSignalButton, addKeyboardButton,
                      automaticButton, numbersButton, refreshButton, monitorButton, listButton, sizeButton, saveFileButton, loadFileButton;
     std::unique_ptr<juce::FileChooser> fileChooser;

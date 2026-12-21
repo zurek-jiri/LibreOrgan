@@ -8758,6 +8758,29 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   the signal menu, the right click on a Tabula display, the double-click rename, edge cursors, tooltips), the two file
   choosers (only the functions behind them), real hardware, Linux / macOS (not compiled). SEEN: reshaping a card by its
   edge pushes neighbouring cards away for good (they do not come back) - the price of "never over one another".
+  0.9.195 (21 Dec 2026 evening; he TOOK (7) of 0.9.194 BACK: "to je blbý, že je to označení hardware, to by nemělo být
+  závislé na konkrétních varhanách" - picture F:\temp\navrh26_midi_holds.png by %TEMP%\mock_devices26.py, he chose C "i s
+  volbou pro všechny nebo jen pro tyto"): TWO LAYERS OF WHAT A SWITCH HOLDS. `Position::organRoles` (organ -> role),
+  `followed` (organs whose own mark came by itself from a dragged stop), `hardwareRole` + `own`: `role` is ALWAYS what holds
+  now for the loaded organ - every reader of role stays as it was; `markOfHardware()`, `setMarkOfHardware(fresh, organ)`
+  (the loaded organ's own mark there goes), `setMarkOfOrgan(fresh, organ, byItself)` (equal to the hardware's = no own mark),
+  `forOrgan(organ)` in tick's organ-change branch and after importFrom's load. JSON: a position's "role" = the HARDWARE's,
+  "organRoles" {organ: role}, "followed" [organs]. `markPositions(..., forThisOrgan)` (own marks; erases only THIS organ's own
+  order; holds "hardware" = the own marks of those switches taken away), `switchFollowsContent` writes an own mark
+  (byItself), `automaticOrder` takes the followed marks back with the places - marks set on purpose stay. Canvas: in Mark
+  mode two buttons under the mode's button, "For every organ" / "Only <organ>" (`markForOrgan`; not without a loaded
+  organ), the holds menu's heading says whom the mark is for and its first item takes an own mark away; an own mark is drawn
+  DASHED with the tag "<short> - this organ" (zoneAt values end with "*"), the chosen-switch text names both marks. Hook
+  acts: canvas|scope|0/1, canvas|automatic; the state dump prints "role*[hardware role]". RUN (Rural + mock, can0195a,
+  picture looked at): hardware mark I on 1-3, own mark II on 4-6 ("marked for the organ rural organ alone"), a pedal stop
+  put on switch 1 -> own mark free:division:0 with hardware free:division:1 kept, saved file has "organRoles" x 4 and
+  "followed" x 1, Automatic order took the followed mark back and left 4-6, "hardware" took 4-6 back; kerneltest 0.
+  TWO ORGANS IN ONE PROCESS (can0195c: a copy of Rural under another name as the second organ - TestingOrgan.json no longer
+  exists in F:\Suchy_rejstrik\Kobrle; ORGAN_LOAD_CONFIGURATION_AGAIN="<file>|40;<file>|62" set in the CALLING shell, the test
+  script's -Env splits at ";"): with the other organ switches 4-6 read free:all, with Rural back free:division:2* again.
+  NOT run: the two buttons and the menu by a real mouse, the list view with own marks in force (it shows and writes
+  the effective role), Linux / macOS. RULE: a per-organ thing never writes into the hardware's description; when a wish
+  mixes the two layers, say so BEFORE coding (I built his "Holds follows" as a hardware change and he had to take it back).
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

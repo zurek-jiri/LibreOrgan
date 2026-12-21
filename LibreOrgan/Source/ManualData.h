@@ -1829,6 +1829,13 @@ static const char* const kManualText_part9 =
     "one device that hold the same thing continue one another, wherever they\n"
     "stand.\n"
     "\n"
+    "A mark is the hardware's - *For every organ*, a full outline - or, with\n"
+    "*Only this organ* chosen under the mode's button, the loaded organ's own: a\n"
+    "dashed outline, tagged \"this organ\". The other organs keep the hardware's\n"
+    "mark. That is for an organ of another size: on a two-manual organ the jamb\n"
+    "marked for III may hold more stops of I. The menu's first line takes an\n"
+    "organ's own mark away again.\n"
+    "\n"
     "**Place the stops** - which stop stands on which switch for the organ that\n"
     "is loaded. Load any organ and the console shows it by itself: the switches\n"
     "fill with that organ's stops, couplers and tremulants, the LEDs follow what\n"
@@ -1838,9 +1845,9 @@ static const char* const kManualText_part9 =
     "elsewhere: drag a stop onto another switch, of any device; with Shift or the\n"
     "right button it stands there *as well*. The red cross takes it off its\n"
     "switch, a click on a free switch offers the list. A stop put on a switch\n"
-    "that is marked for something else - another division - takes the mark with\n"
-    "it: the switch holds that division's stops from then on. *Automatic order*\n"
-    "takes the places back.\n"
+    "that is marked for something else - another division - gives that switch a\n"
+    "mark of this organ's own (dashed); the hardware's mark stays for every\n"
+    "other organ. *Automatic order* takes the places and those marks back.\n"
     "\n"
     "**Learning on the organ's own console builds the hardware too.** Right-click\n"
     "a stop, a coupler, a combination, a swell - *Learn* - and press the switch\n"
@@ -2013,6 +2020,8 @@ static const char* const kManualText_part9 =
     "---\n"
     "\n"
     "# 8. Configuration Editor reference\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "*Configuration Editor* (top bar) holds every setting in one scrolling dialog:\n"
     "Engine, Global sound, Advanced global audio (with its Filled pipes\n"
@@ -2020,8 +2029,6 @@ static const char* const kManualText_part9 =
     "per division. Collapsed sections open with a click on their title; the\n"
     "folding is remembered. Every change applies and saves at once; double-click\n"
     "a slider for its default. The \"?\" beside an option opens this manual at the\n"
-    ;
-static const char* const kManualText_part10 =
     "option's chapter. At the top: *About & licences...* (this manual, the\n"
     "messages, the licences), *Report a problem...*, *Show settings.json*,\n"
     "*Refresh values* (reads every control again, after a MIDI-learned change for\n"
@@ -2215,6 +2222,8 @@ static const char* const kManualText_part10 =
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
     "than the setting is not played at all - the key ends with the sustain fade\n"
+    ;
+static const char* const kManualText_part11 =
     "alone. Heard at once.\n"
     "\n"
     "### Attack minimum time\n"
@@ -2222,8 +2231,6 @@ static const char* const kManualText_part10 =
     "The shortest time a pipe sounds once started (0 to 500 ms, default 80): even\n"
     "the briefest touch lets the chiff be heard. It is also the shortest breath the\n"
     "wind model sees (50 ms at the least): the wind reacts to the pipe, not to the\n"
-    ;
-static const char* const kManualText_part11 =
     "key, so a longer value lets staccato shake the wind more.\n"
     "\n"
     "### Attack minimum delay\n"
@@ -2417,6 +2424,8 @@ static const char* const kManualText_part11 =
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
     "organ.\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Pipe coupling: farthest pitch offset to pull\n"
     "\n"
     "A sounding pipe pulls a starting one only when the pure interval with it lies\n"
@@ -2424,8 +2433,6 @@ static const char* const kManualText_part11 =
     "14 cents); pipes further apart stay apart. Travels with the organ.\n"
     "\n"
     "### Attack cut fade-in\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "The fade-in of a pipe whose attack is cut by a negative [Attack per key](#attack-per-key)\n"
     "value: the sample starts that far in and rises over this time (6 to 150 ms,\n"
@@ -2619,6 +2626,8 @@ static const char* const kManualText_part12 =
     "every division's swell.\n"
     "\n"
     "### Combinations hold the tremulants' rate and depth\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "Off by default. On: a combination also stores and recalls the rate and the\n"
     "depth of every division's tremulant.\n"
@@ -2626,8 +2635,6 @@ static const char* const kManualText_part12 =
     "### Combinations hold the temperament\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the target\n"
-    ;
-static const char* const kManualText_part13 =
     "temperament.\n"
     "\n"
     "### An empty piston switches everything off\n"
@@ -2821,6 +2828,8 @@ static const char* const kManualText_part13 =
     "...* for historic bass octaves.\n"
     "\n"
     "### Bass octave layout follows MIDI transposition\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "Off: the layout sits on the keys MIDI 36 to 44 as the keyboard sends them.\n"
     "On: it moves with the MIDI transposition and sits on the keys that play the\n"
@@ -2828,8 +2837,6 @@ static const char* const kManualText_part13 =
     "transposition of 0; the keyboard drawing of the Divisions dialog shows where\n"
     "the layout sits.\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "### Divisional combinations hold the couplers\n"
     "\n"
     "Off by default: a [divisional combination](#divisional-combinations) leaves\n"
@@ -3023,6 +3030,8 @@ static const char* const kManualText_part14 =
     "*About & licences...* window (the entry above the manual), and a button\n"
     "*Messages: N new* in the top bar opens that entry while some are unread. Questions,\n"
     "warnings and the polyphony report still come as boxes.\n"
+    ;
+static const char* const kManualText_part15 =
     "\n"
     "## 9.2 The activity log\n"
     "\n"
@@ -3030,8 +3039,6 @@ static const char* const kManualText_part14 =
     "loaded, builds of the copies, the memory and disk figures of every load - is\n"
     "noted in `CrashLogs/activity.log` in the settings folder ([Where the files\n"
     "are](#14-where-the-files-are)); a crash writes `crash-<date>.txt` beside it, and a window that\n"
-    ;
-static const char* const kManualText_part15 =
     "answers nothing for eight seconds records where it was waiting.\n"
     "`settings.json` is the state of the program, `settings-<date>.json` the\n"
     "snapshot of each of the last seven days; if the program crashes at every\n"
@@ -3225,6 +3232,8 @@ static const char* const kManualText_part15 =
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
     "Messages says so, and Save Configuration keeps the new names. A capital follows a division mark\n"
     "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
+    ;
+static const char* const kManualText_part16 =
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
     "folder as `<organ>.json`; the folder above `OrganInstallationPackages` is\n"
@@ -3232,8 +3241,6 @@ static const char* const kManualText_part15 =
     "decided is written to `ImportReports` in the settings folder.\n"
     "\n"
     "## 10.5 The tuning gate of a perspective join\n"
-    ;
-static const char* const kManualText_part16 =
     "\n"
     "Two folders are the same pipes in two perspectives only when their files\n"
     "carry the same tuning: the smpl chunks (unity note and fraction) of the\n"
@@ -3427,6 +3434,8 @@ static const char* const kManualText_part16 =
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
     "is read straight from the volumes; a packed one is unpacked from its own\n"
     "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
+    ;
+static const char* const kManualText_part17 =
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
     "encrypted archives are refused. Archives packed with PPMd or old filters go\n"
@@ -3434,8 +3443,6 @@ static const char* const kManualText_part16 =
     "configuration never names an archive: every path is a disk path, and a folder\n"
     "that is also on the disk wins over the archive unless your own lines of\n"
     "`Locations.txt` put the archive first.\n"
-    ;
-static const char* const kManualText_part17 =
     "\n"
     "**Archives or unpacked folders - which loads faster.** Unpacking is the\n"
     "processor's work, about 50 MB/s of sound per core, so with a fast disk the\n"

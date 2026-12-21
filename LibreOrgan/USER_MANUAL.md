@@ -1807,6 +1807,13 @@ what they hold, with a small tag; a card may hold several things. The box
 one device that hold the same thing continue one another, wherever they
 stand.
 
+A mark is the hardware's - *For every organ*, a full outline - or, with
+*Only this organ* chosen under the mode's button, the loaded organ's own: a
+dashed outline, tagged "this organ". The other organs keep the hardware's
+mark. That is for an organ of another size: on a two-manual organ the jamb
+marked for III may hold more stops of I. The menu's first line takes an
+organ's own mark away again.
+
 **Place the stops** - which stop stands on which switch for the organ that
 is loaded. Load any organ and the console shows it by itself: the switches
 fill with that organ's stops, couplers and tremulants, the LEDs follow what
@@ -1816,9 +1823,9 @@ with the functions *Page -* and *Page +*). For one organ you may put things
 elsewhere: drag a stop onto another switch, of any device; with Shift or the
 right button it stands there *as well*. The red cross takes it off its
 switch, a click on a free switch offers the list. A stop put on a switch
-that is marked for something else - another division - takes the mark with
-it: the switch holds that division's stops from then on. *Automatic order*
-takes the places back.
+that is marked for something else - another division - gives that switch a
+mark of this organ's own (dashed); the hardware's mark stays for every
+other organ. *Automatic order* takes the places and those marks back.
 
 **Learning on the organ's own console builds the hardware too.** Right-click
 a stop, a coupler, a combination, a swell - *Learn* - and press the switch

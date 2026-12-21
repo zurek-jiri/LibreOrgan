@@ -12,6 +12,15 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.195] - 2026-12-21
+
+### Changed
+- **MIDI hardware: a mark is the hardware's or one organ's own.** What a switch holds is marked *For every organ* (the
+  hardware's mark, a full outline) or *Only this organ* (the loaded organ's own mark, a dashed outline tagged "this
+  organ") - for organs of another size. A stop dragged onto a switch that is marked for another division now gives the
+  switch such a mark of this organ alone; 0.9.194 changed the hardware's mark for every organ. *Automatic order* takes
+  those marks back with the places; marks set on purpose stay, and the menu's first line removes one.
+
 ## [0.9.194] - 2026-12-21
 
 ### Added
