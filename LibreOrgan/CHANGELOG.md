@@ -12,6 +12,32 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.192] - 2026-12-21
+
+### Changed
+- **MIDI hardware is a picture of the console.** At the left the devices, each with its own name, MIDI in, MIDI out
+  and LEDs; at the right a canvas of cards that are dragged to where they stand on the console: every group of
+  switches, every pedal / roller / fader, every display (it reads what the display reads), the keyboards, the colours.
+  Nothing else moves outside two modes, which work as arranging the stop grid does (running frames, dashed free places,
+  the red cross, a drag): **Build your console** for the hardware - draw a card's shape and press its switches one
+  after another, crosses remove, a switch is dragged to another place or card, a card's corner gives another shape - and
+  **Arrange this organ** for which stop stands on which switch: drag a stop onto another switch of any device, with
+  Shift or the right button it stands there as well. The older window is still there as *List view...*.
+- **+ Add device** makes ready-made hardware whole and as a device of its own: a Tabula Magna, a Novation Launchpad
+  (drawn as it stands; its ports found by name). A custom device also makes itself by the first press that comes from a
+  MIDI input no device has yet.
+- **A right-click MIDI learn on the organ's console builds the hardware**: a message that is no switch of a device
+  becomes a switch on the card *Learned on the console* of the device it came from, holding what it was learned for.
+- **Signals** are cards: the amplifiers' relay of a device, and further lamps or relays that are on while a state lasts
+  (recording, Set, the crescendo, clipping, loading, a new message), each with its lamp and *ON now* / *OFF now*.
+- **Colours**: a card of switches is outlined in the colour of what it holds, and that colour can be set on the card
+  itself - the same one setting as the dot of the *Colours* card.
+- "Pedal, roller, fader" in every text (a knob may not turn).
+
+### Fixed
+- **A whole Launchpad added to a device** put its 80 switches into the device's first group and changed that device's
+  LEDs (0.9.189). It is a device of its own now.
+
 ## [0.9.191] - 2026-12-21
 
 ### Fixed

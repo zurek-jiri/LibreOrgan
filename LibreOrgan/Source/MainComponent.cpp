@@ -70,6 +70,7 @@ namespace
 #include "AudioRouting.h"
 #include "MidiPanel.h"
 #include "MidiPanelDialog.h"       // the Audio routing dialog: cards as blocks, routes as chips (0.9.79, #236)
+#include "ConsoleCanvas.h"         // 0.9.192: "MIDI hardware" as the console stands - devices and floating cards
 #include "PluginHost.h"         // plug-ins (VST3, AU on macOS): the scan in a process of its own, the safe start (0.9.102)
 #include "EffectsDialog.h"      // the Effects dialog of a route / a perspective: Volume, Separation, EQ, IR, LINKED (0.9.89)
 #include "ManualView.h"         // the manual's text laid out block by block (0.8.213)
@@ -4111,6 +4112,7 @@ MainComponent::~MainComponent()
     if (midiPanel != nullptr) midiPanel->shutdown();
     midiMonitorWindow.reset();
     midiPanelWindow.reset();
+    midiListWindow.reset();
     for (int i = 0; i < 1200 && noisesLoading.load(); ++i) juce::Thread::sleep(50);   // 0.9.127: the noises' loading thread uses the engine
     for (int i = 0; i < 1200 && recordingLoadsRunning.load() > 0; ++i) juce::Thread::sleep(50);   // 0.9.150: so does a recording's samples being read in place
     if (deviceListListener != nullptr)
@@ -5495,12 +5497,28 @@ void MainComponent::showMidiPanelDialog()
         midiPanelWindow->toFront(true);
         return;
     }
-    auto* content = new MidiPanelContent(*this);
+    // 0.9.192: the console as it stands - devices at the left, floating cards on a canvas (ConsoleCanvas.h)
+    auto* content = new ConsoleCanvasContent(*this);
     midiPanelWindow = std::make_unique<ModelessDialog>("MIDI hardware", content, true);
-    placeDialog(*midiPanelWindow, "midiHardware", 1240, 800);
+    placeDialog(*midiPanelWindow, "midiConsole", 1400, 860);
     midiPanelWindow->setVisible(true);
     midiPanelWindow->toFront(true);
     CrashHandler::note("MIDI hardware opened");
+}
+
+// The same hardware as lists (the window of 0.9.189): messages typed by hand, switches added by their numbers.
+void MainComponent::showMidiHardwareList()
+{
+    if (midiPanel == nullptr) return;
+    if (midiListWindow == nullptr)
+    {
+        auto* content = new MidiPanelContent(*this);
+        midiListWindow = std::make_unique<ModelessDialog>("MIDI hardware - list view", content, true);
+        placeDialog(*midiListWindow, "midiHardware", 1240, 800);
+    }
+    midiListWindow->setVisible(true);
+    midiListWindow->toFront(true);
+    CrashHandler::note("MIDI hardware: the list view opened");
 }
 
 void MainComponent::showMidiMonitor()

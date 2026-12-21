@@ -8527,6 +8527,156 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   division rows - compiled only), "they hold the couplers" with a coupler on, a transmission into the division, a combinations FILE's
   round trip of "divisional", swapDivisionStops with divisional combinations (they are NOT swapped - not looked at), a real console,
   Linux / macOS (CI). The ready signal read from Hauptwerk still waits for his Lomnice Config.Config_Hauptwerk_xml.
+  0.9.191 (21 Dec 2026, LOCAL commit 666fe2d, NOT pushed; the user: "v popisu signal for amplifiers nyní chybí zpráva při unloadu varhan ...
+  Doplň ji zase"): my 0.9.189 rewrite of the hint on MIDI hardware > Signals and colours had dropped "F0 7D 1B 26 00 F7 not ready" (0.9.188
+  named both); the hint, the second field's label ("When the organ is unloaded or the program ends, send ..."), the tab's tooltip and the
+  manual's "Switching amplifiers" name the unload again, with an example for both fields. Nothing changed in what is sent (announceReady
+  at ready false = organ unloaded / loading / muted, and shutdown). Pictured. THE SAME HOUR, HIS QUESTIONS ON THE WINDOW ("proč ta device
+  má midi in none ... je to neintuitivní!"; ANSWERED WITH A PROPOSAL, NOTHING CODED - his word): FACTS: (1) Name / MIDI in / MIDI out of
+  the top row and all five tabs belong to the device chosen in the "Device" box - nothing on the screen says so; "Add device" makes an
+  empty device with (none) / (none), nothing fills the ports. (2) "Hardware with known numbers > Add them" adds switches to the CHOSEN
+  device as a new group, never a new device. (3) A BUG OF 0.9.189: makePositions' Launchpad presets (>= 3) do not set position.group -
+  the 80 switches land in group 0 (his Tabula Magna's group), the new group named after the Launchpad stays EMPTY (his words: "vše se
+  přidá pod první tabula magna, novation nemá žádná tlačítka"); and they set lamps / columns 8 / labels off of the WHOLE device.
+  (4) The Launchpad was never drawn as the device: rows of eight since 0.9.163 (top buttons, 64 pads, the right column as a last row);
+  the true shape is the mock's alone. PROPOSED (picture F:\temp\navrh15_midi_zarizeni.png by %TEMP%\mock_devices15.py): the devices as
+  TABS in the top row, the chosen one's Name / MIDI in / out / Remove and its tabs inside a frame; Keyboards, Colours, MIDI monitor
+  outside the frame (they hold for every device); "+ Add device" = a click menu of kinds (console of my own, Tabula Magna, the three
+  Launchpads, NRPN panel) that makes a NEW device with its switches and its ports found by name (else the boxes orange); a Launchpad
+  device drawn as it stands on the desk; the "Hardware with known numbers" row keeps only numbered switches for the chosen device.
+  HE REFUSED THE TABS ("midi in-out ... pouze nahoře působí, jako by to bylo společné ... roletka pro zařízení je na hovno ... každé
+  zařízení svou hlavičku znova, jeden pod druhým, sbalitelné jako sekce v configu"; "Hardware with known numbers je idiotský text" -
+  what is known is the HARDWARE). SECOND PROPOSAL (picture F:\temp\navrh16_midi_zarizeni.png by %TEMP%\mock_devices16.py; nothing coded):
+  ONE scrolling page; every device a collapsible section as in the Editor (orange "- name", a folded one shows its summary: ports, counts)
+  with its OWN line Name / MIDI in / MIDI out / LEDs / Remove and its level-2 sections Switches / Pedals and rollers / Text displays /
+  Signal for the amplifiers; Keyboards and Colours = sections "for the whole console" outside the devices; "+ Add device" = a click menu
+  "Ready-made hardware" (Tabula Magna, the Launchpads - each makes a NEW device, drawn as it stands) and "My own" (a console of my own,
+  a panel of numbered switches); the chosen switch's panel fixed at the right. HIS WORRY (stops dragged between division groups across
+  devices): FACT from layout(): every device lays the WHOLE organ out by itself (fields = its own groups' roles; a stop may stand on
+  two devices at once; two groups of ONE device with the same "holds" are one field and continue one another; pages and the own order
+  are per device) - a drag across devices = setContent on the target device + the place emptied on the source, no model change.
+  OPEN QUESTION PUT TO HIM: should groups that hold the same thing CONTINUE one another across devices (a stop once on the console;
+  needs the own order and the pages console-wide = a model change) or stay per device as today.
+  THIRD ROUND THE SAME DAY (his words: a stop may be switched by SEVERAL devices - a Shift / Ctrl drag "jako na rejstříkovém gridu pro
+  transmise"; "hardwarově se buttony nemohou stěhovat ... může se stěhovat/multiplikovat pouze jejich určení pro daný nástroj"; "holds
+  stops for II." per device / group is nonsense - a device has a FIXED structure, the purposes must be marked over it ("obtahovat
+  křivkami"), and two distant areas may have the same purpose (division I partly on the left panel, partly on the right); "My own" is a
+  stupid text - "custom"). PROPOSAL 3 (picture F:\temp\navrh17_midi_oblasti.png by %TEMP%\mock_devices17.py; NOTHING coded, his word):
+  (1) HARDWARE = device > PARTS (today's groups without "holds": name, how many in a row, each press flips, Learn in a row) - the
+  picture of a part is fixed once learned, switches never move between parts or devices (the drag of a switch into another group goes).
+  (2) PURPOSE = AREAS marked over the picture ("Mark what they are for ...": drag a frame over switches, choose stops and tremulant of a
+  division / couplers of a keyboard / divisional combinations of / combinations / functions / noises / anything / nothing), drawn as
+  outlines in the division's colour with a label; in the model this is the per-switch `role` that exists already. (3) Areas of the same
+  purpose CONTINUE one another, also across parts and devices (console-wide fill and pages; a device may be ticked "fills by itself");
+  (4) per organ: a drag puts a stop on another switch of any device, Shift / right-button drag = it stands there AS WELL (pins per
+  organ instead of the written-down order); (5) "+ Add device": Ready-made hardware (Tabula Magna, Launchpads - drawn as they stand) /
+  "Custom console or panel (its switches are learned)"; a custom device = name, MIDI in / out, then parts added and learned.
+  FOURTH ROUND (his idea: "celý panel by mohl vypadat trochu jako Audio Routing ... zařízení nebo jejich části plovoucí, aby si to uživatel
+  mohl uspořádat podle sebe"; Magnus: left jamb of 64 = a top row + three left columns + three right columns = three groups, the same at
+  the right, buttons under the manuals in groups, one display at the right, three more displays to come as ANOTHER device, 5 + 5 toe
+  pistons, a crescendo roller and 4 swell pedals above the pedalboard, 9 knobs in a drawer; "možná už jsme blízko"). PROPOSAL 4 (picture
+  F:\temp\navrh18_midi_stul.png by %TEMP%\mock_devices18.py; NOTHING coded): left strip = the DEVICES (name, MIDI in, MIDI out, LEDs; "+ Add
+  device": Ready-made / Custom) + "Add to the console" (Switches, Pedal / roller / knob, Display) + the chosen card's settings; right = a
+  CANVAS "the console as it stands" of floating CARDS dragged by their heading, places saved: a card of switches = today's group (name,
+  its device's dot, how many in a row, counted by rows or columns, ONE "holds", each press flips, Learn in a row) - his sub-groups ARE the
+  cards, so no lasso is needed; ready-made units = one fixed card each; every pedal / roller / knob and every display a small card; the
+  keyboards drawn as cards too. Cards with the same "holds" continue one another (within a device today; across devices = the open
+  question B). Model additions: x, y on Group / Value / Display (+ keyboards), columns + by-columns on Group; the rest exists.
+  FIFTH ROUND ("výborný, ale musí to být jednoduše konfigurovatelné ... Vše musí být maximálně wysiwyg a myší obtahování nebo klikání. Žádné
+  složité nastavování ve formulářích"; the mode's name is HIS: "Build your console"). PROPOSAL 5 = HOW THE CARDS ARE MADE (storyboard
+  F:\temp\navrh19_midi_postup.png by %TEMP%\mock_devices19.py; NOTHING coded): (1) "+ Switches", then DRAG OUT the card's shape on the canvas
+  (dashed places, "3 x 9" shown while dragging - no rows / columns typed anywhere); (2) press the switches one after another - the place
+  that waits is orange, counted by rows or by columns (an arrow in the heading, one click), a wrong one = click its place and press again,
+  a gap = click a place to skip it; THE DEVICE IS FOUND BY THE MIDI IN the presses come from (a port that is no device yet makes one;
+  its MIDI out by the name, else orange) - no "MIDI in (none)" to fill first; (3) the name by a double click on the heading, "holds" by a
+  click menu on the card; (4) later changes in the mode "Build your console" (running frames, as arranging the stop grid): a frame
+  dragged over switches + pulled out = a card of their own; a switch clicked + Delete = gone; the card's corner pulled = another shape /
+  a free place that is clicked and learned; a switch dragged onto another card or place; a card clicked + Delete; outside the mode a drag
+  moves a STOP for this organ (Shift = as well) and nothing of the hardware changes; a card is moved by its heading always;
+  (5) "+ Pedal, roller or knob": a card comes and waits, move it = learned, a click on its caption = what it moves, a small arrow =
+  Inverse; "+ Display": a card, "Show its number", a click on a line = what it shows.
+  SIXTH WORD ("A taky se ten hardware musí stavět automaticky, když budu učit midi learn přímo na gridu rejstříků - včetně klaviatur,
+  swellu a tak"): part of the same proposal, NOT coded - EVERY right-click learn on the console (stop, transmission, coupler, tremulant,
+  piston, divisional piston, function, keyboard, swell pedal, crescendo, a slider) builds the hardware: the device by the MIDI in the
+  message came from (made when the port is no device yet), a switch in that device's card "Learned on the console" (a pedal / roller
+  card, a keyboard card) at a free place of the canvas, holding what it was learned for, LED answered; the bindings of today
+  (midiButtonBindings, the swell pedals, the keyboards' device + channel) are shown the same way - one model, two ways in.
+  SEVENTH WORD ("můžeš trochu využít, co máme na gridu rejstříků - arrange mód, křížky pro zrušení prvku"): PROPOSAL 6 (picture
+  F:\temp\navrh20_midi_arrange.png by %TEMP%\mock_devices20.py; NOT coded) - TWO latched modes with the stop grid's own vocabulary (read in
+  voicer.cpp: the 2 s press / right-click entry, ArrangeFrame's running frames and dashed free cells, the red 18 px cross in a button's top
+  left corner (`removeButton`, arrange mode only), swap on a taken cell, right-button / Shift drag = a duplicate, a click on a free cell =
+  a menu, a click beside ends): "Build your console" = the HARDWARE (cross of a switch removes it, cross in a card's heading removes the
+  card, a dashed place is clicked and learned, a switch dragged to another place / card or dropped on the free console = a new card, a
+  click on the free console = "Switches here" (drag out the shape) / "Pedal, roller or knob here" / "Display here") and "Arrange this
+  organ" = which stop stands on which switch for the loaded organ (drag, swap, Shift / right button = as well, the cross takes the stop
+  off the switch, a click on a free switch = the list, "Automatic order"). Outside both nothing moves. This replaces the rubber band and
+  the Delete key of proposal 5; the corner pull for another shape stays.
+  EIGHTH WORD ("někde musí být ty neviditelné zprávy systémové, včetně zapnutí amplifierů"): PROPOSAL 7 (picture
+  F:\temp\navrh21_midi_signaly.png by %TEMP%\mock_devices21.py; NOT coded): a card kind SIGNAL on the canvas ("Signal here" in Build your
+  console): name, its device's dot, a LAMP showing its state now, "ON while" chosen by a click (everything is ready / the organ is loading
+  / recording / Set is lit / the crescendo is on / the output clips / a new message waits = the states of the KWIKAMO marks), "sends"
+  (the one typed thing: "note 5 99" or raw hex - a relay sends nothing that could be learned), "at the end" (empty = the same switch,
+  off; sent first of all at the unload and the end), "ON now" / "OFF now". Today's per-device ready / end fields become one such card
+  "Amplifiers". The device's card in the left strip says what the device gets besides ("status messages: always") and opens the
+  monitor. Read from Hauptwerk's settings when his Lomnice file shows the fields.
+  NINTH WORD ("a co displeje a jejich barvy? To bude jak?"): PROPOSAL 8 (picture F:\temp\navrh22_midi_displeje.png by
+  %TEMP%\mock_devices22.py; NOT coded): a DISPLAY is a card that looks like the display and shows what was sent to it, in the sent colours
+  (today's DisplayCard preview from displaySent); its kind in the heading (2 x 16 / Sowa MiDisp / MiDisp3 / KWIKAMO / Sowa gen. 2) by a
+  click; a click on a LINE = the menu of what it shows (several ticked = the one that changed last; "a text of my own" typed on the line
+  itself); KWIKAMO's eight marks = lamps at the card's sides with the Signal card's "ON while" list; Sowa gen. 2: the corner pulled = more
+  or fewer lines, letter size in the line's menu, crescendo / swell as a bar; the address by "Show the numbers" and a click on the number.
+  COLOURS = ONE legend card "Colours (the whole console)": dots for P. I. II. ... couplers, tremulants, noises, buttons, crescendo,
+  combination, organ, other + "a thing that is ON"; a click on a dot = the eight colours; the choice shows at once on the cards' outlines,
+  the tabs' names, the displays' lines and a Launchpad's pads (the per-function table of 0.9.166 stays the model). A switch with a
+  display of its own shows its name on its place; a custom card's "its displays count from ..." by a click.
+  0.9.192 = THAT WINDOW BUILT (21 Dec 2026, his "udělejme to" + "pedal, roller or knob je blbost ... Spíš teda pedal, roller,
+  fader"; LOCAL commit, NOT pushed - his word): `Source/ConsoleCanvas.h` (header-only, `ConsoleCanvasContent`, friend of
+  MainComponent and MidiPanelHost) is the window "MIDI hardware" (placeDialog "midiConsole" 1400 x 860); the 0.9.189 window is
+  `showMidiHardwareList()` = "MIDI hardware - list view" (button "List view ..."). LEFT a strip of `DeviceRow`s (name by
+  double click, MIDI in / MIDI out / LEDs combos - a box without a port is orange -, x, page < >) + buttons (+ Add device v,
+  Build your console, Arrange this organ, + Switches, + Pedal, roller, fader, + Display, + Signal, Automatic order, Show the
+  numbers, Refresh, MIDI monitor, List view); RIGHT a Viewport with a painted `Canvas` of `Card`s (kind switches = a Group,
+  value, display, signal [index -1 = the device's Amplifiers = readyHex / endHex], keyboard, coloursCard, learnedValue =
+  a continuous classic binding, bindings = older classic switch bindings), all drawn and hit-tested by hand (`hitAt` ->
+  `Hit {card, part, index}`: 1 heading, 2 a place, 3 corner, 4 heading's cross, 5 a place's cross, 6 "holds", 7 the
+  counting arrow). `mode` 0 nothing moves (a card is dragged by its heading always) / 1 Build / 2 Arrange (button, a 2 s
+  press, right-click menu; a click beside ends; Escape). MODEL ADDITIONS (MidiPanel.h): Group x / y / columns / byColumns,
+  role "own"; Position role "gap" (`isGap`) and "target:<MIDI target>" (a switch learned on the organ's console: shownAt by
+  learnedState + captionOfTarget, positionInput -> owner.activateMidiTarget); Display x / y; Value x / y, item "nothing";
+  `Signal {name, when, on, off, x, y}` + Panel::signals / readyX / readyY / signalSent (`sendSignals` in tick and shutdown);
+  host `places` (JSON "places": keyboard:<d>, colours, learned:<target>, bindings), `placeThing(fromPanel, fromPos, toPanel,
+  toPos, also)`, `deviceOfInput(identifier, create)`, `addDevice(kind 0 custom / 1 Tabula / 2 Launchpad X / 3 Mk2 / 4 first)`,
+  `fitRoles`, `reorderPositions`, `movePosition`, `addGap`, `learnInto`, `beginAnyLearning(value, taker)` / `endAnyLearning`
+  (midiIn: any input teaches - after the echo filter), `setContent(..., keepOthers)`, `canvasTestAct`. learnedOnGrid: a
+  message that is no switch of any device -> a "target:" switch on the card "Learned on the console" of the device of that
+  input (made when needed). A Launchpad card (lamps != 0, 80 switches, role "own") is drawn as the device (round top row,
+  8 x 8 pads, round right column); its switches are not rebuilt in Build mode. COLOURS: `colourValue(i)` 0-7 divisions, 8
+  couplers, 9 tremulants, 10 noises, 11 buttons, 12 ON, 13 crescendo, 14 combination, 15 organ, 16 other = the ONE setting
+  behind the Colours card's dots, a card's outline (roleColour), "holds" > Its colour, a display line's "The colour of what
+  it shows". TWO FAULTS FOUND BY THE RUNS: (1) crash at the first press into a drawn card - the canvas painted before the
+  next tick's layout: `shownAt` read `panel.content[index]` beyond its size (guarded now; anything that paints positions
+  right after appendPosition must not assume content / clash / takes are as long as positions); (2) `fitRoles` turned the
+  combination buttons of an older file's ONE mixed card into free switches when any switch moved - a free card is left
+  alone now, only the MOVED free switch takes the target card's role (movePosition), numbered cards (pistons / dpistons /
+  functions) count by place. HOOK ACTS (ORGAN_TEST_MIDI_PANEL): "canvas|mode|<0-2>", "canvas|draw|x|y|<in a row>|<rows>",
+  "canvas|value|x|y", "canvas|display|<device>|x|y", "canvas|signal|<device>|x|y", "canvas|stop", "canvas|state",
+  "canvas|click|x|y[|right]", "canvas|drag|x|y|x2|y2[|shift|right]" (synthetic juce::MouseEvents through the canvas's own
+  mouseDown / Drag / Up - canvas coordinates = window - (272, 8)), "adddevice|<kind>", "placething|<dev>|<switch>|<dev>|
+  <switch>|<0/1>", "moveswitch|<dev>|<switch>|<card>|<before, 0 = end>", "devices|0". RUN (Rural + the mock console,
+  test_midi0162.ps1 -Tag can0192a/b/c/d; pictures in %TEMP%\noise0127_can0192*\pics): an older MidiPanels.json opens as
+  cards placed by themselves (places saved at the first opening); modes pictured; Launchpad added = a device of its own
+  drawn whole; a drawn 3 x 2 card learned from the mock's presses ("press it" on the next place); a pedal learned from a
+  cc; an EMPTY console: the device "loopMIDI Port" made by itself from the first press, right-click learn of a stop ->
+  "Learned on the console"; through the mouse handlers: cross removes a switch, a card dragged, a switch dragged onto the
+  free console (a new card), Shift-drag in Arrange ("stands as well"), a click beside ends the mode, a card drawn by a
+  drag; the list view opens; kerneltest 0; 0 crash files after the fixes. NOT run: a real mouse and real hardware, every
+  popup menu (holds, colours, display lines, marks, signal "ON while", value, keyboard, add device - a PopupMenu of a
+  background process dismisses itself), the typed boxes (names, signal messages), the corner pull, the counting arrow, a
+  cross-device drag of a stop, the 2 s press, a KWIKAMO / Sowa gen. 2 display card, signal cards' sending (sendSignals) on
+  the wire, removal of a device / card with its question box, Linux / macOS (not compiled). KNOWN: cards may be dropped
+  over one another (nothing prevents it); a drawn card defaults to "holds anything" (a one-switch card then pages through
+  the whole organ until its "holds" is set); question B (cards of the same "holds" continuing across DEVICES) is NOT done -
+  per device as before; `bar size` of a Sowa gen. 2 display and "Shown as a number on" are in the list view only.
 
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two

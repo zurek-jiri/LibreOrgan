@@ -126,6 +126,7 @@ private:
 //==============================================================================
 class MidiPanelContent final : public juce::Component, private juce::Timer
 {
+public:   // 0.9.192: the lists and the colours serve the console canvas too (ConsoleCanvas.h)
     struct Choice { const char* id; const char* label; };
 
     static const std::vector<Choice>& lineItems()

@@ -1508,8 +1508,9 @@ private:
     // 0.9.162 TWO-WAY MIDI (MidiPanel.h): the panels of this computer (lamps, names, displays, Hauptwerk's status
     // variables), the monitor of everything that comes and goes, and their two windows.
     std::unique_ptr<MidiPanelHost> midiPanel;
-    std::unique_ptr<juce::DialogWindow> midiPanelWindow, midiMonitorWindow;
+    std::unique_ptr<juce::DialogWindow> midiPanelWindow, midiMonitorWindow, midiListWindow;
     void showMidiPanelDialog();
+    void showMidiHardwareList();   // 0.9.192: the older window, the same hardware as lists
     void showMidiMonitor();
     std::array<bool, 64> pistonLit{};   // the combination button that is lit (orange) now, set by updateCombinationLights
     // Set by the open Configuration Editor: rebuilds its rows. Called (deferred)
@@ -1972,6 +1973,7 @@ private:
     friend class EffectsContent;        // 0.9.89: EffectsDialog.h - the effects of a route / a perspective (LINKED)
     friend class MidiPanelHost;         // 0.9.162: MidiPanel.h reads the console's state and acts on what a panel sends
     friend class MidiPanelContent;
+    friend class ConsoleCanvasContent;
     friend class MidiMonitorContent;
     // Before a configuration loads: the WAV bytes of its trees against the free
     // memory, a warning (log + message) when the samples will not fit - the

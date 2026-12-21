@@ -1748,42 +1748,66 @@ the window. The display and status messages are Hauptwerk compatible, in the
 encoding Tabula Magna reads - hardware built for either works here.
 
 **The console is described once, for this computer** - never organ by organ.
-It is made of **devices** (*Add device*): each one MIDI in and MIDI out - the
-scanner of the keyboards and switches, a panel of tabs at the left and
-another at the right, a box of displays. Every device has five tabs:
+The window shows it as it stands:
 
-- **Keyboards** - the manuals and the pedal. *Learn*, then press the lowest
-  key of that keyboard and its highest: the device, the channel and the
-  compass are taken. Notes outside a keyboard's compass stay free for
-  switches on the same channel.
-- **Switches** - everything that is on or off, in **groups** as it stands on
-  the console: the left jamb, the buttons under a manual, the general
-  pistons. *New group...*, name it and say what it **holds**: the stops and
-  tremulants of one division or several, the couplers of one keyboard, the
-  combinations 0, 1, 2 ..., the
-  [divisional combinations](#divisional-combinations) of one division, or
-  functions (Set, Cancel, <<, >>, the bank, HR).
-  Then *Learn in a row* and press the group's switches one after another -
-  every press adds a switch. *each press flips* is for buttons that send
-  presses only; it holds for the whole group.
-- **Pedals and rollers** - what is moved: swell pedals, the crescendo roller,
-  faders, knobs. *Learn*, then move it. *Inverse* is for a pedal that sends
-  its highest value when closed.
-- **Text displays** and **Signals and colours** - below.
+- At the left the **devices**: each one MIDI in and one MIDI out - the
+  scanner of the keyboards and switches, a panel of tabs, a Launchpad, a box
+  of displays. *+ Add device* makes ready-made hardware whole (a Tabula
+  Magna, a Novation Launchpad: its switches come with it, its ports are
+  found by their name) or a custom console or panel, whose switches are
+  learned. A custom device also makes itself: by the first press that comes
+  from a MIDI input no device has yet.
+- At the right the **cards**: every part of the console is one, and you drag
+  it by its heading to where it stands - a group of switches (the left jamb,
+  the buttons under a manual), every pedal, roller and fader, every display,
+  every signal, the keyboards, the colours. The dot in a card's heading is
+  its device's.
 
-Load any organ and the console shows it: the groups fill themselves with
-that organ's stops, couplers and tremulants, the LEDs follow what is on -
-whoever switched it, the crescendo included. An organ with more than a group
-holds is shown in pages (two switches with the functions *Page -* and
-*Page +*). For one organ you may put things elsewhere: drag a switch onto
-another, right-click it and choose, or **right-click a stop on the console,
-Learn, and press the switch** - the stop stands on that switch for this
-organ, and its LED follows. *Automatic order* takes that back.
+Nothing else moves until one of two modes is on (the button, a two-second
+press, or a right click; a click beside ends it):
 
-A right-click learn whose message is no switch of a device works as ever (the
-LED is answered by the same message) and is listed in the window too - under
-the groups, and under *Pedals and rollers* for a swell, the crescendo or a
-slider.
+**Build your console** - the hardware. *+ Switches*, then drag out the
+card's shape on the free console (so many in a row, so many rows) and press
+its switches one after another: each press fills the next place. A click on
+a waiting place skips it. The red cross of a switch removes it, the cross in
+a card's heading the card; a dashed place is clicked and its switch pressed;
+a switch is dragged to another place or card, or onto the free console,
+where it begins a card of its own; the card's corner gives it another number
+in a row, the arrow in its heading counts by rows or by columns. A double
+click on the heading names the card; a click on **holds** says what its
+switches are for: the stops and tremulant of one division or several, the
+couplers of one keyboard, the combinations 0, 1, 2 ..., the
+[divisional combinations](#divisional-combinations) of a division, functions
+(Set, Cancel, <<, >>, the bank, HR), noises - and whether *each press flips*
+(buttons that send presses only). Cards of one device that hold the same
+continue one another.
+
+- *+ Pedal, roller, fader*: move it and it is learned; click its card to
+  say what it moves. *Inverse* is for a pedal that sends its highest value
+  when closed.
+- A **keyboard**'s card: click it, *Learn*, then press its lowest key and
+  its highest - the device, the channel and the compass are taken. Notes
+  outside a keyboard's compass stay free for switches on the same channel.
+
+**Arrange this organ** - which stop stands on which switch. Load any organ
+and the console shows it by itself: the cards fill with that organ's stops,
+couplers and tremulants, the LEDs follow what is on - whoever switched it,
+the crescendo included. An organ with more than the cards hold is shown in
+pages (the device's < and >, or two switches with the functions *Page -*
+and *Page +*). For one organ you may put things elsewhere: drag a stop onto
+another switch, of any device; with Shift or the right button it stands
+there *as well*. The red cross takes it off its switch, a click on a free
+switch offers the list. *Automatic order* takes all that back.
+
+**Learning on the organ's own console builds the hardware too.** Right-click
+a stop, a coupler, a combination, a swell - *Learn* - and press the switch
+or move the pedal: when the message is a switch of a device, the thing is
+put on it for this organ; when it is not, the switch is added to the card
+*Learned on the console* of the device it came from (made when that MIDI
+input is no device yet), holding what it was learned for, its LED answered.
+
+*List view...* shows the same hardware as lists - messages typed by hand,
+switches added by their numbers.
 
 **A switch never takes a key.** A switch that holds nothing passes its
 message on; a switch whose note is a key of a keyboard is ignored and marked
@@ -1792,22 +1816,18 @@ set the scanner of the switches to a MIDI channel no keyboard uses; or learn
 the switch on another note; or, if the keyboard has no such key, narrow its
 compass.
 
-Hardware whose numbers are known is made at once (*Hardware with known
-numbers*: a Tabula Magna with its five extra displays, one NRPN both ways, a
-whole Novation Launchpad).
-
-**Text displays.** A display is a card: its address, what it is, and under
-*Line 1* and *Line 2* the things each line may show - the organ's name or
-the loading in per cent, the combination, the temperament, the crescendo or a
-swell as per cent or as a bar, the polyphony, a fixed text. The **+** of a
-line adds another thing to it: the line then shows the one that changed last
-- Swell I and Swell II on one display, the crescendo and the combination on
-another. *What changed last* shows what the player moved last - a swell, the
-crescendo, the combination, the bank; *Swell pedal moved last* any swell
-pedal. At the right the card shows what the display reads now. A display
-sends nothing, so it is not learned: *Show the numbers on every display*
-makes each one read its own number for six seconds (*Show its address* does
-it for one).
+**Text displays.** *+ Display* adds one to the device chosen at the left. Its
+card looks like the display and reads what the display reads now. Click a
+line and tick what it shows - the organ's name or the loading in per cent,
+the combination, the temperament, the crescendo or a swell as per cent or as
+a bar, the polyphony, a text of your own. Several things ticked: the line
+shows the one that changed last - Swell I and Swell II on one display, the
+crescendo and the combination on another. *What changed last* shows what the
+player moved last - a swell, the crescendo, the combination, the bank;
+*Swell pedal moved last* any swell pedal. A click on the card's heading sets
+what kind of display it is and its number. A display sends nothing, so it is
+not learned: *Show the numbers* makes each one read its own number for six
+seconds.
 *Combination: the number alone* and *Bank: the number alone* are for
 displays that show nothing else; the combination reads as on the console -
 "314", and "31-" while no button of bank 31 is chosen yet.
@@ -1823,37 +1843,42 @@ The kind *Sowa gen. 2* speaks the message of his second generation: choose how m
 lines the display shows, a font size (1 to 5) for every line, and each line
 takes the colour of the thing it shows; a bar item (swell, crescendo,
 loading, level) is a bar the display draws itself - so far the large display
-only - of the *bar size* set on the card.
+only - of the *bar size* set in the *List view*.
 
-**Numbers.** On *Pedals and rollers* a value may also be shown as a number
-by a MIDI message (*Shown as a number on*): an LED bar, a number display, a
-motor fader.
+**Numbers.** A pedal, roller or fader may also be shown as a number by a
+MIDI message - an LED bar, a number display, a motor fader (*List view*:
+*Shown as a number on*).
 
 **Colours.** A name or a text is sent with one of eight colours, by function:
 one for each division (its stops and its swell), for couplers, tremulants,
 noises and buttons, and on the displays for the crescendo, the combination,
-the organ's state and other texts. A display takes the colour of the thing
-it shows that changed last. Click a colour dot beside a thing to choose the
-colour of its function - the same setting as on *Signals and colours*.
+the organ's state and other texts. The card *Colours* holds them all: click a
+dot. A card of switches is outlined in the colour of what it holds, and that
+colour is set there too (**holds** > *Its colour*) - one setting, whichever
+way you reach it. LEDs and names that can show a colour take it; a display
+takes the colour of the thing it shows that changed last.
 
-**Novation Launchpad.** *Hardware with known numbers* makes all of it: the 64 pads for the
-organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right
-column for combinations 0 to 7 - change what you like. A pad has no LED but
-a colour: that of what it holds, bright when it is on, dim when it is off,
-dark when it holds nothing (*LEDs*, above the positions). Launchpad X, Mini
-Mk3 and Pro are put into their programmer mode by the program; choose their
-*MIDI* port, the second of the two, not *DAW*. The first Launchpads
-(Launchpad, S, Mini) have red, green and amber alone.
+**Novation Launchpad.** *+ Add device* makes it a device of its own, drawn as
+it stands: the 64 pads for the organ, the top row for <<, >>, the bank, Set,
+cancel and the pages, the right column for combinations 0 to 7. A pad has no
+LED but a colour: that of what it holds, bright when it is on, dim when it
+is off, dark when it holds nothing. Launchpad X, Mini Mk3 and Pro are put
+into their programmer mode by the program; their *MIDI* port is the one, the
+second of the two, not *DAW*. The first Launchpads (Launchpad, S, Mini) have
+red, green and amber alone.
 
-**Switching amplifiers.** Every device gets the status message "everything
-ready" when the organ is loaded and the audio runs, and "not ready" as the
-very first thing when the organ or the program goes. A relay that listens to
-a switch instead gets it from *Signals and colours*: write the switch as the
-other organ program of that console sends it - `note 5 99` - in the first
-field: it goes on when everything is ready and off when the organ is
-unloaded or the program ends. Or write raw messages in hex, one field for
-each moment: `94 63 7F` when ready, `84 63 00` in the second field for the
-unload and the end. Try both with *Send ON now* and *Send OFF now*.
+**Signals: amplifiers, lamps.** Every device gets the status message
+"everything ready" when the organ is loaded and the audio runs, and "not
+ready" as the very first thing when the organ or the program goes. A relay
+or a lamp that listens to a switch instead has a card of its own (*+
+Signal*): the first one of a device is its **Amplifiers** - click *sends*
+and write the switch as the other organ program of that console sends it,
+`note 5 99`: it goes on when everything is ready and off when the organ is
+unloaded or the program ends. Or write raw messages in hex, one for each
+moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further
+signals are on while a state lasts that you choose (*ON while*: recording,
+Set, the crescendo, clipping, loading, a new message). The card's lamp shows
+the state now; *ON now* and *OFF now* try it.
 
 Nothing has to be switched on first: when a device's port appears, or with
 *Refresh LEDs and displays*, everything is sent anew (hardware that shows
