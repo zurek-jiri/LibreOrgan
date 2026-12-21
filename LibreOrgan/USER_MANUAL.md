@@ -453,8 +453,8 @@ anywhere else to finish; *Top bar: back to the built-in order* undoes it.
   removes or moves a transmission.
 - **Organ catalog** - the published organs, downloaded and loaded from the
   program ([The organ catalog](#the-organ-catalog)).
-- **MIDI panels** - MIDI hardware with LEDs and displays, and the MIDI
-  monitor ([MIDI panels](#67-midi-panels)).
+- **MIDI hardware** - a console's keyboards, switches with LEDs, pedals and
+  displays, and the MIDI monitor ([MIDI hardware](#67-midi-hardware)).
 - **Load Configuration / Save Configuration** - the instrument as a file; a
   right-click on Load offers the merge.
 - **Shut down PC** (hidden by default) saves everything, quits and shuts the
@@ -1602,14 +1602,21 @@ slider, every top-bar button, the keyboards themselves (the keyboard icon in
 the header). The bindings are part of the configuration. A switch may send a
 note, a control change, a program change or an NRPN.
 
-**The LED of a taught button.** A Novation Launchpad whose pads were taught
-this way lights them by itself: every pad in the colour of its division, full
-when the stop is on, dim when it is off, dark when the organ has no such
-stop. Launchpad X, Mini Mk3 and Pro must stand in a lighting custom mode
-(factory: Custom 3 or 4) or in programmer mode. Other controllers: see
-[MIDI learn: LEDs of the taught buttons](#midi-learn-leds-of-the-taught-buttons).
-A whole console of LEDs and displays is described once instead of taught stop
-by stop: see [MIDI panels](#67-midi-panels).
+*Learn - toggle on each press* is for a button that sends presses only; the
+kind used last is remembered and ticked. A controller that counts the other
+way (a swell pedal that sends its highest value when closed) gets *Inverse
+MIDI value* in the same menu. A switch is never learned on a key of a
+keyboard.
+
+**The LED of a taught button.** The button's state is sent back to the device
+it was taught from, by the same message (on = 127, off = 0): the LED over the
+button follows. A Novation Launchpad shows it as the pad's colour - that of
+its division, full when the stop is on, dim when it is off, dark when the
+organ has no such stop; Launchpad X, Mini Mk3 and Pro must stand in a
+lighting custom mode (factory: Custom 3 or 4) or in programmer mode. To
+switch it off: [MIDI learn: LEDs of the taught buttons](#midi-learn-leds-of-the-taught-buttons).
+A whole console is described once instead of taught stop by stop, and what
+was taught here is listed there too: see [MIDI hardware](#67-midi-hardware).
 
 ## 6.5 Recording
 
@@ -1698,34 +1705,59 @@ already has is left out.
 
 Nothing clicks while an organ loads.
 
-## 6.7 MIDI panels
+## 6.7 MIDI hardware
 
-A stop panel with LEDs, drawknobs with magnets, displays under the tabs, a
-status display, a Novation Launchpad: the top bar's *MIDI panels* opens the
-window. The display and status messages are Hauptwerk compatible, in the
+A console of your own with stop tabs and LEDs, a panel of tabs with displays,
+a status display, a Novation Launchpad: the top bar's *MIDI hardware* opens
+the window. The display and status messages are Hauptwerk compatible, in the
 encoding Tabula Magna reads - hardware built for either works here.
 
-**A panel is described once, for this computer** - never organ by organ:
+**The console is described once, for this computer** - never organ by organ.
+It is made of **devices** (*Add device*): each one MIDI in and MIDI out - the
+scanner of the keyboards and switches, a panel of tabs at the left and
+another at the right, a box of displays. Every device has five tabs:
 
-- **Its ports**: the MIDI in it sends on and the MIDI out it listens to.
-- **Its positions**: every switch with its LED. *New positions* makes a run
-  of them (Tabula Magna, one NRPN both ways, notes both ways, or a whole
-  Novation Launchpad); *Learn in a
-  row* takes them from the hardware as you press the switches one after
-  another. A position has the message it sends, the message its LED follows
-  (the same one unless you type another) and the address of its display.
-- **What a position holds**: *Free* positions fill themselves from the loaded
-  organ in the grid's order - stops division by division, then couplers,
-  tremulants and noises; a position may be kept for one division or one kind.
-  The fixed ones are the same for every organ: a combination, Set, <<, >>,
-  the bank, Tutti, cancel, Crescendo.
-- **Pages**: an organ with more than the panel holds is shown in pages; give
-  two positions the roles *Page -* and *Page +*.
+- **Keyboards** - the manuals and the pedal. *Learn*, then press the lowest
+  key of that keyboard and its highest: the device, the channel and the
+  compass are taken. Notes outside a keyboard's compass stay free for
+  switches on the same channel.
+- **Switches** - everything that is on or off, in **groups** as it stands on
+  the console: the left jamb, the buttons under a manual, the general
+  pistons. *New group...*, name it and say what it **holds**: the stops and
+  tremulants of one division or several, the couplers of one keyboard, the
+  combinations 0, 1, 2 ..., or functions (Set, Cancel, <<, >>, the bank).
+  Then *Learn in a row* and press the group's switches one after another -
+  every press adds a switch. *each press flips* is for buttons that send
+  presses only; it holds for the whole group.
+- **Pedals and rollers** - what is moved: swell pedals, the crescendo roller,
+  faders, knobs. *Learn*, then move it. *Inverse* is for a pedal that sends
+  its highest value when closed.
+- **Text displays** and **Signals and colours** - below.
 
-Load any organ and the panel shows it: the names on the displays, the LEDs
-by what is on - whoever switched it, the crescendo included. To change the
-order for one organ, drag a position onto another in the window (or
-right-click it and choose); *Automatic order* takes that back.
+Load any organ and the console shows it: the groups fill themselves with
+that organ's stops, couplers and tremulants, the LEDs follow what is on -
+whoever switched it, the crescendo included. An organ with more than a group
+holds is shown in pages (two switches with the functions *Page -* and
+*Page +*). For one organ you may put things elsewhere: drag a switch onto
+another, right-click it and choose, or **right-click a stop on the console,
+Learn, and press the switch** - the stop stands on that switch for this
+organ, and its LED follows. *Automatic order* takes that back.
+
+A right-click learn whose message is no switch of a device works as ever (the
+LED is answered by the same message) and is listed in the window too - under
+the groups, and under *Pedals and rollers* for a swell, the crescendo or a
+slider.
+
+**A switch never takes a key.** A switch that holds nothing passes its
+message on; a switch whose note is a key of a keyboard is ignored and marked
+red, and such a note is refused when you learn it. The cure, the best first:
+set the scanner of the switches to a MIDI channel no keyboard uses; or learn
+the switch on another note; or, if the keyboard has no such key, narrow its
+compass.
+
+Hardware whose numbers are known is made at once (*Hardware with known
+numbers*: a Tabula Magna with its five extra displays, one NRPN both ways, a
+whole Novation Launchpad).
 
 **Text displays.** A display is a card: its address, what it is, and under
 *Line 1* and *Line 2* the things each line may show - the organ's name or
@@ -1733,8 +1765,12 @@ the loading in per cent, the combination, the temperament, the crescendo or a
 swell as per cent or as a bar, the polyphony, a fixed text. The **+** of a
 line adds another thing to it: the line then shows the one that changed last
 - Swell I and Swell II on one display, the crescendo and the combination on
-another. At the right the card shows what the display reads now; *Show its
-address* makes the display itself read "Display 41" for three seconds.
+another. *What changed last* shows what the player moved last - a swell, the
+crescendo, the combination, the bank; *Swell pedal moved last* any swell
+pedal. At the right the card shows what the display reads now. A display
+sends nothing, so it is not learned: *Show the numbers on every display*
+makes each one read its own number for six seconds (*Show its address* does
+it for one).
 *Combination: the number alone* and *Bank: the number alone* are for
 displays that show nothing else; the combination reads as on the console -
 "314", and "31-" while no button of bank 31 is chosen yet.
@@ -1752,20 +1788,18 @@ takes the colour of the thing it shows; a bar item (swell, crescendo,
 loading, level) is a bar the display draws itself - so far the large display
 only - of the *bar size* set on the card.
 
-**Pedals, faders, bars.** The same things as a number by a MIDI message - for
-what shows no text or is moved by hand. An LED bar or a number display:
-*Shown as a number on*. A pedal or a knob: *Moved by* - click *Learn* and
-move it. A motor fader: both. A unit that takes a text and a number stands
-on both tabs; the two ways do not depend on each other.
+**Numbers.** On *Pedals and rollers* a value may also be shown as a number
+by a MIDI message (*Shown as a number on*): an LED bar, a number display, a
+motor fader.
 
 **Colours.** A name or a text is sent with one of eight colours, by function:
 one for each division (its stops and its swell), for couplers, tremulants,
 noises and buttons, and on the displays for the crescendo, the combination,
 the organ's state and other texts. A display takes the colour of the thing
 it shows that changed last. Click a colour dot beside a thing to choose the
-colour of its function - the same setting as on *Colours and messages*.
+colour of its function - the same setting as on *Signals and colours*.
 
-**Novation Launchpad.** *New positions* makes all of it: the 64 pads for the
+**Novation Launchpad.** *Hardware with known numbers* makes all of it: the 64 pads for the
 organ, the top row for <<, >>, the bank, Set, cancel and the pages, the right
 column for combinations 0 to 7 - change what you like. A pad has no LED but
 a colour: that of what it holds, bright when it is on, dim when it is off,
@@ -1774,18 +1808,21 @@ Mk3 and Pro are put into their programmer mode by the program; choose their
 *MIDI* port, the second of the two, not *DAW*. The first Launchpads
 (Launchpad, S, Mini) have red, green and amber alone.
 
-**Switching amplifiers.** With *Status messages* the panel gets
-"everything ready" when the organ is loaded and the audio runs, and "not
-ready" as the very first thing when the organ or the program goes. Hardware
-that does not know those messages gets your own (*Colours and messages*).
+**Switching amplifiers.** Every device gets the status message "everything
+ready" when the organ is loaded and the audio runs, and "not ready" as the
+very first thing when the organ or the program goes. A relay that listens to
+a switch instead gets it from *Signals and colours*: write the switch as the
+other organ program of that console sends it - `note 5 99` - and try it with
+*Send ON now* and *Send OFF now*.
 
-Nothing has to be switched on first: when the panel's port appears, or with
-*Send everything again*, everything is sent anew. The details of the
-messages: [The MIDI panels on the wire](#1014-the-midi-panels-on-the-wire).
+Nothing has to be switched on first: when a device's port appears, or with
+*Refresh LEDs and displays*, everything is sent anew (hardware that shows
+the right state already does not change). The details of the messages:
+[The MIDI panels on the wire](#1014-the-midi-panels-on-the-wire).
 
 ### The MIDI monitor
 
-*MIDI monitor* (in the MIDI panels window) lists every MIDI message that
+*MIDI monitor* (in the MIDI hardware window) lists every MIDI message that
 comes in and goes out, in hex or decimal, with its meaning and with what the
 program did with it - "nothing" shows a switch nobody listens to. *Keys* and
 *Displays and status* thin the list out; the last messages go into a problem
@@ -2494,11 +2531,10 @@ opens its chapter.
 
 ### MIDI learn: LEDs of the taught buttons
 
-The state of a button taught by [MIDI learn](#64-midi-learn) is sent back to
-the device it was taught from. *Launchpads* (default): a Novation Launchpad
-alone, as the colour of the pad. *Every device*: any other controller gets
-the taught message back, on = 127 and off = 0 - not for a keyboard that
-plays what it receives. *None*: nothing is sent.
+*On* (default): the state of a button taught by [MIDI learn](#64-midi-learn)
+is sent back to the device it was taught from, by the taught message (on =
+127, off = 0; a Novation Launchpad: the colour of the pad). *Off*: nothing
+is sent - for a device that would play what it receives.
 
 ### Hide the top rows
 

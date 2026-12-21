@@ -4647,6 +4647,7 @@ void MainComponent::refreshMidiRouting()
         routing.expressionController = config.expressionController;
         routing.expressionMinimum = config.expressionMinimum;
         routing.expressionMaximum = config.expressionMaximum;
+        routing.expressionInverted = config.expressionInverted;
     }
 }
 
@@ -4675,7 +4676,12 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
     if (midiPanel != nullptr)
     {
         MidiPanel::Event nrpn;
-        const int taken = midiPanel->midiIn(sourceIdentifier, message, nrpn);
+        bool learnPending = false;   // 0.9.189: a right-click learn waits - the message is its, whatever switch sends it
+        {
+            const juce::ScopedLock lock(midiButtonBindingLock);
+            learnPending = pendingButtonLearnTarget.isNotEmpty();
+        }
+        const int taken = midiPanel->midiIn(sourceIdentifier, message, nrpn, learnPending);
         if (taken == 1 || taken == 3) return;
         if (taken == 2)
         {
@@ -4730,8 +4736,8 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
 
             const int span = config.expressionMaximum - config.expressionMinimum;
             if (span <= 0) continue;
-            setExpressionTarget(manual, juce::jlimit(0.0f, 1.0f,
-                (float)(message.getControllerValue() - config.expressionMinimum) / (float)span));
+            const float position = juce::jlimit(0.0f, 1.0f, (float)(message.getControllerValue() - config.expressionMinimum) / (float)span);
+            setExpressionTarget(manual, config.expressionInverted ? 1.0f - position : position);   // 0.9.189: a pedal that sends its highest value when closed
             operatedExpression = true;
             MidiPanel::noteEffect("swell pedal of " + MidiPanel::divisionNumeral(manual));
         }
@@ -5414,11 +5420,11 @@ void MainComponent::showMidiPanelDialog()
         return;
     }
     auto* content = new MidiPanelContent(*this);
-    midiPanelWindow = std::make_unique<ModelessDialog>("MIDI panels", content, true);
-    placeDialog(*midiPanelWindow, "midiPanels", 1180, 760);
+    midiPanelWindow = std::make_unique<ModelessDialog>("MIDI hardware", content, true);
+    placeDialog(*midiPanelWindow, "midiHardware", 1240, 800);
     midiPanelWindow->setVisible(true);
     midiPanelWindow->toFront(true);
-    CrashHandler::note("MIDI panels opened");
+    CrashHandler::note("MIDI hardware opened");
 }
 
 void MainComponent::showMidiMonitor()
@@ -11509,6 +11515,53 @@ void MainComponent::beginKeyboardLearn(int manualIndex)
             safeThis->listeningManual.compare_exchange_strong(expected, -1);
             safeThis->keyboardLearnWindow = nullptr;
         }), true);
+}
+
+// 0.9.189 (the user: "klávesnice by se v něm taky mohly učit ... zmáčknout nejnižší a nejvyšší klávesu, aby to
+// vědělo rozsah"): MIDI hardware > Keyboards > Learn. The first key gives the device, the channel and the lowest
+// key; the second the highest. The compass is the division's own (the one of the Divisions dialog and the Editor).
+void MainComponent::keyboardKeyLearned(int division, int stage, const juce::String& identifier, int channel, int note)
+{
+    if (division < 0 || division > manualCount || division >= SamplerEngine::maxManuals) return;
+    auto& config = manualConfigs[(size_t)division];
+    if (stage == 0)
+    {
+        config.deviceIdentifier = identifier;
+        config.midiChannel = juce::jlimit(1, 16, channel);
+        keyboardLearnLowKey = note;
+        saveSettings();
+        CrashHandler::note("Keyboard of " + MidiPanel::divisionNumeral(division) + " learned in MIDI hardware: channel " + juce::String(channel) + ", first key " + juce::String(note));
+        return;
+    }
+    if (config.deviceIdentifier != identifier || config.midiChannel != channel || keyboardLearnLowKey < 0 || note == keyboardLearnLowKey)
+    {
+        CrashHandler::note("Keyboard of " + MidiPanel::divisionNumeral(division) + ": the second key came from another keyboard or was the same key - the compass is left as it is");
+        return;
+    }
+    const int low = routedNoteFor(config.bassOctaveLayout, config.midiTranspose, config.bassLayoutFollowsTranspose, juce::jmin(keyboardLearnLowKey, note));
+    const int high = routedNoteFor(config.bassOctaveLayout, config.midiTranspose, config.bassLayoutFollowsTranspose, juce::jmax(keyboardLearnLowKey, note));
+    keyboardLearnLowKey = -1;
+    if (low < 0 || high <= low) return;
+    if (config.compassLow != low || config.compassHigh != high)
+    {
+        config.compassLow = low; config.compassHigh = high;
+        engine.setManualCompass(division, low, high);
+        if (voicer) voicer->rebuildUI(stopsContent, stopsViewport);
+    }
+    saveSettings();
+    CrashHandler::note("Keyboard of " + MidiPanel::divisionNumeral(division) + ": compass " + juce::String(low) + " to " + juce::String(high) + " taken from its lowest and highest key");
+}
+
+void MainComponent::setMidiBindingInverse(const juce::String& target, bool inverse)
+{
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        const auto found = midiButtonBindings.find(target.toStdString());
+        if (found == midiButtonBindings.end()) return;
+        found->second.inverse = inverse;
+    }
+    saveSettings();
+    CrashHandler::note("MIDI learn: " + target + (inverse ? " counts the other way now (inverse)" : " counts the usual way again"));
 }
 
 void MainComponent::showKeyboardLearnMenu(int manualIndex)
@@ -21452,7 +21505,7 @@ void MainComponent::applyPortableConfiguration(juce::var configuration,
                         const auto source = local->getReference(i);
                         for (const auto& property : { "deviceIdentifier", "channel",
                             "expressionDeviceIdentifier", "expressionChannel", "expressionController",
-                            "expressionMinimum", "expressionMaximum" })
+                            "expressionMinimum", "expressionMaximum", "expressionInverted" })
                             target->setProperty(property, source.getProperty(property, juce::var()));
                     }
         root->setProperty("midiButtonBindings",
@@ -22618,7 +22671,7 @@ std::vector<MainComponent::HeaderButtonInfo> MainComponent::builtInHeaderButtons
         { &saveStopSettingsButton, 140, "saveVoicing", "Save Voicing", false },
         { &audioRoutingButton, 130, "audioRouting", "Audio routing", true },   // 0.9.79 (#236); 0.9.99: right before Load Configuration (the user)
         { &organCatalogButton, 135, "organCatalog", "Organ catalog", true },   // 0.9.145: beside Load Configuration - one more way to an organ
-        { &midiPanelButton, 120, "midiPanels", "MIDI panels", true },          // 0.9.162: two-way MIDI, beside Audio routing's neighbours
+        { &midiPanelButton, 130, "midiPanels", "MIDI hardware", true },          // 0.9.162: two-way MIDI, beside Audio routing's neighbours
         { &loadConfigurationButton, 170, "loadConfiguration", "Load Configuration", true },
         { &saveConfigurationButton, 170, "saveConfiguration", "Save Configuration", true },
         { &configurationEditorButton, 175, "configurationEditor", "Configuration Editor", true },
@@ -25520,6 +25573,30 @@ void MainComponent::loadIndexedIntoDivision(const std::vector<juce::File>& folde
             const auto tree = beside.getChildFile(top);
             if (std::find(trees.begin(), trees.end(), tree) == trees.end()) trees.push_back(tree);
         }
+    }
+    // 0.9.189 (the user: "LibreOrgan musí umět číst i json konfiguraci varhan přímo z raru"): an archive dropped on the
+    // console or chosen in Load folder that holds a LibreOrgan configuration (.json) - Load Configuration read it
+    // already, this way looked for a Hauptwerk definition alone. The whole organ is offered first.
+    juce::StringArray configurations;
+    for (const auto& archive : archives)
+        for (const auto& entry : SampleFiles::entriesOf(archive, [](const juce::String& path) { return path.endsWithIgnoreCase(".json") && !path.endsWithIgnoreCase(".bak"); }))
+            configurations.add(entry.fromLastOccurrenceOf("/", false, false));
+    if (!configurations.isEmpty() && std::getenv("ORGAN_TEST_LOAD_ARCHIVES") == nullptr)
+    {
+        juce::String names;
+        for (int i = 0; i < configurations.size() && i < 6; ++i) names << "\n" << configurations[i];
+        juce::Component::SafePointer<MainComponent> safeThis(this);
+        juce::AlertWindow::showOkCancelBox(juce::MessageBoxIconType::QuestionIcon, "Load folder",
+            "The archive holds an organ configuration:" + names + "\n\nLoad the organ (every division, its samples read from the archive) "
+            "instead of loading the archive's folders into the division?", "Load the organ", "Load the folders", this,
+            juce::ModalCallbackFunction::create([safeThis, archives, trees, manual](int result)
+            {
+                if (safeThis == nullptr) return;
+                if (result == 1) safeThis->loadConfigurationFromArchives(archives, false);
+                else safeThis->loadTreesIntoDivision(trees, manual);
+            }));
+        CrashHandler::note("Load folder: the archive(s) hold " + juce::String(configurations.size()) + " configuration file(s) - the organ offered first");
+        return;
     }
     if (!definitions.empty() && std::getenv("ORGAN_TEST_LOAD_ARCHIVES") != nullptr)   // tests: the folders, no box
     {
@@ -31475,6 +31552,7 @@ void MainComponent::loadSettings()
     tooltipsShown = parsed.getProperty("tooltips", true);   // 0.9.161: the tooltips can be switched off altogether
     HelpTooltipWindow::shown().store(tooltipsShown);
     midiLearnLeds = juce::jlimit(0, 2, (int)parsed.getProperty("midiLearnLeds", 0));   // 0.9.167
+    midiLearnFlips = (bool)parsed.getProperty("midiLearnFlips", false);                // 0.9.189
     // 0.9.79 (#232): the combinations file last loaded or saved with each organ (configuration file -> file) and
     // whether it is read again once the organ is loaded.
     loadLastCombinationsFile = parsed.getProperty("loadLastCombinationsFile", true);
@@ -31773,6 +31851,7 @@ void MainComponent::loadSettings()
             manualConfigs[(size_t)i].expressionController = (int)item.getProperty("expressionController", -1);
             manualConfigs[(size_t)i].expressionMinimum = (int)item.getProperty("expressionMinimum", 127);
             manualConfigs[(size_t)i].expressionMaximum = (int)item.getProperty("expressionMaximum", 0);
+            manualConfigs[(size_t)i].expressionInverted = (bool)item.getProperty("expressionInverted", false);   // 0.9.189
             manualConfigs[(size_t)i].expressionPosition = (float)(double)item.getProperty("expressionPosition", 1.0);
             expressionTargetPositions[(size_t)i].store(
                 manualConfigs[(size_t)i].expressionPosition, std::memory_order_relaxed);
@@ -32048,6 +32127,7 @@ void MainComponent::loadSettings()
             binding.number = (int)item.getProperty("number", 0);
             binding.toggleBehaviour = item.getProperty("toggleBehaviour", false);
             binding.continuous = item.getProperty("continuous", false);
+            binding.inverse = item.getProperty("inverse", false);   // 0.9.189
             midiButtonBindings[target.toStdString()] = binding;
         }
     }
@@ -32486,6 +32566,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("consoleGlow", consoleGlow);
     obj->setProperty("tooltips", tooltipsShown);
     obj->setProperty("midiLearnLeds", midiLearnLeds);
+    obj->setProperty("midiLearnFlips", midiLearnFlips);
     obj->setProperty("hideTopRows", hideTopRows);
     obj->setProperty("topRowsInOneRow", topRowsInOneRow);
     {
@@ -32728,6 +32809,7 @@ void MainComponent::saveSettingsNow()
         item->setProperty("expressionController", config.expressionController);
         item->setProperty("expressionMinimum", config.expressionMinimum);
         item->setProperty("expressionMaximum", config.expressionMaximum);
+        if (config.expressionInverted) item->setProperty("expressionInverted", true);
         item->setProperty("expressionPosition", config.expressionPosition);
         item->setProperty("expressionMaxAttenuationDb", config.expressionMaxAttenuationDb);
         item->setProperty("expressionInertiaMs", config.expressionInertiaMs);
@@ -32895,6 +32977,7 @@ void MainComponent::saveSettingsNow()
             item->setProperty("number", entry.second.number);
             item->setProperty("toggleBehaviour", entry.second.toggleBehaviour);
             item->setProperty("continuous", entry.second.continuous);
+            if (entry.second.inverse) item->setProperty("inverse", true);
             buttonBindings.add(juce::var(item.get()));
         }
     }
@@ -35228,7 +35311,7 @@ juce::String MainComponent::manualChapterForTarget(const juce::String& target)
         if (key == "oneShotPatterns") return "One-shot stops (folder contains)";
         if (key == "stopMerging") return "Stop-Merging";
         if (key == "organCatalog") return "The organ catalog";   // 0.9.145
-        if (key == "midiPanels") return "MIDI panels";           // 0.9.162
+        if (key == "midiPanels") return "MIDI hardware";         // 0.9.162 (0.9.189: the window's new name)
         if (key == "loadConfiguration" || key == "saveConfiguration") return "Saving and loading";
         if (key == "configurationEditor") return "Configuration Editor reference";
         if (key == "unpackArchive") return "Sample archives (RAR)";
@@ -35267,7 +35350,7 @@ juce::String MainComponent::manualChapterForWindowTitle(const juce::String& titl
     static const Pair pairs[]{
         { "Audio routing", "Audio routing" },   // 0.9.79 (#236)
         { "Organ catalog", "The organ catalog" },   // 0.9.145
-        { "MIDI panels", "MIDI panels" }, { "MIDI monitor", "The MIDI monitor" },   // 0.9.162
+        { "MIDI hardware", "MIDI hardware" }, { "MIDI monitor", "The MIDI monitor" },   // 0.9.162
         { "Couplers", "Couplers" }, { "Noises", "The Noises window" }, { "Temperaments", "Temperaments" }, { "General Crescendo", "The crescendo" },
         { "Divisions", "Divisions and audio" }, { "Stop List", "The Stop List" }, { "Configuration Editor", "Configuration Editor reference" },
         { "Report a problem", "Report a problem" }, { "IR reverb settings", "IR reverb" }, { "Set for all", "Audio routing" }, { "Effects", "Effects" },   // 0.9.89: the Effects dialog, the audio tabs are gone
@@ -35328,16 +35411,21 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     juce::PopupMenu menu;
     const bool continuousTarget = target.startsWith("slider:");
     const bool triggerOnlyTarget = target.startsWith("temperament:") || target.startsWith("header:");
+    // 0.9.189: the kind of button used last is REMEMBERED and ticked (a console has one kind of switch)
+    const bool switchTarget = !continuousTarget && !triggerOnlyTarget;
     menu.addItem(1, continuousTarget ? "Learn MIDI continuous controller"
-        : (triggerOnlyTarget ? "Learn MIDI On trigger" : "Learn - normal On/Off"));
-    if (!continuousTarget && !triggerOnlyTarget) menu.addItem(2, "Learn - toggle on each press");
-    bool hasBinding = false;
+        : (triggerOnlyTarget ? "Learn MIDI On trigger" : "Learn - normal On/Off"), true, switchTarget && !midiLearnFlips);
+    if (switchTarget) menu.addItem(2, "Learn - toggle on each press", true, midiLearnFlips);
+    bool hasBinding = false, inverse = false;
     {
         const juce::ScopedLock lock(midiButtonBindingLock);
-        hasBinding = midiButtonBindings.count(target.toStdString()) != 0;
+        const auto found = midiButtonBindings.find(target.toStdString());
+        hasBinding = found != midiButtonBindings.end();
+        inverse = hasBinding && found->second.inverse;
         const auto legacy = legacyStopBindingKey(target);
         if (legacy.isNotEmpty() && midiButtonBindings.count(legacy.toStdString()) != 0) hasBinding = true;
     }
+    if (continuousTarget) menu.addItem(10, "Inverse MIDI value (the controller counts the other way)", hasBinding, inverse);
     menu.addSeparator();
     menu.addItem(3, "Clear MIDI assignment", hasBinding);
     // The feature behind the control: its settings, right here.
@@ -35378,9 +35466,14 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     const auto chapter = manualChapterForTarget(target);
     menu.addSeparator();
     menu.addItem(6, "Manual: " + chapter);   // 0.8.232: every menu ends with its chapter of the manual
-    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, feature, featureManual, chapter](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, switchTarget, inverse, feature, featureManual, chapter](int result)
     {
-        if (result == 1 || result == 2) beginMidiLearn(target, !continuousTarget && result == 2, continuousTarget);
+        if (result == 1 || result == 2)
+        {
+            if (switchTarget && midiLearnFlips != (result == 2)) { midiLearnFlips = result == 2; saveSettings(); }
+            beginMidiLearn(target, !continuousTarget && result == 2, continuousTarget);
+        }
+        else if (result == 10) setMidiBindingInverse(target, !inverse);
         else if (result == 3) clearMidiBinding(target);
         else if (result == 4) showFeatureSettings(featureManual, feature);
         else if (result == 5) mergeConfigurationDialog();
@@ -35791,6 +35884,7 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
     menu.addItem(1, learningThis ? "Restart MIDI Learn" : "Start MIDI Learn");
     menu.addItem(2, "Finish MIDI Learn", learningThis);
     menu.addSeparator();
+    menu.addItem(6, "Inverse MIDI value (the pedal sends its highest value when closed)", assigned, manualConfigs[(size_t)manualIndex].expressionInverted);   // 0.9.189
     menu.addItem(3, "Clear MIDI assignment", assigned || learningThis);
     menu.addSeparator();
     menu.addItem(4, "Swell settings (attenuation, shutter inertia, harmonic filter)...");
@@ -35799,6 +35893,14 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
     menu.showMenuAsync(menuOptionsAtMouse(this),[this, manualIndex](int result)
     {
         if (result == 5) { showManualSection("The swell"); return; }
+        if (result == 6)
+        {
+            auto& swell = manualConfigs[(size_t)manualIndex];
+            swell.expressionInverted = !swell.expressionInverted;
+            saveSettings();
+            CrashHandler::note("Swell pedal of division " + juce::String(manualIndex) + (swell.expressionInverted ? ": inverse (its highest value = closed)" : ": the usual way again"));
+            return;
+        }
         if (result == 4) { showFeatureSettings(manualIndex, "swell"); return; }
         auto& config = manualConfigs[(size_t)manualIndex];
         if (result == 1)
@@ -35899,8 +36001,29 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
     {
         const float learnedValue = isController ? controllerValue / 127.0f : 0.0f;
         MidiPanel::noteEffect("learned for " + learnedTarget);
-        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue]
+        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue, learnedToggle, sourceIdentifier, type, channel, number]
         {
+            // 0.9.189: a switch is never learned on a live key of a keyboard; and a message that is a switch of a
+            // device described in "MIDI hardware" puts the thing on that switch (its LED follows) - no second binding.
+            if (!learnedContinuous && midiPanel != nullptr)
+            {
+                const int keyboard = type == 0x90 ? midiPanel->keyboardPlaying(sourceIdentifier, channel, number) : -1;
+                juce::String told;
+                const bool onASwitch = keyboard < 0 && midiPanel->learnedOnGrid(sourceIdentifier, type, channel, number, learnedTarget, learnedToggle, told);
+                if (keyboard >= 0 || onASwitch)
+                {
+                    const juce::ScopedLock lock(midiButtonBindingLock);
+                    midiButtonBindings.erase(learnedTarget.toStdString());
+                }
+                if (keyboard >= 0)
+                {
+                    saveSettings();
+                    if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(1);
+                    CrashHandler::note("MIDI learn of " + learnedTarget + " refused: note " + juce::String(number) + " is a key of the keyboard of division " + juce::String(keyboard));
+                    queueNotice(juce::MessageBoxIconType::WarningIcon, "MIDI learn", "Not learned. " + MidiPanelHost::clashAdvice(keyboard, number));
+                    return;
+                }
+            }
             if (learnedContinuous) applyMidiSliderValue(learnedTarget, learnedValue);
             saveSettings();
             if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(1);
@@ -35924,7 +36047,7 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             {
                 if (isController)
                     actions.push_back({ target, true, false, false, true,
-                        controllerValue / 127.0f });
+                        binding.inverse ? 1.0f - controllerValue / 127.0f : controllerValue / 127.0f });   // 0.9.189: "Inverse MIDI value"
                 consumed = true;
                 continue;
             }
@@ -40630,14 +40753,15 @@ void MainComponent::showConfigurationEditor()
                 "On: a short hint comes up when the mouse rests on a control for a moment - never while you click, "
                 "turn the wheel or drag. Off: no hints at all (F1 over a control still opens its chapter of the manual).");
             // 0.9.167 (#367: a Launchpad S taught by MIDI learn stayed dark - nothing was ever sent back to it).
-            addCombo("MIDI learn: LEDs of the taught buttons", { "Launchpads  [default]", "Every device", "None" }, o.midiLearnLeds, [&o](int index)
+            // 0.9.189: on for every device (it was "Launchpads alone": a stop learned on any other console lit no LED).
+            addCombo("MIDI learn: LEDs of the taught buttons", { "On  [default]", "Off" }, o.midiLearnLeds == 2 ? 1 : 0, [&o](int index)
             {
-                o.midiLearnLeds = juce::jlimit(0, 2, index);
+                o.midiLearnLeds = index == 1 ? 2 : 1;
                 if (o.midiPanel != nullptr) o.midiPanel->devicesChanged();
                 o.saveSettings();
-            }, "A button taught by MIDI learn (right-click > MIDI learn) gets its state sent back to the device it came from. "
-               "A Novation Launchpad shows it as the pad's colour: full when on, dim when off. "
-               "Every device: any other controller gets the taught message back (on = 127, off = 0) - not for a keyboard that plays what it receives.");
+            }, "A button taught by MIDI learn (right-click > MIDI learn) gets its state sent back to the device it came from, by the "
+               "message it was taught with (on = 127, off = 0) - the LED over the button follows. A Novation Launchpad shows it as the "
+               "pad's colour. Off: for a device that would PLAY what it receives (a keyboard with a sound module behind it).");
             // 0.9.135 (the user: "musíme mít možnost ty první dvě řady úplně skrýt ... na nějaký checkbox v nastavení").
             addToggle("Hide the top rows", o.hideTopRows, [&o](bool state)
                 { o.hideTopRows = state; o.topRowsOut = false; o.topRowsPinned = false; o.saveSettings(); o.resized(); },

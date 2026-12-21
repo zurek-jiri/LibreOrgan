@@ -12,6 +12,53 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.189] - 2026-12-21
+
+A console of its own make (four manuals, 128 stop tabs with LEDs, pistons, swell pedals, a display) was set up with the
+program for the first time; this is what it showed.
+
+### Fixed
+- **Switches that were never learned ate keys of a keyboard.** "New positions: Notes both ways" gave every switch a
+  made-up note; the ones never learned kept it and took the four lowest keys of a pedal on the same channel. A switch
+  that holds nothing now takes no message at all, a switch whose note is a key of a keyboard is ignored and marked red,
+  and such a note is refused when it is learned - with what to do about it. The preset is gone: a console of its own
+  kind is learned.
+- **A stop learned by a right click on the console lit no LED** (only a Novation Launchpad got one). Every device gets
+  the LED of what was learned from it, by the taught message - also a device described in the window. Configuration
+  Editor > Console > "MIDI learn: LEDs of the taught buttons" is On / Off now.
+- **"What changed last" on a display showed every stop's on and off and never a swell pedal.** It shows what the
+  player moved last: a swell, the crescendo, the combination, the bank - whoever moved it.
+- **An archive (.rar) with a LibreOrgan configuration in it, dropped on the console or chosen in Load folder,** was
+  searched for a Hauptwerk definition alone; the organ is offered now (Load Configuration read it already).
+
+### Changed
+- **"MIDI panels" is "MIDI hardware".** A console is made of devices (a MIDI in and out each); a device has the tabs
+  Keyboards, Switches, Pedals and rollers, Text displays, Signals and colours.
+- **Switches stand in groups, as on the console** - the left jamb, the buttons under a manual, the general pistons. A
+  group has a name and says what it holds: the stops and tremulants of one division or several, the couplers of one
+  keyboard, the combinations in their order, functions. "Learn in a row" of a group ADDS a switch at every press.
+  "each press flips" is set once for a group. A switch dragged into another group keeps what it holds.
+- **A right-click learn on the console and the window are one thing.** When the message is a switch of a device, the
+  stop (coupler, tremulant, combination, Set ...) is put on that switch for this organ and its LED follows; what was
+  learned on no switch is listed in the window too, the swell pedals and sliders under "Pedals and rollers".
+- **The four ticks are gone** (names to the displays, status messages, DIN cable speed, clear first): all of it is
+  always on; the output is always paced to what a five-pin cable carries (LEDs first).
+- "Send everything again" is "Refresh LEDs and displays" and says what it did.
+- The kind of button used last in the right-click menu ("normal On/Off" or "toggle on each press") is remembered.
+
+### Added
+- **Keyboards are learned in the window too:** press the lowest key, then the highest - device, channel and compass.
+- **Inverse** for everything that is moved: a swell pedal that sends 127 when closed (the tick on "Pedals and
+  rollers", and "Inverse MIDI value" in the right-click menu of a swell bar or a slider).
+- **The signal for the amplifiers as a switch:** `note 5 99` (or cc, nrpn; raw hex as before) - on when everything is
+  ready, off before the end - with "Send ON now" and "Send OFF now".
+- "Blink it" lights a switch's LED; "Show the numbers on every display" makes each display read its own number; a
+  whole Tabula Magna gets its five extra displays by itself; the display item "Swell pedal moved last".
+
+### Not in this version
+- The signal for the amplifiers is not read from another organ program's settings yet; divisional combinations and a
+  "back to the hand registration" button do not exist.
+
 ## [0.9.188] - 2026-12-19
 
 ### Fixed

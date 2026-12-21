@@ -866,7 +866,7 @@ void MainComponent::mergeConfiguration(juce::var added, const juce::File& addedF
                 "windTargetMask", "bassOctaveLayout", "midiTranspose", "disableVelocity", "expressionMaxAttenuationDb", "expressionInertiaMs" })
                 if (addedItem.hasProperty(key)) baseItem->setProperty(key, addedItem.getProperty(key, juce::var()));
             if (addedMidi)
-                for (const auto& key : { "deviceIdentifier", "channel", "expressionDeviceIdentifier", "expressionChannel", "expressionController", "expressionMinimum", "expressionMaximum" })
+                for (const auto& key : { "deviceIdentifier", "channel", "expressionDeviceIdentifier", "expressionChannel", "expressionController", "expressionMinimum", "expressionMaximum", "expressionInverted" })
                     if (addedItem.hasProperty(key)) baseItem->setProperty(key, addedItem.getProperty(key, juce::var()));
             done.add(divisionName + ": division was empty - the added configuration's keys, " + (addedMidi ? "MIDI, " : "") + "wind and tremulant settings taken");
         }

@@ -9267,4 +9267,118 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   period of the input's end): for whole-sample layouts only (positions == nullptr: releases, struck sounds; the attack-join call
   untouched) the last window is a WHOLE window placed at outFrames - window, read within one period of inFrames - window at the
   place that continues the previous window (reference = previous + the real output gap), weights divided where two windows
-  overlap by less than a hop; copyParametersKey v11. Not coded, not run in the engine, not by ear.
+  overlap by less than a hop; copyParametersKey v11. Not coded, not run in the engine, not by ear.  0.9.188 (19 Dec 2026, his word "okamžitě kóduj a dej na gitHub! A žádné nové bugy!") = THAT PROPOSAL: wsolaResize with
+  positions == nullptr (`wholeSample`): `lastPos = outFrames - window`, a window that would start at or behind it is THE LAST,
+  put at lastPos (whole), reference = previous + (outPos - previousOut), `weight[]` summed and the output divided where it
+  exceeds 1; the attack-join call (positions given) is unchanged; copyParametersKey "v11". MEASURED (Principal test tree, keys
+  36 / 38 / 40 / 42 filled downwards): last 5 ms of the release 57-70 dB under the held tone's peak (0.9.187: 22-34, 0.9.181:
+  32-39), no burst above 3 kHz at the end, the release's first 40 ms as before; keys 90 / 94 / 96 (filled upwards) per 10 ms
+  identical to 0.9.187. Self-test 82 lines / 36 OK / 0 WRONG, kerneltest 0. THE SELF-TEST'S "release tails ... peak level" OF
+  THE 10-NOTE CHORD IS RANDOM: 0.37-0.50 in 14 earlier baselines, new build 0.684 / 0.424 / 0.317 in three runs, 0.9.187
+  again 0.446 - never read one run of it as a change. Commit 0d45167, tag v0.9.188 pushed; C:\LibreOrgan\LibreOrgan_0.9.188.exe
+  = the local build. NOT run: his NovaVes.json in the program, by ear, a wet set, a struck set (harpsichord), Linux / macOS.
+  The baked fill releases of package 003133 (made by 0.9.179) keep the older, weaker form of the fault until baked again.  21 Dec 2026, THE LOMNICE CONSOLE (custom "Magnus" console: 4 manuals, 128 stop tabs with LEDs that send presses only, pistons,
+  coupler buttons, 4 swells, crescendo roller, one Sowa display; MIDI through a Behringer UMC1820; his list of faults + "dej NAVRH"
+  - A DESIGN WAS GIVEN, NOTHING CODED, wait for his word; picture F:\temp\navrh13_midi_konzole.png by %TEMP%\mock_console13.py).
+  READ FROM F:\JUCE_PROJEKTY\LibreOrgan\Log_Lomnice\logs.zip (0.9.188; MidiPanels.json, midi.txt, settings.json, screenshots):
+  (1) THE FOUR LOWEST PEDAL KEYS: "New positions: Notes both ways, Count 40, First number 0, Channel 1 > Add them" (makePositions)
+  gave every position a MADE-UP message "note 1 0..39"; 11 were taught, positions 12-40 kept "note 1 11..39"; the pedal plays on
+  the same port, channel 1, compass 36-60 -> keys 36-39 = positions 37-40, eaten in positionInput ("an empty position", 162 times
+  in midi.txt). (2) READY SIGNAL: his amplifiers' relay wants NOTE ON channel 5 note 99 (what Hauptwerk on that computer sends; off
+  most likely the same note off - NOT verified); our field takes raw hex only and held "F0 7D 1B 26 01 F7" = status variable 38
+  again; no channel can be known by the program - it is typed. (3) "What changed last" is a by-product of what the panel SENDS:
+  lastChanged is set in sendPositions (every LED change = "Stop X on") and in sendValues only when the sent value differs - and
+  valueInput stores what the hardware said as "sent", so a pedal moved on the console never counts. (4) LEDs of buttons taught by
+  right-click: midiLearnLeds 0 = Launchpads only (the 0.9.167 default) - his UMC port got none. Also the same button was taught
+  twice (binding stop:1:Principal 8 on note 10 78 AND panel position 3 on note 10 78). (5) "Send everything again" WORKED (9 times
+  in the log, midi.txt shows 40 LED messages + every display text) - nothing visible changes when the hardware is already in that
+  state. (6) A .json inside a .rar is read by Load Configuration (loadConfigurationFromArchives) but NOT by a drop / Load folder
+  (loadIndexedIntoDivision ~25516 and ~2670 look for *.Organ_Hauptwerk_xml alone). (7) "toggle on each press" of the grid's learn
+  is a menu choice per learn; a panel position's "Sends presses only" tick is per position, default off.
+  THE DESIGN PROPOSED: one description of the hardware "Console" (was panel) with tabs Switches / Pedals and rollers / Displays /
+  Start-end signal + colours; a switch without a taught message has NO message; a switch that holds nothing passes its message on
+  (a keyboard key always plays) and a clash with a keyboard is said at the learn; right-click learn on the grid WRITES INTO the
+  console of that MIDI port (made by itself when none) as a switch fixed to that thing, LED back by the same message by default,
+  swell / crescendo learn the same into "Pedals and rollers"; "Each press flips" = one setting of the console; Inverse per pedal
+  (also in the right-click menu); "Teach my console..." wizard (press the stop tabs in a row, the combination buttons, move each
+  pedal - open position tells Inverse -, the display shows its address); Tabula preset adds its five widget displays 41-45 by
+  itself; ready / end signal = kind + channel + number (or raw hex) with Send now; "What changed last" = pedals, crescendo,
+  combination, bank (never stops) + a new item "Swell pedal moved last"; Status messages and DIN speed under "Advanced" with a
+  sentence each; a drop of a rar reads a .json in it.  SECOND ROUND THE SAME DAY (his answer to the first design; still NOTHING coded; picture F:\temp\navrh14_midi_hardware.png by
+  %TEMP%\mock_console14.py). HIS FACTS AND RULES: Magnus = left jamb 64 + right jamb 64 stop tabs (tremulants among the stops),
+  couplers UNDER EACH MANUAL for that manual, divisional pistons, general pistons, - / +, Set, general cancel, HR (back to the
+  hand registration), 9 rotary CC knobs for any function, 4 swells, crescendo roller, a Sowa display. My split "couplers and
+  tremulants" was nonsense: the GROUPS are the user's own (what stands together on his console). One console = SEVERAL MIDI devices
+  (keyboards with pistons + Tabula Magna left / right + Sowa displays). KEEP what exists (positions, pages, own order per organ,
+  roles free:division:n / free:couplers) and refine - never tear it down for new wishes. NO "Advanced" section; status messages
+  always on (no tick). The top-bar button "MIDI hardware" (not "MIDI panels"). The program LEARNS, the user teaches: every button
+  says "Learn", never "Teach". Keyboards learned there too (lowest + highest key = compass) as an alternative to the grid /
+  Divisions. Stops learnable PER DIVISION, a group's division(s) changeable afterwards, per organ; a stop learned on the grid onto
+  a switch of another division = that organ's own picture of the console. The ready signal must be READ FROM HAUPTWERK by the
+  program itself when Hauptwerk is there. They taught Principal twice BECAUSE the grid learn lit no LED. FACTS FOUND: handleMidiFrom
+  asks the panels first, then the learned bindings, then the keyboards, and a keyboard plays its compass alone - notes outside the
+  compass on the same channel are free for switches; the keyboard learn does not take the compass from keys. The log cannot show
+  a change of the panel's port (not logged): at the report the panel listened to "UMC1820 MIDI In" = the pedal's port, the last
+  3.6 minutes of the monitor have keys 36-39 eaten there; the "Channel" box beside "Add them" rules NEW positions only.
+  Hauptwerk keeps the system functions' MIDI in HauptwerkUserData\Config0-GeneralSettings\Config.Config_Hauptwerk_xml, table
+  ObjectType="SysFunctionSwitchInputOutput" (compact rows <o><a>id</a>...</o>, 1031 functions; on this computer NONE has more than
+  its id, so the field letters of an output note / channel and the id of "audio active" are NOT known yet - his Lomnice file
+  is needed). PROPOSED: groups (name, device, what it holds, each press flips, Learn in a row that ADDS switches); grid learn =
+  the stop is put on that switch for this organ (own order), an unknown message makes a switch in "Not learned as a group";
+  a switch on a live key of a keyboard is refused with the three cures; tabs Keyboards / Switches / Pedals and knobs / Displays /
+  Signals and colours; no ticks Status / DIN / Clear / Names (always on, output always paced); displays numbered by "Show the
+  numbers on every display"; divisional combinations and HR do not exist in the program (asked).  0.9.189 (21 Dec 2026, his word on the second design: "Tak to zatim udelej bez toho vsecko" = without the Lomnice Hauptwerk
+  file; LOCAL, not pushed - his word). HIS RULES OF THE DAY: the tab is "Pedals and rollers" (never "knobs"); a group = what
+  stands together on HIS console, one kind each - under a manual the couplers at the left and the combination buttons in the
+  middle are TWO groups; never tear the existing design down for new wishes; the program LEARNS (buttons say "Learn"); no
+  "Advanced" sections; status messages always on. WHAT IS IN: (1) MidiPanel.h: `Group {name, role, momentary}` in
+  `Panel::groups` (JSON "groups"; never empty), `Position::group` (JSON "group"); roles of a group / position besides the old
+  ones: "free:divisions:0,1" (stops, tremulants, noises of several divisions), "free:couplers:<n>" (couplers of the keyboard
+  that is PLAYED - Item::division of a coupler is its sourceManual now), group-only "pistons" (switch k = "piston:k") and
+  "functions" (`roleInGroup`). `appendPosition / erasePosition` keep EVERY organ's own order (the keys are pages x positions:
+  a slot added / taken per page; never push to / erase from panel.positions directly), `addGroup / removeGroup / setGroupRole
+  (clears the organs' own orders) / setGroupMomentary / moveToGroup`, `beginLearningGroup(panel, group)` = learningPosition
+  `learnAddBase + group`: every press ADDS a switch (a message that is a switch already is said, not doubled).
+  (2) A SWITCH NEVER TAKES A KEY: `updateTakes` (tick, after layout) -> `Panel::takes / clash` and `inputTakes` (under
+  inputLock, read by midiIn): a position that holds nothing, or whose note `keyboardPlaying(identifier, channel, note)` finds
+  on a keyboard (same device, channel, routed note inside the compass), takes NOTHING - the message goes on; such a note is
+  refused at a learn in the window (`learned()`) and at a right-click learn (processMidiButtonMessage's callAsync: the
+  binding erased, a WarningIcon notice with `clashAdvice`). A switch without a learned message sends no LED. The preset
+  "Notes both ways" is gone from the window (makePositions still knows index 2 for old tests). (3) RIGHT-CLICK LEARN AND THE
+  WINDOW: handleMidiFrom passes `learnPending` to `midiIn(..., learnElsewhere)` - while a learn waits no switch / pedal of a
+  device takes the message (FOUND BY THE TEST: the press operated what the switch held and the learn waited for ever);
+  `learnedOnGrid(identifier, type, channel, number, target, flips, told)`: the message is a switch of a device -> the stop /
+  transmission / coupler / tremulant / noise is put on it for this organ (setContent = the own order), a combination or
+  function becomes its role; the classic binding is erased. Else the classic binding stays; `sendLearnedLeds` serves EVERY
+  device now (midiLearnLeds 0 and 1 = on, 2 = off; Editor combo On / Off) and a device described in the window through its
+  own port (a message that is a switch's LED is left to the switch). `learnedViews()` lists the bindings for the window
+  (group "Learned by a right click on the console" on Switches, InfoRows on Pedals and rollers, with the swell pedals of
+  ManualConfig). `midiLearnFlips` (machine key): the kind of button used last is ticked in the menu. INVERSE:
+  `Value::inverse`, `MidiButtonBinding::inverse` ("Inverse MIDI value" menu item 10, setMidiBindingInverse),
+  `ManualConfig::expressionInverted` (+ MidiRouting; showSwellLearnMenu item 6). (4) `noteChanges()` (tick): lastChanged =
+  what the PLAYER moved last (swell, crescendo, bank, combination) read from the organ's state - no longer a by-product of
+  the LEDs sent; `lastSwell` = display item "swellMoved". (5) Signals: `signalMessages(text, on)` - "note 5 99" (cc, nrpn) =
+  a switch, on at ready and off at the end (end field empty), else raw hex; `sendSignalNow`; `blinkLed`;
+  `showDisplayNumbers` (addresses 1-100 read "Display N" for 6 s); a whole Tabula Magna preset adds displays 41-45;
+  status / pacing / clear-first always on (Panel flags forced true at load; the four ticks are gone). (6) Keyboards:
+  `beginKeyboardLearning(division)` -> midiIn hands the next two note-ons to `MainComponent::keyboardKeyLearned` (device +
+  channel + low key, then the compass = the DIVISION's compass: engine.setManualCompass + rebuildUI). (7) Dialog
+  (MidiPanelDialog.h, window "MIDI hardware", placeDialog "midiHardware" 1240 x 800, button text "MIDI hardware", manual
+  6.7 "MIDI hardware"): tabs Keyboards(4) / Switches(0) / Pedals and rollers(2) / Text displays(1) / Signals and colours(3);
+  Grid::arrange lays the groups out (heading: name + count, "holds: ... v" menu, tick "each press flips", "Learn in a
+  row", Rename, x - painted and hit-tested, acts through callAsync), a drag onto another group's room = moveToGroup; state
+  line = `told` for some seconds. (8) loadIndexedIntoDivision offers a .json found in a dropped / chosen rar first.
+  Hook acts added to ORGAN_TEST_MIDI_PANEL: learnkeyboard|<division>, addgroup|<name>|<role>, learngroup|<group>,
+  endlearn|0, signal|<1/0>, numbers|0, groups|0 (dump: message = holds, "(passes)", "(KEY)"). TEST: %TEMP%\midi0189\
+  make_panels.py <file> (the Lomnice case on the loop ports) + test_midi0162.ps1 -PanelsFile ... (THE PROGRAM SAVES INTO
+  THE TEST'S PANELS FILE: make it anew before every run). RUN against the mock on Rural: pedal learned 36-60 by two keys;
+  keys 36 / 38 on switches' notes PLAY ("Key 36 of division 0 lit"), the four switches "(passes) (KEY)" and red in the
+  picture; "Learn in a row" added note 10 81 and refused note 1 37 with the cure; right-click learn of TA - Principal 8 onto
+  that switch -> "MIDI learn on the grid: ... -> switch 7", next press lit it (99 51 7F back); signal "note 5 99": 94 63 7F
+  at ready and by Send now, 84 63 00 first at the quit; inverse swell: cc 127 -> "Swell I. 0 %" on the display, "What changed
+  last" = "Swell II. 31 %" then "Swell I. 0 %"; the five tabs pictured. NOT RUN: a real console, a real mouse (group
+  heading clicks, the holds menu, drags between groups, Rename, x), the keyboard Learn button by a click, "Blink it", "Show
+  the numbers", the rar-with-json offer, LEDs of classic bindings on a device with a panel, Inverse from the two menus,
+  Linux / macOS (not compiled). KNOWN, left: a switch marked "(KEY)" still holds its stop in the layout (the stop then has no
+  working switch until the clash is cured). NOT DONE (asked / proposed): the ready signal read from Hauptwerk's settings
+  (his Lomnice file needed), divisional combinations, HR.

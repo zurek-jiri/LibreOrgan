@@ -177,7 +177,7 @@ private:
     LeftOnlyTextButton guidedTourButton{ "Guided tour" };   // shown on a teaching organ only (0.8.206)
     LeftOnlyTextButton audioRoutingButton{ "Audio routing" };   // 0.9.79 (#236)
     LeftOnlyTextButton organCatalogButton{ "Organ catalog" };   // 0.9.145: the published organs, downloaded and loaded from the program
-    LeftOnlyTextButton midiPanelButton{ "MIDI panels" };        // 0.9.162: two-way MIDI - the hardware panels (MidiPanel.h)
+    LeftOnlyTextButton midiPanelButton{ "MIDI hardware" };        // 0.9.162: two-way MIDI - the hardware panels (MidiPanel.h)
     LeftOnlyTextButton messagesButton{ "Messages" };   // 0.9.39: shown while messages are unread (the top bar's bell; no timer of its own)
     void updateMessagesButton();   // caption from the count; the top bar laid out again only when the button comes or goes
     double compileDoneMs = 0.0;    // 0.9.39: when "Compiling the Stop List: done" was logged (the loader's release is timed against it)
@@ -187,7 +187,7 @@ private:
     UIScale::WheelGate wheelGate;             // 0.9.136: in a scrolling area the wheel scrolls; a slider takes it only when the mouse moved onto it and the page stands
     bool consoleGlow = false;   // 0.8.213: off by default (the user)
     bool tooltipsShown = true;  // 0.9.161: Configuration Editor > Console > "Tooltips ..." (machine key "tooltips")
-    int midiLearnLeds = 0;      // 0.9.167: the LEDs of buttons taught by MIDI learn - 0 Launchpads alone, 1 every device, 2 none (machine key "midiLearnLeds")
+    int midiLearnLeds = 0;      // the LEDs of buttons taught by MIDI learn (machine key "midiLearnLeds"): 2 = none; 0 and 1 = every device (0.9.189: 0 was "Launchpads alone" - a learned stop lit no LED on any other console)
     // 0.9.135: the top bar and the sliders' row hidden behind a tab at the top edge ("Hide the top rows"), and the
     // wish to have both in ONE row when they fit ("Top buttons and sliders in one row when they fit"). Machine keys.
     bool hideTopRows = false, topRowsInOneRow = false;
@@ -585,6 +585,7 @@ private:
         int expressionController = -1;
         int expressionMinimum = 127;
         int expressionMaximum = 0;
+        bool expressionInverted = false;   // 0.9.189: the swell pedal sends its highest value when CLOSED ("Inverse MIDI value")
         float expressionPosition = 1.0f;
         float expressionMaxAttenuationDb = 13.0f;
         float expressionInertiaMs = 300.0f;
@@ -1188,6 +1189,7 @@ private:
         int expressionController = -1;
         int expressionMinimum = 127;
         int expressionMaximum = 0;
+        bool expressionInverted = false;
     };
     std::array<MidiRouting, SamplerEngine::maxManuals> midiRouting;
     int midiRoutingManualCount = 2;
@@ -1615,8 +1617,17 @@ private:
         int number = 0;
         bool toggleBehaviour = false;
         bool continuous = false;
+        bool inverse = false;   // 0.9.189: a continuous controller that counts the other way (its highest value = the control's lowest)
         bool lastOn = false;
     };
+    // 0.9.189: "Each press flips" of the right-click learn is REMEMBERED (machine key "midiLearnFlips"): a console has
+    // one kind of switch - the user must not choose it again for every button.
+    bool midiLearnFlips = false;
+    // 0.9.189: a keyboard learned in "MIDI hardware" - the first key gives the device, the channel and the lowest
+    // key, the second the highest (the division's compass).
+    void keyboardKeyLearned(int division, int stage, const juce::String& identifier, int channel, int note);
+    int keyboardLearnLowKey = -1;
+    void setMidiBindingInverse(const juce::String& target, bool inverse);
     std::unordered_map<std::string, MidiButtonBinding> midiButtonBindings;
     juce::CriticalSection midiButtonBindingLock;
     juce::String pendingButtonLearnTarget;
