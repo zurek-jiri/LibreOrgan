@@ -58,5 +58,6 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 | [Frankfurt (Oder), Sauer op. 2025](frankfurt-oder-sauer-op-2025/README.md) | 4 | 53 | 15 GB | Dry, Direct, Diffuse, Rear | 2026-11-28 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20frankfurt-oder-sauer-op-2025&organ=frankfurt-oder-sauer-op-2025&name=frankfurt-oder-sauer-op-2025) |
 | [Bellevue, Casavant](bellevue-casavant/README.md) | 4 | 76 | 6.2 GB | Front, Rear | 2026-11-28 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20bellevue-casavant&organ=bellevue-casavant&name=bellevue-casavant) |
 | [Caen, St. Etienne, Cavaillé-Coll](caen-st-etienne-cavaill-coll/README.md) | 4 | 56 | 6.3 GB | Front, Rear | 2026-11-27 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20caen-st-etienne-cavaill-coll&organ=caen-st-etienne-cavaill-coll&name=caen-st-etienne-cavaill-coll) |
+| [Krzeszow, Engler](krzeszow-engler-organ/README.md) | 4 | 52 | 4.3 GB | Front, Rear | 2026-12-21 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20krzeszow-engler-organ&organ=krzeszow-engler-organ&name=krzeszow-engler-organ) |
 
-32 configuration(s).
+33 configuration(s).

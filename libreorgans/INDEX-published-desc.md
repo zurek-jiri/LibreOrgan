@@ -28,6 +28,7 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 
 | Organ [▲](INDEX.md)[▼](INDEX-organ-desc.md) | Divisions [▲](INDEX-divisions-asc.md)[▼](INDEX-divisions-desc.md) | Stops [▲](INDEX-stops-asc.md)[▼](INDEX-stops-desc.md) | RAM [▲](INDEX-ram-asc.md)[▼](INDEX-ram-desc.md) | Routes [▲](INDEX-routes-asc.md)[▼](INDEX-routes-desc.md) | Published [▲](INDEX-published-asc.md)▼ | Remove |
 |---|---:|---:|---:|---|---|---|
+| [Krzeszow, Engler](krzeszow-engler-organ/README.md) | 4 | 52 | 4.3 GB | Front, Rear | 2026-12-21 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20krzeszow-engler-organ&organ=krzeszow-engler-organ&name=krzeszow-engler-organ) |
 | [Altenbruch, Klapmeyer](altenbruch-klapmeyer-organ/README.md) | 4 | 37 | 2.7 GB | default | 2026-11-28 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20altenbruch-klapmeyer-organ&organ=altenbruch-klapmeyer-organ&name=altenbruch-klapmeyer-organ) |
 | [Arnstadt, Wender (Bach Organ)](arnstadt-wender-bach-organ/README.md) | 3 | 21 | 6.6 GB | Diffuse, Direct, Distant, Rear | 2026-11-28 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20arnstadt-wender-bach-organ&organ=arnstadt-wender-bach-organ&name=arnstadt-wender-bach-organ) |
 | [Ashton, Albion Church, Lewis](ashton-albion-church-lewis-organ/README.md) | 5 | 48 | 13 GB | Diffuse, Direct, Distant, Rear | 2026-11-28 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20ashton-albion-church-lewis-organ&organ=ashton-albion-church-lewis-organ&name=ashton-albion-church-lewis-organ) |
@@ -59,4 +60,4 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 | [Cembalo Mietke Model](cembalo-mietke-model/README.md) | 3 | 4 | 0.9 GB | default | 2026-11-03 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20cembalo-mietke-model&organ=cembalo-mietke-model&name=cembalo-mietke-model) |
 | [Cembalo Ruckers Model](cembalo-ruckers-model/README.md) | 3 | 4 | 1.0 GB | default | 2026-11-03 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20cembalo-ruckers-model&organ=cembalo-ruckers-model&name=cembalo-ruckers-model) |
 
-32 configuration(s).
+33 configuration(s).
