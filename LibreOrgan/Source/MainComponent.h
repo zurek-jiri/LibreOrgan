@@ -263,6 +263,7 @@ private:
     bool isNoiseButtonName(const juce::String& name) const;       // one of the noises' buttons (the Stop List marks its row "Noise")
     juce::DynamicObject* noiseUnitObject(const juce::String& key, bool create);
     float noiseUnitGain(const juce::String& key, const juce::String& perspective) const;
+    int setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told);   // 0.9.197
     void applyNoiseGains();
     void noiseButtonVolumesCheck();
     double noiseButtonVolumesSeen = -1.0;

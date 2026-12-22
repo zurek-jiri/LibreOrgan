@@ -19275,6 +19275,7 @@ void MainComponent::applyHauptwerkVoicing(std::shared_ptr<HauptwerkOdf> odf, con
     // perspectives), the rest to the pipes.
     int voicedStops = 0, voicedNotes = 0, partialStops = 0;
     juce::StringArray routeVolumesSet;
+    juce::String noiseLevelsSet;
     {
         auto medianOf = [](std::vector<float> values)
         {
@@ -19345,6 +19346,9 @@ void MainComponent::applyHauptwerkVoicing(std::shared_ptr<HauptwerkOdf> odf, con
             engine.setPerspectiveVolumeDb(manual, perspective, db);
             routeVolumesSet.add((manual == 0 ? juce::String("P.") : romanNumeral(manual) + ".") + " / " + perspective + " " + juce::String(db, 1) + " dB");
         }
+        // 0.9.197: the noises' levels of the definition, against those route volumes (each noise plays through one)
+        if (setNoiseLevelsFromDefinition(routeDb, noiseLevelsSet) > 0)
+            CrashHandler::note("Hauptwerk import: the noises' levels of the definition set as each noise's volume per perspective (less its route's volume) - " + noiseLevelsSet);
     }
     // The compass of every stop (0.8.128): the keys the definition's StopRank
     // rows give it (a Cornet from c1 up) - the keys of the division outside
@@ -19432,6 +19436,9 @@ void MainComponent::applyHauptwerkVoicing(std::shared_ptr<HauptwerkOdf> odf, con
     juce::String text;
     text << "\nVoicing: " << voicedStops << " stop(s) with the Hauptwerk pipe levels in three steps - the median of a division's perspective as that route's volume ("
          << routeVolumesSet.joinIntoString(", ") << "), the median of the rest as the stop's volume, the remainder per pipe.";
+    if (noiseLevelsSet.isNotEmpty())
+        text << "\nNoises: the level the definition gives every noise sample, less the volume of the route it plays through, is each noise's volume per perspective (the Noises window) - "
+             << noiseLevelsSet << ".";
     if (compassStops > 0)
         text << "\nCompass: " << compassStops << " stop(s) play fewer keys than their division in the definition (a Cornet from c1 up): "
              << compassKeys << " key(s) switched off in their voicing, no filled pipes for them.";
@@ -19518,7 +19525,21 @@ void MainComponent::startRetune(bool write)
     // before the run and the whole file saved anew after it. A write run saves the organ beside it under another
     // name (below); the loaded file stays byte for byte what it was - and, with its old fingerprints, it is the
     // configuration of the files from BEFORE the run (the backup), no longer of the folders written here.
-    options.bake = write && std::getenv("ORGAN_RETUNE_BAKE") != nullptr;
+    // 0.9.197 ORGAN_RETUNE_PERSPECTIVES=1 ("--retune-perspectives[-write]"): only the files of a pipe that stand
+    // off its other perspectives are resampled to them (ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>, 0.25); every other
+    // file stays as it is, nothing is filled or baked, and NO configuration is written (the organ's file names its
+    // folders, and those do not change).
+    options.perspectives = std::getenv("ORGAN_RETUNE_PERSPECTIVES") != nullptr;
+    if (const char* env = std::getenv("ORGAN_RETUNE_PERSPECTIVE_CENTS")) options.perspectiveCents = juce::jlimit(0.02, 50.0, juce::String(env).getDoubleValue());
+    // 0.9.199 ORGAN_RETUNE_LAYERS=1 ("--retune-perspectives-layers[-write]"): the velocity layers of a key and the
+    // releases brought to the key's plain file; ORGAN_RETUNE_CHUNK_CENTS=<cents> (0.1): from where on the smpl chunk
+    // is set by the sound.
+    options.alignLayers = options.perspectives && std::getenv("ORGAN_RETUNE_LAYERS") != nullptr;
+    if (const char* env = std::getenv("ORGAN_RETUNE_CHUNK_CENTS")) options.chunkCents = juce::jlimit(0.01, 50.0, juce::String(env).getDoubleValue());
+    if (options.perspectives)
+        CrashHandler::note("Retune: the perspectives of every pipe to one pitch - a file is moved when it stands " + juce::String(options.perspectiveCents, 2)
+            + " cent or more from where most perspectives of its pipe stand; every other file stays as it is");
+    options.bake = write && !options.perspectives && std::getenv("ORGAN_RETUNE_BAKE") != nullptr;
     bool midi = false;
     if (currentConfigurationFile.existsAsFile())
         midi = (bool)juce::JSON::parse(currentConfigurationFile.loadFileAsString()).getProperty("containsMidiMappings", false);
@@ -19528,7 +19549,8 @@ void MainComponent::startRetune(bool write)
     struct Job final : public juce::ThreadWithProgressWindow
     {
         Job(SamplerEngine& e, SamplerEngine::RetunePlan p, SamplerEngine::RetuneOptions o, juce::Component* over)
-            : juce::ThreadWithProgressWindow(o.write ? "Retuning the sample folders" : "Retuning the sample folders - dry run, no file is touched", true, true, 60000, "Cancel", over),
+            : juce::ThreadWithProgressWindow(juce::String(o.perspectives ? "Perspectives of every pipe to one pitch" : "Retuning the sample folders")
+                    + (o.write ? "" : " - dry run, no file is touched"), true, true, 60000, "Cancel", over),
               engine(e), plan(std::move(p)), options(std::move(o)) {}
         void run() override
         {
@@ -19556,7 +19578,15 @@ void MainComponent::startRetune(bool write)
         if (safeThis == nullptr) return;
         const auto& result = job->result;
         const auto report = job->options.reportFolder;
+        const bool perspectives = job->options.perspectives;
         juce::String summary;
+        if (perspectives)
+            summary << (write ? "Written: " : "Dry run (no file touched): ") << result.pipesCompared << " pipe(s) compared in their perspectives (" << result.filesMeasured << " files measured): "
+                    << result.attacks << " file(s) resampled to their pipe's other perspectives with " << result.releases << " release(s), " << result.chunksOnly
+                    << " given the smpl chunk alone, " << result.unchanged << " stay as they are; " << result.uncertain << " pipe(s) not measured surely and left; loops " << result.loops << " ("
+                    << result.loopsRounded << " rounded, " << result.loopsLost << " lost, " << result.loopsWorse << " worse), " << result.repaired << " over(s) repaired, " << result.failed << " FAILED"
+                    << (result.cancelled ? " - CANCELLED before the end" : "") << "; " << juce::String((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 1) << " s";
+        else
         summary << (write ? "Written: " : "Dry run (no file touched): ") << result.attacks << " attack file(s) and " << result.releases << " release(s) resampled, " << result.unchanged
                 << " at their pitch already, " << result.fills << " file(s) of filled pipes with " << result.fillReleases << " release(s); loops " << result.loops << " ("
                 << result.loopsRounded << " rounded, " << result.loopsLost << " lost, " << result.loopsWorse << " worse), " << result.withoutLoop << " file(s) without a loop, "
@@ -19564,7 +19594,7 @@ void MainComponent::startRetune(bool write)
                 << (result.cancelled ? " - CANCELLED before the end" : "") << "; " << juce::String((juce::Time::getMillisecondCounterHiRes() - startedMs) / 1000.0, 1) << " s";
         CrashHandler::note("Retune: " + summary + "; report in " + report.getFullPathName());
         juce::String savedAs;
-        if (write && !result.cancelled && loadedConfiguration.existsAsFile())
+        if (write && !perspectives && !result.cancelled && loadedConfiguration.existsAsFile())
         {
             // The organ saved under ANOTHER name beside the configuration that was loaded: the fingerprints of the
             // folders as they are on the disk now and, when the voicing went into the files, those values at zero
@@ -41987,11 +42017,110 @@ juce::var MainComponent::noisesVarFromPlan(const HauptwerkOdf::Plan& plan, const
         fields.add(p.followsCouplers ? "1" : "0");
         fields.add(noiseFilesText(p.files, plan.libraryRoot));
         fields.add(noiseFilesText(p.releaseFiles, plan.libraryRoot));
+        fields.add("abs");   // 0.9.197: the level is the definition's own - not yet set against the route volumes (setNoiseLevelsFromDefinition)
         sounds.add(fields.joinIntoString("\t"));
     }
     noises->setProperty("sounds", sounds);
     noises->setProperty("buttons", juce::var(buttons.get()));
     return juce::var(noises.get());
+}
+
+// 0.9.197 THE LEVELS OF THE NOISES AS THE DEFINITION HAS THEM (the user, 22 Dec 2026: "vsechny Noises maji dB 0. To
+// je spatne! ... pro kazdy sum a jeho perspektivu nastavis spravne dB podle HW ODF. Napr. Leens ... varhannikova
+// perspektiva je jinak"). What was wrong: a definition gives every noise sample its own level (Leens: Organist
+// +10 dB, the others 0) and the import kept it - hidden in the sound's line, the Noises window showing 0 dB - but a
+// noise plays through the ROUTE of its division and perspective, whose volume the import sets from the PIPES (the
+// median of their levels there: Leens Organist +6 dB, Diffuse -3 dB), so the route's volume came on top: the
+// Organist's key noise at +16 dB instead of +10, the others at -3 instead of 0.
+// Now, once the route volumes are set (applyHauptwerkVoicing): what a noise needs beside its route is its level in
+// the definition less the route's volume; the middle value over the sounds of one noise (a unit of the Noises
+// window) in one perspective becomes that perspective's volume of the noise - the bar of the Noises window - and
+// what is left stays with the sound. Only the sounds marked "abs" (fresh from a definition) are taken, each once.
+int MainComponent::setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told)
+{
+    auto* model = noisesVar.getDynamicObject();
+    if (model == nullptr) return 0;
+    auto* sounds = model->getProperty("sounds").getArray();
+    if (sounds == nullptr) return 0;
+    std::map<juce::String, int> divisionOfButton;
+    if (auto* buttons = model->getProperty("buttons").getDynamicObject())
+        for (const auto& prop : buttons->getProperties())
+            divisionOfButton[prop.value.getProperty("name", "").toString().trim().toLowerCase()] = (int)prop.value.getProperty("division", -1);
+    auto routeOf = [&routeDb](int division, const juce::String& perspective, float& db)
+    {
+        const auto name = perspective.isEmpty() ? juce::String("default") : perspective;
+        float sum = 0.0f;
+        int count = 0;
+        for (const auto& [key, value] : routeDb)
+        {
+            if (!key.second.equalsIgnoreCase(name)) continue;
+            if (key.first == division) { db = value; return true; }
+            sum += value; ++count;
+        }
+        if (count == 0) return false;
+        db = sum / (float)count;   // a noise that sounds where its button is (a coupler, a free drawknob): the divisions' mean
+        return true;
+    };
+    struct Taken { int index = 0; double wanted = 0.0; };
+    std::map<std::pair<juce::String, juce::String>, std::vector<Taken>> groups;   // (unit, perspective) -> its fresh sounds
+    for (int i = 0; i < sounds->size(); ++i)
+    {
+        auto fields = juce::StringArray::fromTokens(sounds->getReference(i).toString(), "\t", "");
+        if (fields.size() < 11 || fields[10] != "abs") continue;
+        int division = fields[4].getIntValue();
+        if (division < 0 && fields[0] == "button")
+            if (const auto found = divisionOfButton.find(fields[2].trim().toLowerCase()); found != divisionOfButton.end()) division = found->second;
+        float route = 0.0f;
+        routeOf(division, fields[3], route);
+        groups[{ noiseUnitKey(fields), fields[3] }].push_back({ i, (double)fields[6].getFloatValue() - (double)route });
+    }
+    if (groups.empty()) return 0;
+    int soundsSet = 0;
+    juce::StringArray examples;
+    for (auto& [key, list] : groups)
+    {
+        const auto& [unitKey, perspective] = key;
+        std::vector<double> values;
+        for (const auto& t : list) values.push_back(t.wanted);
+        std::sort(values.begin(), values.end());
+        double middle = values.size() % 2 == 1 ? values[values.size() / 2] : 0.5 * (values[values.size() / 2 - 1] + values[values.size() / 2]);
+        middle = juce::jlimit(-30.0, 12.0, std::round(middle * 2.0) / 2.0);   // the steps and the range of the Noises window's bar; the rest stays with the sounds
+        // a perspective of the noise that has its volume already (a merge into a loaded organ) keeps it
+        auto* unit = noiseUnitObject(unitKey, true);
+        if (unit == nullptr) continue;
+        if (!unit->getProperty("perspectives").isArray()) unit->setProperty("perspectives", juce::Array<juce::var>());
+        auto* entries = unit->getProperty("perspectives").getArray();
+        juce::DynamicObject* entry = nullptr;
+        for (auto& p : *entries)
+            if (p.getProperty("name", "").toString().equalsIgnoreCase(perspective)) entry = p.getDynamicObject();
+        if (entry != nullptr && entry->hasProperty("db") && entry->hasProperty("byDefinition")) middle = (double)entry->getProperty("db");
+        else
+        {
+            if (entry == nullptr)
+            {
+                juce::DynamicObject::Ptr fresh = new juce::DynamicObject();
+                fresh->setProperty("name", perspective);
+                entries->add(juce::var(fresh.get()));
+                entry = fresh.get();
+            }
+            entry->setProperty("db", middle);
+            entry->setProperty("byDefinition", true);
+            if (examples.size() < 8) examples.add(unitKey + " / " + (perspective.isEmpty() ? juce::String("default") : perspective) + " " + (middle >= 0.0 ? "+" : "") + juce::String(middle, 1) + " dB");
+        }
+        for (const auto& t : list)
+        {
+            auto fields = juce::StringArray::fromTokens(sounds->getReference(t.index).toString(), "\t", "");
+            fields.set(6, juce::String(t.wanted - middle, 2));
+            fields.remove(10);
+            sounds->set(t.index, fields.joinIntoString("\t"));
+            ++soundsSet;
+        }
+    }
+    told = juce::String(soundsSet) + " noise sound(s) in " + juce::String((int)groups.size()) + " noise-and-perspective pair(s)" + (examples.isEmpty() ? juce::String() : ": " + examples.joinIntoString(", "))
+        + ((int)groups.size() > examples.size() ? ", ..." : "");
+    ++noisesVersionWanted;      // the sounds' own levels changed: the engine reads the noises anew
+    applyNoiseGains();
+    return soundsSet;
 }
 
 juce::File MainComponent::libraryRootOnThisComputer() const

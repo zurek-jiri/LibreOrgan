@@ -1735,6 +1735,9 @@ static const char* const kManualText_part8 =
     "  noises have no perspectives): the folder with the number of its files\n"
     "  (\"+1\" = one more folder), the switch of this perspective of the noise\n"
     "  (on, off, its files taken out) and its volume on top of the noise's.\n"
+    "  An organ made from a Hauptwerk definition comes with these volumes set: the\n"
+    "  level the definition gives the noise in that perspective, less the volume\n"
+    "  of the route it plays through.\n"
     "  White = it sounds, dimmed = its perspective is not loaded or it is switched\n"
     "  off, orange = not found on this computer. The switch after a perspective's\n"
     "  name sets that perspective of every noise.\n"
@@ -1815,11 +1818,11 @@ static const char* const kManualText_part8 =
     "  cross removes a keyboard. Notes outside a division's compass stay free for\n"
     "  switches on the same channel.\n"
     "\n"
+    ;
+static const char* const kManualText_part9 =
     "**Mark what the switches hold.** Drag the mouse over any switches - in any\n"
     "shape; Shift adds, a click takes one - release, and choose: the stops and\n"
     "tremulant of a division, the couplers of a keyboard, the combinations 0, 1,\n"
-    ;
-static const char* const kManualText_part9 =
     "2 ... (or going on after the ones the device has), the\n"
     "[divisional combinations](#divisional-combinations) of a division, the\n"
     "functions (Set, Cancel, <<, >>, the bank, Tutti, the pages, HR), tremulants,\n"
@@ -2017,11 +2020,11 @@ static const char* const kManualText_part9 =
     "replaced. *Empty the cache*, *Remove them* (the files of stops not loaded\n"
     "now) and *Choose...* (another folder, the files moved there) are in the same\n"
     "section.\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "---\n"
     "\n"
-    ;
-static const char* const kManualText_part10 =
     "# 8. Configuration Editor reference\n"
     "\n"
     "*Configuration Editor* (top bar) holds every setting in one scrolling dialog:\n"
@@ -2219,11 +2222,11 @@ static const char* const kManualText_part10 =
     "100 %, default 100). Shorter releases free polyphony sooner and dry a wet set.\n"
     "\n"
     "### Release played from\n"
+    ;
+static const char* const kManualText_part11 =
     "\n"
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
-    ;
-static const char* const kManualText_part11 =
     "than the setting is not played at all - the key ends with the sustain fade\n"
     "alone. Heard at once.\n"
     "\n"
@@ -2421,11 +2424,11 @@ static const char* const kManualText_part11 =
     "\n"
     "### Pipe coupling: pipes left untouched\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "The share of starting pipes the coupling passes over - they keep the detune they\n"
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
     "organ.\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "### Pipe coupling: farthest pitch offset to pull\n"
     "\n"
@@ -2623,11 +2626,11 @@ static const char* const kManualText_part12 =
     "\n"
     "### Combinations hold the swell positions\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "Off by default. On: a combination also stores and recalls the position of\n"
     "every division's swell.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Combinations hold the tremulants' rate and depth\n"
     "\n"
     "Off by default. On: a combination also stores and recalls the rate and the\n"
@@ -2825,11 +2828,11 @@ static const char* const kManualText_part13 =
     "\n"
     "### Bass octave layout\n"
     "\n"
+    ;
+static const char* const kManualText_part14 =
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "### Bass octave layout follows MIDI transposition\n"
     "\n"
     "Off: the layout sits on the keys MIDI 36 to 44 as the keyboard sends them.\n"
@@ -3027,11 +3030,11 @@ static const char* const kManualText_part14 =
     "\n"
     "What the program has to tell after an action - a tree found, folders\n"
     "replaced, what a merge did, what the load left out - no longer interrupts\n"
+    ;
+static const char* const kManualText_part15 =
     "you with a box: the texts are collected quietly under **Messages** in the\n"
     "*About & licences...* window (the entry above the manual), and a button\n"
     "*Messages: N new* in the top bar opens that entry while some are unread. Questions,\n"
-    ;
-static const char* const kManualText_part15 =
     "warnings and the polyphony report still come as boxes.\n"
     "\n"
     "## 9.2 The activity log\n"
@@ -3229,11 +3232,11 @@ static const char* const kManualText_part15 =
     "\"Principal32\" when \"Re_\" is the Rear prefix; a division mark like \"Ped_\"\n"
     "stays); the Hauptwerk stop name becomes the alias, without its footage (the\n"
     "caption's footage is the sounding one). A configuration whose rows an older\n"
+    ;
+static const char* const kManualText_part16 =
     "import named with the prefix is renamed the same way when it loads, every\n"
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
     "Messages says so, and Save Configuration keeps the new names. A capital follows a division mark\n"
-    ;
-static const char* const kManualText_part16 =
     "(\"P. Trombone 16\", \"G.O. Trompette 8\", \"ped subbass\" -> \"Ped Subbass\").\n"
     "Transpositions come from the definition's pipe notes against the file names\n"
     "(\"024\" on key 36 gives -12). The configuration goes into the LibreOrgans\n"
@@ -3431,11 +3434,11 @@ static const char* const kManualText_part16 =
     "\n"
     "The program keeps its own index of every archive you choose (a walk of the\n"
     "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
+    ;
+static const char* const kManualText_part17 =
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
     "is read straight from the volumes; a packed one is unpacked from its own\n"
-    ;
-static const char* const kManualText_part17 =
     "bytes alone, so the loader reads files in parallel (100-120 MB/s per thread\n"
     "packed, 1 GB/s stored); a solid archive is read in sequence. RAR 4 and RAR 5,\n"
     "multi-volume sets (.partNN, .r00), recovery records, unicode names;\n"
@@ -3536,6 +3539,10 @@ static const char* const kManualText_part17 =
     "  is on), a delayed one has silence before it, both by the value as set\n"
     "  (a filled pipe takes its own key's). For files that\n"
     "  are to sound right outside LibreOrgan Sampler.\n"
+    "- `LibreOrgan.exe --retune-perspectives \"<configuration>\"` (a dry run) and\n"
+    "  `--retune-perspectives-write \"<configuration>\"` - another job, see\n"
+    "  [The perspectives of a pipe brought to one pitch](#the-perspectives-of-a-pipe-brought-to-one-pitch)\n"
+    "  below.\n"
     "\n"
     "The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder\n"
     "`Retune` beside `settings.json`. Look at the dry run first.\n"
@@ -3575,6 +3582,54 @@ static const char* const kManualText_part17 =
     "  measures the pitch from the sound); a file whose pitch cannot be measured\n"
     "  goes by what its neighbours are moved by. All of them are listed.\n"
     "- The configuration is saved at the end, so that it knows its folders again.\n"
+    "\n"
+    "### The perspectives of a pipe brought to one pitch\n"
+    "\n"
+    "`LibreOrgan.exe --retune-perspectives \"<configuration>\"` (a dry run) and\n"
+    "`--retune-perspectives-write \"<configuration>\"`. Nothing is brought to\n"
+    "440 Hz, nothing is filled, no configuration is written. The files of one pipe\n"
+    "in the perspectives of its stop - the same file name in each perspective's\n"
+    "folder - are measured against each other, and **only a file that stands off\n"
+    "the others is written**: resampled to where most perspectives of the pipe\n"
+    "stand (its loops carried along, its releases by the same ratio). Every\n"
+    "perspective of a pipe ends with the same smpl chunk. A file whose sound\n"
+    "agrees but whose chunk says something else gets the chunk alone. Every other\n"
+    "file stays as it is, byte for byte.\n"
+    "\n"
+    "- **The measure** is several measures taken together. Single harmonics are\n"
+    "  cut out of the held tone by a steep band-pass 1.2 semitones wide that\n"
+    "  shifts no phase, and each is measured by its period (the band compared with\n"
+    "  itself many periods later). The harmonics taken are the ones the program\n"
+    "  finds sounding: from\n"
+    "  the lowest harmonic of the pipe's pitch that really sounds upwards, up to\n"
+    "  eight steady ones; their mean is the result, a harmonic beside which\n"
+    "  another pipe stands falls out. Beside them the single lines of the spectrum\n"
+    "  of one file are laid on the lines of the other. Where the two agree, the\n"
+    "  mean of both; where they contradict each other, the period of the whole\n"
+    "  sound says which one. A harmonic is one sine of one pipe, so a mixture or a\n"
+    "  cornet is measured as any other stop, each of its layers (the recorded and\n"
+    "  the resynthesised files) by itself. A deep pipe measured by its fundamental\n"
+    "  alone is moved only when it stands off by more than that can tell.\n"
+    "- **The limit** is a quarter of a cent\n"
+    "  (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).\n"
+    "- **The smpl chunk by the sound.** Where the chunk of a pipe stands a tenth of\n"
+    "  a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the\n"
+    "  sound, the same in every perspective; the releases' chunks keep their\n"
+    "  distance to it. The sound is measured in the chunk's own terms: a chunk\n"
+    "  that names the lowest sounding rank of a mixture goes on naming that rank,\n"
+    "  one that names the 8' of the key goes on naming the 8'. The lowest\n"
+    "  harmonic that sounds decides.\n"
+    "- **`--retune-perspectives-layers`** (and `-layers-write`) also brings the\n"
+    "  velocity layers of a key to its plain file - in a fine-tuned mixture the\n"
+    "  resynthesised one, which is always the reference: every layer is moved, all\n"
+    "  its perspectives alike, so that the lowest harmonic that sounds in the\n"
+    "  plain file stands at the same place in it. The releases of such a key go\n"
+    "  exactly as the recorded layer and take the plain file's chunk. Without the\n"
+    "  switch every layer keeps its own tuning.\n"
+    "- **Without a majority** (two perspectives that differ, or two against two)\n"
+    "  the report lists the pipe and says which place was taken - read these in\n"
+    "  the dry run.\n"
+    "- Recordings with a tremulant are left as they are.\n"
     "\n"
     ;
 static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15, kManualText_part16, kManualText_part17 };

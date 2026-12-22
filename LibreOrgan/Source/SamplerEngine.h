@@ -1528,6 +1528,19 @@ public:
                                                 // that merely stood sharp of the flues on the day is no celeste)
         juce::StringArray leaveStops;           // parts of stop or folder names: these folders are left wholly as they are
                                                 // (the user works on them himself) - not retuned, not filled
+        // 0.9.197 "--retune-perspectives": nothing is brought to 440 Hz and nothing is filled or baked. The files of
+        // one pipe in the perspectives of its stop (the same file name in each perspective's folder) are measured
+        // against each other; a file that stands off the others by perspectiveCents or more is resampled to them
+        // (its releases by the same ratio) and takes their smpl chunk. EVERY OTHER FILE STAYS AS IT IS (the user).
+        bool perspectives = false;
+        double perspectiveCents = 0.25;
+        // 0.9.199: the smpl chunk is set by the SOUND when it stands chunkCents or more off it (in the chunk's own
+        // terms: a chunk that names the lowest sounding harmonic of a mixture goes on naming that), the same chunk
+        // in every perspective of the pipe. alignLayers ("--retune-perspectives-layers"): the velocity layers of a
+        // key and the releases are brought to its plain file - the resynthesised one of a fine-tuned mixture - by
+        // the lowest harmonic that sounds; without it every layer keeps its own tuning.
+        double chunkCents = 0.1;
+        bool alignLayers = false;
     };
     struct RetuneResult
     {
@@ -1535,11 +1548,16 @@ public:
         int loops = 0, loopsRounded = 0, loopsLost = 0, loopsWorse = 0, withoutLoop = 0;
         int repaired = 0, skipped = 0, failed = 0;
         int baked = 0;                          // files (attacks, releases, filled pipes) that took the voicing in (0.9.172)
+        // 0.9.197 the perspectives' run: pipes compared (a file name in the perspectives of one stop), files measured,
+        // files whose smpl chunk alone was set, pipes left because the measures did not agree
+        int pipesCompared = 0, filesMeasured = 0, chunksOnly = 0, uncertain = 0;
+        int chunksBySound = 0, layersAligned = 0, releasesAligned = 0;     // 0.9.199
         bool cancelled = false;
         juce::String text;                      // the summary (also retune.txt of the report folder)
     };
     RetunePlan makeRetunePlan();
     RetuneResult runRetune(const RetunePlan& plan, const RetuneOptions& options, const std::function<bool(double, const juce::String&)>& progress);
+    RetuneResult runPerspectiveRetune(const RetunePlan& plan, const RetuneOptions& options, const std::function<bool(double, const juce::String&)>& progress);   // 0.9.197, called by runRetune
     // Renders a synthetic signal through the scalar and every SIMD kernel of
     // this CPU, reports the largest difference, and benchmarks the kernel;
     // used by --selftest and --kerneltest.

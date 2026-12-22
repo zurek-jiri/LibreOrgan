@@ -12,6 +12,75 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.200] - 2026-12-22
+
+### Changed
+- The manual's section "The perspectives of a pipe brought to one pitch" and the comments of the retune's source:
+  wording only. Nothing in the program's behaviour changed.
+
+## [0.9.199] - 2026-12-22
+
+### Changed
+- **`--retune-perspectives`: several measures of every pipe, taken together.** All the harmonics that sound are cut out
+  and measured (eight steady ones at the most; 0.9.198: three, the middle one taken) and their mean is taken - a
+  harmonic beside which another pipe or a hum line stands falls out, each counts by the square of its frequency.
+  Beside them the single lines of the spectrum are laid on each other in every pipe, a measure made another way. Where
+  the two agree within what they can tell, the mean of both by their certainty is the result; where they contradict
+  each other the period of the whole sound says which one. A file is moved when it stands a quarter of a cent or more
+  off - and more than three times what its measure can tell (a deep pipe measured by its fundamental alone).
+- **The smpl chunk is set by the sound** where it stands a tenth of a cent or more off it - the same chunk in every
+  perspective of the pipe, the releases' chunks keeping their distance to it. The pitch is measured **in the chunk's
+  own terms**: the harmonics are numbered against what the chunk names, so a chunk that names the lowest sounding
+  rank of a mixture goes on naming that rank and a chunk that names the 8' of the key goes on naming the 8' - it is
+  never "corrected" by an octave, a twelfth or a tenth. The lowest harmonic that sounds decides; its own overtones
+  (those that stand with it within half a cent) are taken into the mean with it.
+
+### Added
+- **`--retune-perspectives-layers "<configuration>"` (dry run) and `--retune-perspectives-layers-write`: the velocity
+  layers of a key and its releases brought to the key's plain file.** In a fine-tuned mixture the plain file is the
+  resynthesised one, with exact harmonics - always the reference. Every velocity layer of the key is moved, all its
+  perspectives by the same cents, so that the lowest harmonic that sounds in the plain file stands at the same place
+  in it; the releases of such a key (they lie under the plain file's name and are the recording's) go exactly as the
+  recorded layer of their perspective and take the plain file's chunk. A layer whose perspectives do not say the same
+  of where it stands (several pipes close together in that band) is left where it is. Without this switch every
+  layer keeps its own tuning and is only brought together between its perspectives.
+
+## [0.9.198] - 2026-12-22
+
+### Changed
+- **`--retune-perspectives`: every pipe is measured by harmonics cut out of its sound - mixtures as any other stop.**
+  0.9.197 measured the period of the whole sound and, where there is none (a mixture's recorded layer), compared
+  tops of the spectrum and left a file whose tops did not agree. Now single harmonics are cut out of the sound by a
+  steep band-pass 1.2 semitones wide that shifts no phase, and each is measured by its period. Which harmonics: the
+  ones the program already finds
+  sounding - from the lowest harmonic of the pipe's pitch that really sounds upwards, the loudest first, three steady
+  ones (a band in which two pipes beat is passed over while steadier ones exist). Where no band of a mixture holds
+  one pipe alone - ten lines within six cents around one harmonic, each microphone hearing another as the strongest -
+  the single lines of the spectrum are laid on each other. A file that stands off IS moved; both layers of a mixture
+  (the recorded and the resynthesised files) are compared between the perspectives each by itself. Left and listed
+  is only a deep pipe that stands off by less than its lowest harmonics can tell. The report names for every pipe
+  what was measured and the pitch of the pipe it gives.
+
+## [0.9.197] - 2026-12-22
+
+### Fixed
+- **Hauptwerk definition: the noises' levels.** A definition gives every noise sample its own level (Leens: the
+  organist's perspective +10 dB, the others 0). It was read, but kept out of sight (every noise showed 0 dB in the
+  *Noises* window) and it came on top of the volume of the route the noise plays through, which is set from the pipes
+  (Leens: organist +6 dB, diffuse -3 dB) - a key noise of the organist's perspective played at +16 dB instead of +10,
+  the others at -3 instead of 0. Now the level of the definition less the route's volume is each noise's volume per
+  perspective, shown and adjustable in the *Noises* window; what differs from sound to sound stays with the sound.
+  An organ imported before keeps its levels until its definition is read again.
+
+### Added
+- **`--retune-perspectives "<configuration>"` (dry run) and `--retune-perspectives-write`: the perspectives of every
+  pipe brought to one pitch on the disk.** The files of one pipe in the perspectives of its stop are measured against
+  each other; only a file that stands a quarter of a cent or more from where most of them stand is resampled to them
+  (loops carried along, releases by the same ratio) and takes their smpl chunk; a file whose sound agrees but whose
+  chunk differs gets the chunk alone. Every other file stays as it is, nothing is filled, no configuration is written.
+  The pitch is measured by the period of the held tone - the sound compared with itself one and several periods
+  later - and checked by the partials the perspectives of one pipe share; mixtures go by their partials.
+
 ## [0.9.196] - 2026-12-21
 
 ### Changed

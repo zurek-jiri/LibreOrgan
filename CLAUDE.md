@@ -8788,8 +8788,213 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   beginValuesDraft(cols x rows, cols)); a card of controllers has the corner and the right / bottom edge to pull (hit parts
   3 / 15 / 16 for values too; the drag sets ValueGroup::columns and rebuilds). Hook act canvas|arm|1 or 2. RUN: a 3 x 2 card
   drawn by a synthetic drag, six controllers learned from the mock, the right edge pulled -> six in a row; kerneltest 0.
-  PUSHED on his word: main (0.9.191-0.9.196) and tag v0.9.196 - see the CI result in CLAUDE_REPORTS.md.
+  PUSHED on his word: main f6f49f2 (0.9.191-0.9.196) and tag v0.9.196 - RELEASED: CI green at the first attempt on all five
+  (the first GCC / clang compile of ConsoleCanvas.h), five archives, Intel mac "late symbols: 0", the Windows exe on system
+  DLLs only, the CI exe deployed as C:\LibreOrgan\LibreOrgan_0.9.196.exe. (This note itself is not committed yet.)
 
+  21 Dec 2026 evening, LEENS (his QUESTIONS - answered with measurements, NOTHING coded, his word wanted): "pedal Trompet 8 / Cornet 2
+  are out of tune with themselves - the perspectives; what happened in the code?" NOT THE CODE: THE FILES OF THE PERSPECTIVE "Organist"
+  (folders 06-varhSenn-*, package 002715) SOUND AT ANOTHER PITCH than the other four on many pipes. MEASURED in the files
+  (%TEMP%\leens\persp_pitch.py <stop folder>... -- <file>... = smpl and the pitch from 8 harmonics of the loop middle per perspective;
+  persp_scan.py <root> <root> 02-dirMk22 06-varhSenn PED_ = per stop the pipes whose sound differs > 1 c; frames.py): Direct / Diffuse /
+  Distant / Rear agree to 0.01 c; Organist: PED_Trumpet8 32 of 57 files (040-E +11.4 c, 047-B -8.6, 048-C +5.7), PED_Bazuin16 12 of 57
+  (059-B -13.6), PED_Burdon16 7 of 30 (041-F -9.7, 044-G# +8.5), PED_Cornet2 9 of 56 (041-F +4.9, 059-B -3.9, 049-C# +3.8),
+  PED_Prestant8 3 (048-C +7.0, 045-A -7.0), PED_roerquint 3, PED_Octav4 1, PED_Mixtur 0. THE SAME TAKE: the frame-count ratio of the two
+  files equals the pitch ratio to five digits (047-B 515177 / 517734 = 1.00496 = 8.6 c) - the four perspectives (files dated 2023-06-14)
+  were retuned pipe by pipe by resampling, the Organist files were not (flues dated 2023-05-03 / 05-10 with their own honest smpl; the
+  Trumpet's Organist files carry the COPIED smpl of the others, so there the chunk is wrong: the log's "Pitch from the sound of
+  PED_Trumpet8 (06-varhSenn...): 30 file(s)"). Manuals NOT scanned (log: HW_Quintadeen16 043-G +16 c, Pos_Scherp 2 files in the Organist
+  perspective). WHAT THE PROGRAM DOES (from the code, not measured in its output): without "Equal at 440 Hz" a voice = the file as
+  recorded + mode 2's class correction of ITS OWN rank (selected[class] - (rank's measured[class] - rank's measured[A]), render ~3909) -
+  so the perspectives stand apart by what the files hold (+- the per-rank tables: 0.6 c on key 48 of the Trumpet); with 440 each rank is
+  tuned by its own (measured) pitch = together. No rule of the program makes the perspectives of one pipe equal when the FILES differ
+  (0.9.66 covered wind, random detune, coupling). PROPOSED: at the load, per pipe, each perspective's pitch against the stop's
+  reference (the majority of its perspectives), measured directly (0.1 c); a perspective that stands off is pulled to it in BOTH modes
+  (logged, named in the voicing), and mode 2's table = one per STOP (the reference rank's) for every perspective; or his files retuned.
+  WIND "UNPREDICTABLE" (his second question; from the code + his two files): steady sag = depth x key weight (keys 36-69 only, full to
+  48, falling to nothing at 69; four keys at most) x pipes share x stops share (updateWindKey ~7008); the three shares TRAVEL WITH THE
+  ORGAN: Leens (defaults) one stop 20 %, one pipe 50 %, two pipes 50 %, depth 10 everywhere -> one bass key of one 8' stop = 1 c;
+  his Krzeszow file one stop 8 %, one pipe 14 %, two pipes 29 %, depths 10 / 13 / 17 / 12 -> 17 x 0.14 x 0.08 = 0.19 c; then every pipe
+  takes its own share 0.05-1.95 (0.9.187, his order of 17 Dec) x 1.3 per octave of the key from c1 (key 36 0.46, key 84 1.69) = 0.02 x
+  to 3.3 x of the sag; strokes: random 60-100 %, a chord within 60 ms 10 %, legato half, oscillation strength per division (Krzeszow
+  7 % on II, 44 % on I), windTargetMask (Krzeszow's pedal sags all four divisions). PROPOSED, not coded: the Wind settings say in
+  cents what one bass key of one 8' stop and the full organ give now.
+  0.9.197 (22 Dec 2026, his order after the Leens answer - a paste: noises "maji dB 0 ... z HW ODF pro kazdy sum a jeho
+  perspektivu nastavis spravne dB", "promysli, jak vyuzit retune-write pro upravu ladeni perspektiv ... pouze ty samply,
+  ktere jsou spatne"; his
+  own words: "chceme vzdy preulozit pouze ty soubory, kterym se zmeni ladeni ... Ostatni soubory musi zustat beze zmeny";
+  LOCAL, NOT pushed - his word). (1) NOISE LEVELS: the definition's level WAS read (HauptwerkOdf Noise::levelDb = the pipe's
+  first layer; Leens: Organist +10 dB, others 0) but lay hidden in the sound's line (field 6) and came ON TOP of the route's
+  volume, which applyHauptwerkVoicing sets from the PIPES (Leens Organist +6 clamped, Diffuse / Distant / Rear -3, Direct
+  +1.5 / +0.5 / -0.5) - a noise plays through its division's and perspective's route. Now noisesVarFromPlan marks every
+  sound with an 11th field "abs" and `MainComponent::setNoiseLevelsFromDefinition(routeDb, told)` (called in
+  applyHauptwerkVoicing right after the route volumes; a button's division from the model's "buttons", a division-less
+  sound = the divisions' mean) takes per (unit, perspective) the middle value of (level - route volume), rounded to 0.5 dB
+  and clamped -30..12 (the Noises window's bar), into units[].perspectives[].db (+ "byDefinition": true; an entry that has
+  it keeps its value at a merge), the rest (2 decimals) back into field 6, the mark removed, ++noisesVersionWanted. RUN
+  (hook import of "Leens, Hinsz Organ, Surround" with Diffuse / Distant / Rear not loaded, 16half): every unit Organist
+  +4.0, Direct -0.5 / -1.5 / +0.5, drawknob sounds' residual -1 / 0 / +1; the perspectives not loaded got 0.0 (no route
+  volume exists for them - the 0.9.134 gap). NOT run: a whole import with all five perspectives, by ear, a merge of a
+  definition into a loaded organ, the Noises window pictured. An organ imported before keeps its levels until its
+  definition is read again. (2) `--retune-perspectives "<cfg>"` (dry) / `--retune-perspectives-write` (Main.cpp ->
+  ORGAN_RETUNE_PERSPECTIVES=1; ORGAN_RETUNE_PERSPECTIVE_CENTS, default 0.25): `SamplerEngine::runPerspectiveRetune`
+  (EngineRetune.h, called at the top of runRetune when RetuneOptions::perspectives). A pipe = the files of one NAME in
+  the folders of a stop's ranks (group = manual + RetunePlan::Rank::ownerStop; recordings with a tremulant are skipped
+  by the plan). Per pipe every file is read, the louder channel measured over the SAME held part in seconds (between the
+  loops every file has, else 30-80 % of the shortest; 6 s at most): `retune::finePitch`
+  (the sound read at perPeriod (8-32) points a PERIOD by a Hann-windowed sinc table (24 zero crossings), Hann
+  window, mean off, normalised product a lag apart; lag 1 by whole cents +-12 (+-60 at the edge), then lags 4, 16, 64
+  (each +-reach by reach / 12, reach 4 c x 0.375 a stage), golden section to 0.001 c; window = the whole held part, <= 16384
+  points) and `retune::partialsOf` / `partialShift(reference, other, about, ...)` (Blackman-Harris, transform twice the
+  window, tops within 36 dB, log-parabola; the weighted middle of the per-partial cents within 8 c of 'about'). Method per
+  pipe: "period" when every file has likeness >= 0.98, else "partials"; the two contradicting by > 1 c -> partials when
+  rich (>= 3 in common) else left as uncertain. Reference = where most files stand within the limit (tie: a file the
+  program believes by its own chunk, then the first); a file off it is resampled by retuneWav (loops as the 440 retune),
+  releases by the same ratio, chunk = the chunk most agreeing files carry; an agreeing file with another chunk gets the
+  chunk alone; nothing else is written; NO configuration is saved (startRetune skips the save for this mode). By the
+  partials a file is moved only when: the shift (measured once more straight against the reference file) exceeds
+  max(limit - or 1 c with < 6 partials and no period measure of both -, 2 x spread x 1.5 / sqrt(n)), the spread is under
+  0.4 of the shift (partials move together), and the period measure (both likeness >= 0.9) puts it off the same way by
+  >= limit / 2; else "doubtful", listed, left. WHAT THE PYTHON PROTOTYPE SHOWED: a lag of ONE
+  period with short windows moved along the file gave +-0.15 c on a reed and
+  +-1 c on Burdon 16 between perspectives of one take; the whole-window measure with a lag of several periods 0.005 c on
+  reeds, +-0.05-0.1 on the flute; on the pedal Mixtur NO period exists (likeness 0.2-0.8) - hence the partials. TEST
+  COPY F:\temp\persp_test (make_persp_test.py + fix_test_cfg.py: PED_Trumpet8 / Burdon16 / Cornet2 / Mixtur in five
+  perspectives, 3300 files, 5 GB, root "PerspT", config LeensT.json with the manuals' folder paths emptied - with them
+  the manuals loaded from D: by the automatic rules, 3 min): dry 200 pipes / 1000 files in 15 s; WRITE on the copy: 49
+  attacks + 87 releases = 136 files changed = exactly the 136 listed (hash_tree.py before, verify_persp.py after), no
+  other file, LeensT.json untouched; Organist: Trumpet8 32 files -11.4..+8.6 c, Burdon16 8 (-54.2 on 037-C#: its chunk
+  26.163 against 25.620 says so too; my FFT scan of the day before had missed it), Cornet2 9; Mixtur none; loops 147, 0
+  rounded / lost / worse; measured again by the spectrum (another method): Trumpet within 0.02 c, Burdon 0.16, Cornet up
+  to 0.44 (a compound stop: the measures weigh its ranks differently); a second dry run over the written copy moves
+  nothing. NOT run: the manuals, the whole organ, his real tree (HIS to run), a stop with two perspectives only (no
+  majority), chunk-only, velocity layers, the command-line switch itself (the env hook was used), by ear, Linux / macOS.
+  MSVC: a default member initialiser of a LOCAL struct does not see a `using namespace` of the function (C3861 nanValue)
+  - write retune::nanValue(). (3) WIND SHARES, his question "kde se meni": Configuration Editor > Advanced global audio
+  (folded by default) > "Wind: one stop's share of the full sag" (20 %), "Wind: one pipe's share ..." (50 %), "Wind: two
+  pipes' share ..." (50 %); NOT in the right-click Wind settings; they travel with the organ (Krzeszow's file holds 8 /
+  14 / 29 % - where from was not looked up).
+  0.9.198 (22 Dec 2026, the same morning; the user on my 0.9.197 report "Mixtur: none": "co ta mixtura, doprdele ...
+  dva velocity layers, jeden rozladěný přirozeně, druhý resyntezovaný. Musí být naladěné vždy k sobě tyto layers mezi
+  perspektivami. Nelze, aby nepřeladil" - the harmonics must be filtered out of the sound and measured, for mixtures
+  and for every other tone alike + mid-turn "my už umíme rozpoznávat nejnižší skutečně znějící
+  harmonické (i další nad tím), toho se musí využít"; LOCAL, NOT pushed). MY FAULT: 0.9.197 measured the period of
+  the WHOLE sound alone; a compound stop has none - single harmonics must be cut out of the sound by a narrow
+  band-pass and each measured by itself; f0 = the result / harmonic number. And the 0.9.197 report said nothing was
+  WRONG with the Mixtur - its perspectives DO
+  agree in his files (every line of the spectrum within 0.01-0.05 c, %TEMP%\leens\lines_cmp.py <file> <perspective
+  folders...>) - but I had never tested that a mistuned mixture file IS retuned, and wrote the result so that he read
+  "could not measure, left". RULE: a tool that must change files is tested with files that NEED the change (made on
+  purpose, known amounts), and "nothing to do" is reported as "measured, agree to x c", never as "none".
+  NOW (EngineRetune.h, namespace retune): `Spectrum` / `spectrumOf` (the held part + 1.5 s either side, 50 ms fades,
+  one float FFT), `strongestNear(spectrum, hz, 60 c)`, `cutBand` (bins untouched 0.4 semitone either side, cosine to
+  nothing at 0.6, inverse FFT = zero phase; the part measured kept 2.5 / bandwidth clear of the ends; `unrest` =
+  (loudest - softest) / mean of the level over windows of max(30 ms, 8 pipe periods)), `finePitch(..., most, longestLag,
+  seedWithin)` (seedWithin > 0 = ONE search at lag min(lagPeriods, 600 / seedWithin) periods within +-max(1.5 x
+  seedWithin, 1) c: the staged search from one period on fails on a single sine - its top is flat at short lags and
+  the band's noise decided; first build: 19 pipes "not measurable"), `harmonicShifts(inputs, candidates, pipeHz,
+  result)` (candidate harmonics of the FIRST file, each cut out of every file at the strongest place within 60 c of
+  where the file is expected, measured with most 32768 / lag <= 256; accepted with likeness >= 0.8; kind 0 steady
+  (unrest <= 0.35 and likeness >= 0.98), 1 fairly (<= 0.75 / >= 0.9), 2 unsteady; three steady ones are enough, ten
+  tried at the most; the best kind found decides, the middle one WEIGHTED BY FREQUENCY - a band is measured to
+  thousandths of a Hz, fewer cents the higher it lies; `spread` = the furthest from the middle; `fundamentalHz` =
+  loudest numbered harmonic / its number; `trace` = why a harmonic was not taken), `spectrumLines` (Blackman, up to
+  2^18 frames, transform x 4, lines within 40 dB, 240 at the most) + `lineShift` (every shift within the reach in
+  steps of 0.02 c, the one laying the most lines on lines - a line counts by the WEAKER of its two levels, tolerance
+  0.03 Hz / 0.1 c at the least -, then the middle of the matched pairs; `margin` against the best shift >= 0.3 c away).
+  CANDIDATES (runPerspectiveRetune): `lowestSoundingHarmonic(*toSample(first file), believed f0, &levels)` - harmonics
+  from the lowest sounding one up to 16 within 50 dB, loudest first, then the spectrum tops (partialsOf) not near a
+  numbered one. METHOD per pipe: harmonics (kinds 0 / 1); kind 2 or none -> lines (>= 5 in common, spread <= 0.15 c,
+  margin >= 1.25; searched +-4 c around the unsteady harmonics' value, +-8 c without); else the period of the whole
+  sound when every file has one; else listed as not measured. A FILE IS MOVED when it stands >= max(0.25 c, 3 x what
+  the measure tells): lines: spread / sqrt(n); harmonics: max(spread, 1731 x 0.006 Hz (steady) or 0.012 Hz (fairly) /
+  middle frequency) - Burdon 16 038-D Rear 0.88 c and 042-F# Rear 0.28 c by the fundamental at 38 / 48 Hz alone are
+  LEFT and listed (the constants are MY estimates from this one set); unsteady harmonics without lines: only when two
+  agree. WHY LINES: Leens pedal Mixtur 059-B_070 has ten lines within 6 c around 3068 Hz (ranks, doublings, 1 Hz
+  sidebands of the wind) and each microphone hears another as the strongest - one band as a whole told 0.3-1.1 c
+  between files whose single lines agree to 0.01 c (and my 0.9.197 "partials 3 c apart" was that, not a fact of the
+  files). Report: csv columns "harmonics ..." (same places), measure names "harmonics", "harmonics (fairly steady)",
+  "harmonics (UNSTEADY)", "lines of the spectrum", "period of the whole sound"; the first file's note = what was
+  measured + f0 by harmonic k against what the program takes. TEST (F:\temp\persp_test2 = a FRESH copy of the four
+  pedal stops; %TEMP%\leens\detune_wav.py <wav> <cents> = scipy FFT resample of PCM 16/24 and float 32, loops moved -
+  THE PLAIN (resynthesised) MIXTUR FILES ARE 32-BIT FLOAT WAV; analyse_csv.py <files.csv> [name parts]): eight Mixtur
+  files detuned on purpose, both layers: Diffuse 041-F_070 -7.5, Rear 048-C and 048-C_070 +3.7, Rear 055-G and
+  055-G_070 -1.2, Rear 060-C_070 +0.6, Organist 038-D_070 +2.0, Organist 059-B_070 -0.4 -> reported +7.498, -3.700,
+  -3.701, +1.198, +1.193, -0.600, -2.000, +0.401 and moved; with them the real ones as 0.9.197 (Trumpet 32, Burdon
+  8, Cornet 9, all Organist); 0 not measured; WRITE: 150 files changed = the 150 listed (57 attacks + 93 releases),
+  LeensT.json untouched, no temp file, no crash file; a dry run over the result moves nothing (files that stay:
+  Mixtur <= 0.083 c, Cornet <= 0.058, Trumpet <= 0.030, Burdon 95 % <= 0.117 with the two listed at 0.86 / 0.28);
+  lines_cmp on the written Mixtur and Cornet files: within 0.01-0.03 c, 048-C_070 Rear ~0.08 c (the loops' exact
+  lengths let the ratio differ by hundredths of a cent inside a file - retuneWav's map, 0.9.168); kerneltest exit 0
+  (final build). verify_persp.py's "worst left difference 0.435 c" on Cornet is ITS OWN weakness (whole-spectrum
+  measure of a compound stop) - lines_cmp is the independent check. Time: 200 pipes / 1000 files ~70 s here (was
+  15 s). NOT run: manuals, the whole organ, his real tree (HIS to run), two perspectives only, chunk-only, a 32'
+  stop, a pipe where the perspectives are DIFFERENT takes, by ear, Linux / macOS (not compiled).
+  0.9.199 (22 Dec 2026 noon; his design in four messages after 0.9.198; LOCAL, NOT pushed). HIS RULES: (1) "Nechci
+  měření nejhlasitější. Chci měření několika nejhlasitějších ... průměr" - SEVERAL
+  measures together "aby z více měření vyšlo něco extrémně přesného"; Praat "absolutně super, ale někdy - výjimečně -
+  dělalo chyby"; his own LadeniDoSmpl is NOT good enough to be a check ("dělá chyby"); a measure of one cut-out
+  harmonic does not err but needs a start within a few cents. (2) "vše napiš do programu, nechceme volat cizí procedury" - no Python, no Praat, no
+  LadeniDoSmpl called; they were pointed at only as places to read: F:\JUCE_PROJEKTY\SrovnejVoicingC\ladeni
+  (harmonic_pitch.py: Praat coarse + harmonic summation -> fastF0Nls joint NLS -> per-harmonic band-pass + single
+  sinusoid, weighted median, > 30 c = interference -> Praat refined; perspectives coupled by 1 / error^2;
+  NAVOD_LadeniDoSmpl.md) and D:\rr\pythonScripts\Suche_samply_cyklus\0_cutsamples49.py (estimate_f0_praat = median
+  of parselmouth to_pitch; v48_tone_partials: f0 of a compound = the highest pitch the strong partials are multiples
+  of - anchor = the lowest strong partial / 1..24, everything within 15 dB must fit, 97 % of the power; refine_f0 =
+  the comb of harmonics that stands out most). (3) "smpl chunk podle zvuku určitě přepsat nejen vypsat. Kurva, žádné
+  výpisy nám nepomohou! My chceme, aby tool odvedl práci" - THE TOOL ACTS, it does not list; the measured chunk is
+  written into every file of the pipe when it differs by more than 0.1 c; the move limit stays 0.25 c. (4) "chunk
+  někdy u mixtur může označovat nejnižší skutečně znějící harmonickou ... ne slepě přelaďovat třeba od decimu ... Ne
+  vždy je v smpl právě f0" - NEVER compare a chunk with a measured f0 blindly. (5) Layers: default "každý velocity
+  layer bude mít jiné ladění, a to se musí zachovat", OPTIONALLY layers and their releases brought together by the
+  lowest sounding harmonic; "Vztažná musí být vždy resyntezovaná, ta má přesné harmonické. Rozladěná je na hovno."
+  WHAT OUR HISTORY SAYS (he asked): "the lowest clear rank decides" is 0.9.144 (release against attack, Siebenquart) -
+  two DIFFERENT recordings whose ranks moved apart; perspectives of one take move all partials alike, there the more
+  harmonics the better. CODE (EngineRetune.h): harmonicShifts - eight steady harmonics at the most (12 tried), result
+  = the MEAN by frequency squared of those within max(0.15 c, 3 x middle distance) of the middle one; `rows` (every
+  harmonic measured in every file), `error` (scatter / root n); the lines of the spectrum (spectrumLines / lineShift)
+  in EVERY pipe, searched +-1.5 c around steady harmonics; per file: both good and within max(0.1, 3 (eH + eL)) ->
+  mean by 1 / error^2 (eH = max(scatter, 1731 x 0.006 or 0.012 Hz / middle Hz), eL = max(0.01, 1.5 spread / root n)),
+  else the period of the whole sound (likeness >= 0.98 in both) says which and error = max(its own, apart / 4) + a
+  note; MOVED when |from reference| >= max(0.25, 3 x error) (member 0: the others' middle error). THREE PASSES:
+  measure (parallel; decides MemberOut::move, soundHz, UnitOut::anchor / newChunk) -> alignLayers step -> write
+  (parallel; every file read once more). THE PIPE BY ITS SOUND IN THE CHUNK'S OWN TERMS: candidates are k x (what the
+  program takes the first file for = the chunk's pitch), so "measured harmonic k / k" is what the chunk names
+  whatever that is; lowest sounding numbered harmonic of the best kind decides, those within 0.5 c of it (its own
+  overtones) join the mean; pitchError = max(band tells, scatter), 1.0 for unsteady; newChunk = the sound's when it
+  stands >= chunkCents (0.1, ORGAN_RETUNE_CHUNK_CENTS) AND >= 3 x pitchError AND < 60 c from the majority's chunk
+  (anchor), else the anchor; EVERY member whose chunk differs >= 0.05 c from the unit's chunk gets it (identical
+  chunks across perspectives - the engine tunes by them in 440 mode); a release's chunk keeps its distance to its
+  attack's OLD chunk (the engine reads that distance as the release's tuning: 0.9.137). VALIDATION OF THE ABSOLUTE
+  MEASURE on untouched files: Mixtur 050-D resynthesised chunk 81.68855 = sound 81.68855; Trumpet 045-A 0.017 c,
+  Cornet 055-G 0.009 c from their chunks. ALIGNLAYERS (`--retune-perspectives-layers[-write]`, ORGAN_RETUNE_LAYERS=1):
+  key = (stop, note); reference = the layer-0 unit with the shortest name; each unit of layer > 0: per perspective
+  `bandAt` (strongest line within 60 c of the reference's lowHz, must stand 12 dB over its surroundings, cut out,
+  finePitch likeness >= 0.5) minus the file's fromReference, the middle one = layerStands; NOT aligned when the
+  perspectives' readings span more than max(0.5, 0.25 |middle|) (059-B_070: -0.33 .. 1.34) or |middle| > 60; applied
+  when >= 0.25; chunk of the layer = its unit chunk + layerShift. RELEASES under the option: those of the plain file
+  go exactly as the recorded layer (lowest layer index with layerKnown) of their perspective and take the plain
+  file's chunk; READING A RELEASE'S OWN PITCH WAS TRIED AND DROPPED (strongest line near lowHz in a 0.7 s decaying
+  sound: anything up to +-50 c, 615 of 780 releases "off"). REAL LEENS (pedal Mixtur, baseline): recorded layers stand
+  -3.85 (057-A), +2.33 (055-G), +1.05, +0.92 ... from the resynthesised ones, perspectives agreeing to 0.01-0.2 c; 22
+  pipes get their chunk by the sound (0.10-1.0 c: Trumpet 038-D -1.00, 052-E -0.60). TEST COPY F:\temp\persp_test3
+  (set_chunk.py <wav> [cents], rows199.py <files.csv> <parts>): recorded layer 050-D_070 + its 15 releases detuned
+  +6.0 (Rear +8.0): stands 5.902 (baseline -0.096), moved -5.902 / Rear -7.910, releases alike "as 050-D_070.wav";
+  Trumpet 045-A all perspectives +0.6985 c: chunk 45.63251 -> 45.63967 (sound before 45.63268: exact); Cornet 055-G
+  chunk set an octave low + 0.6 c: -> 67.66456 "by harmonic 2" (the octave kept); Burdon 050-D Direct chunk +0.5 alone:
+  back to the others'; Rear Mixtur 048-C +3.7 -> -3.700; Organist 059-B_070 -0.4 -> +0.401 (lines). WRITE with
+  layers: 697 files changed = 697 listed; a run after it: 0 moved, 0 chunks, 0 layers; lines_cmp plain 050-D against
+  the recorded layer after the write: 915.705 Hz +0.014 / -0.002 / +0.003 c. Without the option the same copy: the
+  layer keeps its tuning (Rear -2.007 alone) and its chunk goes to the sound (+6.02 c). Time: 200 pipes ~3 min.
+  KNOWN, told him: a release's chunk moves with its attack's chunk also when the attack's chunk ALONE was wrong (my
+  Burdon case: the release chunk went -0.5 c); releases are never measured; Burdon 16 038-D / 042-F# Rear still left
+  (fundamental alone). NOT run: manuals, whole organ, his real tree, two perspectives only, Linux / macOS (not
+  compiled), by ear.
+  0.9.200 (22 Dec 2026): wording of comments, manual and changelog only - no change of behaviour; 0.9.197-0.9.199
+  were never pushed and are one commit together with this version. RULE: no foreign code goes into the program, and
+  no reference to foreign code, unless its licence allows it in a GPLv3 project (GPL-compatible free licences, as
+  JUCE, libarchive and unarr are used) - then it is named with its licence in the manual's licences chapter. Texts
+  describe what our code does.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

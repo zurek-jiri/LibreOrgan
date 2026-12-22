@@ -357,21 +357,36 @@ public:
             // 0.9.172: --retune-bake "<configuration>" = --retune-write with the voicing put into the files (stop volume,
             // volume and treble per key, attack gain and time). The configuration named is never written to: the
             // organ is saved beside it under another name.
-            const bool bake = commandLine.contains("--retune-bake");
-            const bool write = bake || commandLine.contains("--retune-write");
-            const auto path = commandLine.fromFirstOccurrenceOf(bake ? "--retune-bake" : (write ? "--retune-write" : "--retune"), false, false).trim().unquoted().trim();
+            // 0.9.197: --retune-perspectives "<configuration>" (dry) / --retune-perspectives-write: nothing goes to
+            // 440 Hz - only the files of a pipe that stand off its other perspectives are resampled to them, every
+            // other file stays as it is (SamplerEngine::runPerspectiveRetune). No configuration is written.
+            // 0.9.199: --retune-perspectives-layers "<configuration>" (dry) / --retune-perspectives-layers-write: the
+            // same, and the velocity layers of every key and the releases are brought to the key's plain file by the
+            // lowest harmonic that sounds (RetuneOptions::alignLayers).
+            const bool perspectives = commandLine.contains("--retune-perspectives");
+            const bool layers = commandLine.contains("--retune-perspectives-layers");
+            const bool bake = !perspectives && commandLine.contains("--retune-bake");
+            const bool write = bake || commandLine.contains("--retune-write") || commandLine.contains("--retune-perspectives-write") || commandLine.contains("--retune-perspectives-layers-write");
+            const juce::String switchName = layers ? (write ? "--retune-perspectives-layers-write" : "--retune-perspectives-layers")
+                                          : (perspectives ? (write ? "--retune-perspectives-write" : "--retune-perspectives") : (bake ? "--retune-bake" : (write ? "--retune-write" : "--retune")));
+            const auto path = commandLine.fromFirstOccurrenceOf(switchName, false, false).trim().unquoted().trim();
             if (juce::File::isAbsolutePath(path) && juce::File(path).existsAsFile())
             {
                #if JUCE_WINDOWS
                 _putenv_s("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8());
                 _putenv_s("ORGAN_RETUNE", write ? "write" : "dry");
                 if (bake) _putenv_s("ORGAN_RETUNE_BAKE", "1");
+                if (perspectives) _putenv_s("ORGAN_RETUNE_PERSPECTIVES", "1");
+                if (layers) _putenv_s("ORGAN_RETUNE_LAYERS", "1");
                #else
                 setenv("ORGAN_LOAD_CONFIGURATION", path.toRawUTF8(), 1);
                 setenv("ORGAN_RETUNE", write ? "write" : "dry", 1);
                 if (bake) setenv("ORGAN_RETUNE_BAKE", "1", 1);
+                if (perspectives) setenv("ORGAN_RETUNE_PERSPECTIVES", "1", 1);
+                if (layers) setenv("ORGAN_RETUNE_LAYERS", "1", 1);
                #endif
-                CrashHandler::note(juce::String("--retune: ") + (write ? (bake ? "WRITING, the voicing baked in" : "WRITING") : "dry run") + " for " + path);
+                CrashHandler::note(juce::String("--retune: ") + (perspectives ? "the perspectives of every pipe to one pitch, " : "")
+                    + (write ? (bake ? "WRITING, the voicing baked in" : "WRITING") : "dry run") + " for " + path);
             }
             else CrashHandler::note("--retune: configuration not found: " + path);
         }

@@ -853,6 +853,640 @@ namespace retune
         bool baked = false;              // the voicing went into the file (0.9.172)
     };
     struct Kept { Wav attack; std::vector<std::pair<juce::File, Wav>> releases; double pitch = nanValue(); };
+
+    //==========================================================================
+    // 0.9.197 THE FINE PITCH OF A HELD TONE: for a trial frequency the sound is read at a fixed number of points A
+    // PERIOD (band-limited interpolation, the kernel a table), so "one period later" is a whole number of points
+    // whatever the frequency; the points lie under a Hann window, their mean is taken off, and the likeness is the
+    // sum of the products a lag apart over the energy. The frequency of the greatest likeness is found by steps,
+    // then by a golden section search. The window is the whole held part given; a second pass compares the sound
+    // with itself SEVERAL periods later (one period later a flute's likeness is nearly flat at its top: measured
+    // on Leens' Burdon 16, +-1 cent between perspectives of one take; with the longer lag +-0.05).
+    struct ReadKernel
+    {
+        static constexpr int zeros = 24, steps = 512;
+        std::vector<double> table;       // sinc(d) under a Hann window, d = -zeros .. zeros in 1 / steps
+        ReadKernel()
+        {
+            table.resize((size_t)(2 * zeros * steps + 2));
+            for (size_t i = 0; i < table.size(); ++i)
+            {
+                const double d = (double)i / (double)steps - (double)zeros;
+                const double sinc = std::abs(d) < 1.0e-12 ? 1.0 : std::sin(kPi * d) / (kPi * d);
+                table[i] = std::abs(d) >= (double)zeros ? 0.0 : sinc * (0.5 + 0.5 * std::cos(kPi * d / (double)zeros));
+            }
+        }
+    };
+    const ReadKernel& readKernel() { static const ReadKernel k; return k; }
+
+    inline double readAt(const double* x, int64_t frames, double t, const ReadKernel& kernel) noexcept
+    {
+        const int64_t base = (int64_t)std::floor(t);
+        const double q = (t - (double)base) * (double)ReadKernel::steps;
+        const int i0 = juce::jlimit(0, ReadKernel::steps - 1, (int)q);
+        const double w = q - (double)i0;
+        const double* table = kernel.table.data();
+        double sum = 0.0;
+        // the frame base + zeros lies t - k = fraction - zeros away: the table's first step; every frame before it one step on
+        int64_t k = base + ReadKernel::zeros;
+        for (int j = 0; j < 2 * ReadKernel::zeros; ++j, --k)
+        {
+            if (k < 0 || k >= frames) continue;
+            const double* h = table + (size_t)(i0 + j * ReadKernel::steps);
+            sum += x[k] * (h[0] + (h[1] - h[0]) * w);
+        }
+        return sum;
+    }
+
+    // The likeness of the sound with itself lagPeriods periods later, at the trial frequency hz.
+    double periodLikeness(const double* x, int64_t frames, double sampleRate, double centre, double hz, int perPeriod, int lagPeriods,
+        const std::vector<double>& window, std::vector<double>& y)
+    {
+        const auto& kernel = readKernel();
+        const int n = (int)window.size(), lag = lagPeriods * perPeriod, all = n + lag;
+        const double step = sampleRate / hz / (double)perPeriod;
+        const double first = centre - 0.5 * (double)all * step;
+        y.resize((size_t)all);
+        double mean = 0.0;
+        for (int i = 0; i < all; ++i) { y[(size_t)i] = readAt(x, frames, first + (double)i * step, kernel); mean += y[(size_t)i]; }
+        mean /= (double)all;
+        double ab = 0.0, aa = 0.0, bb = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double a = (y[(size_t)i] - mean) * window[(size_t)i], b = (y[(size_t)(i + lag)] - mean) * window[(size_t)i];
+            ab += a * b; aa += a * a; bb += b * b;
+        }
+        const double energy = std::sqrt(aa * bb);
+        return energy > 1.0e-30 ? ab / energy : 0.0;
+    }
+
+    template <typename Function>
+    double goldenMaximum(Function&& value, double a, double c, double tolerance)
+    {
+        const double g = 0.6180339887498949;
+        double b = c - g * (c - a), d = a + g * (c - a);
+        double vb = value(b), vd = value(d);
+        for (int guard = 0; guard < 200 && c - a > tolerance; ++guard)
+        {
+            if (vb > vd) { c = d; d = b; vd = vb; b = c - g * (c - a); vb = value(b); }
+            else         { a = b; b = d; vb = vd; d = a + g * (c - a); vd = value(d); }
+        }
+        return 0.5 * (a + c);
+    }
+
+    struct FinePitch
+    {
+        double hz = nanValue(), likeness = 0.0;
+        int lagPeriods = 0, periods = 0;
+        bool found = false;
+    };
+    // The pitch of x between two frames, searched around seedHz (the pitch the program believes: within a few
+    // cents; up to 60 cents off is still found).
+    // 0.9.198: 'most' = the points read at the most, 'longestLag' = the periods between the two windows at the
+    // most, 'seedWithin' > 0 = the seed stands within so many cents already (a harmonic cut out of the sound, its
+    // seed the top of its band in the spectrum). Then ONE search: the sound against itself as many periods later
+    // as leave a single top inside the reach (the likeness of a sine repeats every 1731 / periods cents) - the
+    // stages from one period on are for a whole sound; the top of a single sine is flat at a few periods and the
+    // noise of the band decided there.
+    FinePitch finePitch(const double* x, int64_t frames, double sampleRate, double seedHz, double fromFrame, double toFrame,
+                        int most = 16384, int longestLag = 64, double seedWithin = 0.0)
+    {
+        const bool seedIsNear = seedWithin > 0.0;
+        FinePitch result;
+        if (!(seedHz > 8.0) || seedHz > 0.45 * sampleRate || toFrame <= fromFrame) return result;
+        // every trial frequency (down to 60 cents under the seed: periods 3.5 % longer) must stay inside the part given
+        const int periodsAll = (int)std::floor((toFrame - fromFrame) / sampleRate * seedHz * 0.96);
+        const int lagPeriods = juce::jlimit(1, longestLag, periodsAll / 5);
+        int periods = periodsAll - lagPeriods;
+        if (periods < 12) return result;
+        const int perPeriod = juce::jlimit(8, 32, most / periods);
+        if (periods * perPeriod > most) periods = most / perPeriod;
+        std::vector<double> window((size_t)(periods * perPeriod)), scratch;
+        for (size_t i = 0; i < window.size(); ++i) window[i] = 0.5 - 0.5 * std::cos(2.0 * kPi * ((double)i + 0.5) / (double)window.size());
+        const double centre = 0.5 * (fromFrame + toFrame);
+        auto likenessAt = [&](double cents, int lag)
+        { return periodLikeness(x, frames, sampleRate, centre, seedHz * std::pow(2.0, cents / 1200.0), perPeriod, lag, window, scratch); };
+
+        // one period later: by whole cents, twelve either way; at the edge once more, sixty either way
+        double best = 0.0, bestValue = -2.0;
+        bool edge = !seedIsNear;
+        for (const int reach : { 12, 60 })
+        {
+            if (seedIsNear) break;
+            bestValue = -2.0;
+            for (int cents = -reach; cents <= reach; ++cents)
+            {
+                const double value = likenessAt((double)cents, 1);
+                if (value > bestValue) { bestValue = value; best = (double)cents; }
+            }
+            edge = std::abs(best) >= (double)reach - 0.5;
+            if (!edge) break;
+        }
+        if (edge) return result;
+        if (seedIsNear)
+        {
+            const int lag = juce::jlimit(1, lagPeriods, (int)(600.0 / seedWithin));
+            const double reach = std::min(std::max(1.5 * seedWithin, 1.0), 800.0 / (double)lag), step = reach / 12.0;
+            double fine = 0.0, fineValue = -2.0;
+            int at = 0;
+            for (int i = -12; i <= 12; ++i)
+            {
+                const double value = likenessAt(step * (double)i, lag);
+                if (value > fineValue) { fineValue = value; fine = step * (double)i; at = i; }
+            }
+            if (std::abs(at) == 12) return result;      // the top lies outside: the seed was not that near
+            const double cents = goldenMaximum([&](double c) { return likenessAt(c, lag); }, fine - step, fine + step, 0.001);
+            result.likeness = likenessAt(cents, lag);
+            result.lagPeriods = lag;
+            result.hz = seedHz * std::pow(2.0, cents / 1200.0);
+            result.periods = periods;
+            result.found = true;
+            return result;
+        }
+        // Then 4, 16, 64 ... periods later, each time four times as sharp: around the place found so far, a third
+        // of a step of the stage before either way (one period later a flute's top is flat - measured on Leens'
+        // Burdon 16: that first place lies up to 4 cents off; so the first of these stages looks 4 cents each way).
+        double cents = best, reach = 4.0;
+        std::vector<int> lags;
+        for (int lag = 4; lag < lagPeriods; lag *= 4) lags.push_back(lag);
+        lags.push_back(lagPeriods);
+        double step = 1.0;
+        for (const int lag : lags)
+        {
+            step = reach / 12.0;
+            double fine = cents, fineValue = -2.0;
+            int at = 0;
+            for (int i = -12; i <= 12; ++i)
+            {
+                const double c = cents + step * (double)i;
+                const double value = likenessAt(c, lag);
+                if (value > fineValue) { fineValue = value; fine = c; at = i; }
+            }
+            if (std::abs(at) == 12) return result;      // no top inside: no steady period
+            cents = fine;
+            reach *= 0.375;
+        }
+        cents = goldenMaximum([&](double c) { return likenessAt(c, lagPeriods); }, cents - step, cents + step, 0.001);
+        result.likeness = likenessAt(cents, lagPeriods);
+        result.lagPeriods = lagPeriods;
+        result.hz = seedHz * std::pow(2.0, cents / 1200.0);
+        result.periods = periods;
+        result.found = true;
+        return result;
+    }
+
+    //==========================================================================
+    // 0.9.197 The partials of a held tone (the tops of its spectrum, each to a hundredth of a bin), and how far the
+    // partials of one file stand from the same partials of another. Two perspectives of one pipe hold THE SAME
+    // partials - whatever the stop is: a mixture or a cornet, whose ranks do not stand exactly in tune with each
+    // other, has no single period (measured on Leens' pedal Mixtur: the period measure finds nothing, likeness
+    // 0.2-0.8), and each microphone hears its ranks at other strengths.
+    struct Partial { double hz = 0.0, db = 0.0; int number = 0; };   // number (0.9.198): which harmonic of the pipe's pitch; 0 = a top of the spectrum
+    std::vector<Partial> partialsOf(const double* x, int64_t frames, double sampleRate, double fromFrame, double toFrame)
+    {
+        std::vector<Partial> found;
+        const int64_t span = (int64_t)(toFrame - fromFrame);
+        int order = 12;
+        while (order < 18 && ((int64_t)1 << (order + 1)) <= span) ++order;
+        const int size = 1 << order;
+        if (span < size || frames < size) return found;
+        const int64_t start = juce::jlimit<int64_t>(0, frames - size, (int64_t)(0.5 * (fromFrame + toFrame)) - size / 2);
+        // the transform twice as long as the sound under the window (the rest zeros): the top of a partial is read
+        // between points half as far apart
+        const int padded = size * 2;
+        std::vector<float> buffer((size_t)padded * 2, 0.0f);
+        for (int i = 0; i < size; ++i)
+        {
+            const double p = 2.0 * kPi * (double)i / (double)size;
+            const double w = 0.35875 - 0.48829 * std::cos(p) + 0.14128 * std::cos(2.0 * p) - 0.01168 * std::cos(3.0 * p);
+            buffer[(size_t)i] = (float)(x[start + i] * w);
+        }
+        juce::dsp::FFT fft(order + 1);
+        fft.performFrequencyOnlyForwardTransform(buffer.data());
+        const int top = padded / 2 - 5;
+        const int low = juce::jmax(6, (int)std::ceil(18.0 * (double)padded / sampleRate));
+        float peak = 0.0f;
+        for (int k = low; k < top; ++k) peak = std::max(peak, buffer[(size_t)k]);
+        if (peak <= 0.0f) return found;
+        const float floorLevel = peak * 0.0158f;   // 36 dB under the strongest: a weaker partial stands too near the noise to be read to a hundredth
+        for (int k = low; k < top; ++k)
+        {
+            const float m = buffer[(size_t)k];
+            if (m < floorLevel || m < buffer[(size_t)k - 1] || m <= buffer[(size_t)k + 1]) continue;
+            bool highest = true;
+            for (int j = 2; j <= 4 && highest; ++j) highest = m > buffer[(size_t)(k - j)] && m > buffer[(size_t)(k + j)];
+            if (!highest) continue;
+            const double a = std::log((double)std::max(buffer[(size_t)k - 1], 1.0e-30f)), b = std::log((double)m), c = std::log((double)std::max(buffer[(size_t)k + 1], 1.0e-30f));
+            const double curve = a - 2.0 * b + c;
+            const double offset = curve < -1.0e-12 ? juce::jlimit(-0.5, 0.5, 0.5 * (a - c) / curve) : 0.0;
+            found.push_back({ ((double)k + offset) * sampleRate / (double)padded, 20.0 * std::log10((double)m / (double)peak) });
+        }
+        std::sort(found.begin(), found.end(), [](const Partial& p, const Partial& q) { return p.db > q.db; });
+        if (found.size() > 32) found.resize(32);
+        return found;
+    }
+
+    // The cents the partials of 'other' stand above the same partials of 'reference' (the weighted middle value:
+    // a partial counts by its frequency - a bin is fewer cents up there - and by the weaker of its two levels).
+    // 'about' = where the shift is expected (from the period measure, else from what the program takes the two
+    // files for): a partial of the other file is the same partial only within 8 cents of that.
+    bool partialShift(const std::vector<Partial>& reference, const std::vector<Partial>& other, double about, double& cents, int& matched, double& spread, double within = 8.0)
+    {
+        std::vector<std::pair<double, double>> values;   // cents, weight
+        for (size_t i = 0; i < reference.size() && i < 20; ++i)
+        {
+            const auto& r = reference[i];
+            const Partial* nearest = nullptr;
+            for (const auto& o : other)
+                if (std::abs(1200.0 * std::log2(o.hz / r.hz) - about) <= within && (nearest == nullptr || o.db > nearest->db)) nearest = &o;
+            if (nearest == nullptr || std::abs(nearest->db - r.db) > 30.0) continue;
+            values.push_back({ 1200.0 * std::log2(nearest->hz / r.hz), r.hz * std::pow(10.0, std::min(r.db, nearest->db) / 20.0) });
+        }
+        matched = (int)values.size();
+        if (values.empty()) return false;
+        auto middle = [](std::vector<std::pair<double, double>> v)
+        {
+            std::sort(v.begin(), v.end());
+            double total = 0.0, run = 0.0;
+            for (const auto& p : v) total += p.second;
+            for (const auto& p : v) { run += p.second; if (run >= 0.5 * total) return p.first; }
+            return v.back().first;
+        };
+        cents = middle(values);
+        for (auto& p : values) p.first = std::abs(p.first - cents);
+        spread = middle(values);
+        return true;
+    }
+
+    //==========================================================================
+    // 0.9.198 SINGLE HARMONICS CUT OUT OF THE SOUND: a steep band-pass 1.2 semitones wide that shifts no phase, and
+    // each band measured with the period measure above. A harmonic is one sine of ONE pipe - in a mixture or a
+    // cornet too, whose ranks have no period in common - and in every perspective of one take it stands at the same
+    // place, however loud each microphone hears it. 0.9.197 had the period measure of the whole sound alone and a
+    // comparison of spectrum tops beside it.
+    struct Spectrum
+    {
+        std::vector<float> bins;          // interleaved, bins 0 .. size / 2
+        int order = 0;
+        int64_t start = 0, length = 0;    // the part of the file that was transformed
+        double sampleRate = 0.0;
+    };
+    inline bool spectrumOf(const double* x, int64_t frames, double sampleRate, double fromFrame, double toFrame, Spectrum& s)
+    {
+        // a second and a half more at either end where the file has it: a narrow band rings that long (16' C: a second)
+        const int64_t margin = (int64_t)(1.5 * sampleRate);
+        s.start = std::max<int64_t>(0, (int64_t)fromFrame - margin);
+        const int64_t end = std::min<int64_t>(frames, (int64_t)toFrame + margin);
+        s.length = end - s.start;
+        s.sampleRate = sampleRate;
+        if (s.length < 2048) return false;
+        s.order = 11;
+        while (((int64_t)1 << s.order) < s.length) ++s.order;
+        if (s.order > 22) return false;
+        const size_t size = (size_t)1 << s.order;
+        s.bins.assign(size * 2, 0.0f);
+        const int64_t fade = std::max<int64_t>(8, std::min<int64_t>(s.length / 8, (int64_t)(0.05 * sampleRate)));
+        for (int64_t i = 0; i < s.length; ++i)
+        {
+            double g = 1.0;
+            if (i < fade) g = 0.5 - 0.5 * std::cos(kPi * ((double)i + 0.5) / (double)fade);
+            else if (i >= s.length - fade) g = 0.5 - 0.5 * std::cos(kPi * ((double)(s.length - i) - 0.5) / (double)fade);
+            s.bins[(size_t)i] = (float)(x[s.start + i] * g);
+        }
+        juce::dsp::FFT fft(s.order);
+        fft.performRealOnlyForwardTransform(s.bins.data(), true);
+        return true;
+    }
+    // The strongest place of the spectrum within reachCents of hz.
+    inline double strongestNear(const Spectrum& s, double hz, double reachCents)
+    {
+        const int half = (1 << s.order) / 2;
+        const double binHz = s.sampleRate / (double)(2 * half);
+        const int low = std::max(2, (int)std::floor(hz * std::pow(2.0, -reachCents / 1200.0) / binHz));
+        const int high = std::min(half - 3, (int)std::ceil(hz * std::pow(2.0, reachCents / 1200.0) / binHz));
+        if (high < low) return nanValue();
+        auto power = [&](int k) { const double re = s.bins[(size_t)k * 2], im = s.bins[(size_t)k * 2 + 1]; return re * re + im * im; };
+        int best = low;
+        double bestPower = -1.0;
+        for (int k = low; k <= high; ++k) { const double p = power(k); if (p > bestPower) { bestPower = p; best = k; } }
+        if (!(bestPower > 0.0)) return nanValue();
+        const double a = std::log(std::max(power(best - 1), 1.0e-300)), b = std::log(bestPower), c = std::log(std::max(power(best + 1), 1.0e-300));
+        const double curve = a - 2.0 * b + c;
+        const double offset = curve < -1.0e-12 ? juce::jlimit(-0.5, 0.5, 0.5 * (a - c) / curve) : 0.0;
+        return ((double)best + offset) * binHz;
+    }
+    struct BandTone
+    {
+        std::vector<double> y;            // the band as sound, frame 0 = Spectrum::start
+        double from = 0.0, to = 0.0;      // the part of it to be measured
+        double level = 0.0, unrest = 1.0e9;
+        bool ok = false;
+    };
+    // The band around hz cut out of the spectrum and brought back as sound: untouched 0.4 semitone either side,
+    // down to nothing at 0.6. 'unrest' = (loudest - softest) / mean of the level taken over windowSeconds - two
+    // pipes beating inside the band show there.
+    inline void cutBand(const Spectrum& s, juce::dsp::FFT& fft, double hz, std::vector<float>& work, double fromFrame, double toFrame, double windowSeconds, BandTone& tone)
+    {
+        const size_t size = (size_t)1 << s.order;
+        const double binHz = s.sampleRate / (double)size;
+        double lowFlat = hz * std::pow(2.0, -0.4 / 12.0), lowEdge = hz * std::pow(2.0, -0.6 / 12.0);
+        double highFlat = hz * std::pow(2.0, 0.4 / 12.0), highEdge = hz * std::pow(2.0, 0.6 / 12.0);
+        lowFlat = std::min(lowFlat, hz - 3.0 * binHz);   lowEdge = std::min(lowEdge, lowFlat - 3.0 * binHz);
+        highFlat = std::max(highFlat, hz + 3.0 * binHz); highEdge = std::max(highEdge, highFlat + 3.0 * binHz);
+        work.assign(size * 2, 0.0f);
+        const int first = std::max(1, (int)std::ceil(lowEdge / binHz)), last = std::min((int)(size / 2) - 1, (int)std::floor(highEdge / binHz));
+        for (int k = first; k <= last; ++k)
+        {
+            const double f = (double)k * binHz;
+            double g = 1.0;
+            if (f < lowFlat) g = 0.5 - 0.5 * std::cos(kPi * (f - lowEdge) / (lowFlat - lowEdge));
+            else if (f > highFlat) g = 0.5 - 0.5 * std::cos(kPi * (highEdge - f) / (highEdge - highFlat));
+            work[(size_t)k * 2] = (float)(s.bins[(size_t)k * 2] * g);
+            work[(size_t)k * 2 + 1] = (float)(s.bins[(size_t)k * 2 + 1] * g);
+        }
+        fft.performRealOnlyInverseTransform(work.data());
+        tone.y.resize((size_t)s.length);
+        for (int64_t i = 0; i < s.length; ++i) tone.y[(size_t)i] = (double)work[(size_t)i];
+        // measured: the held part, kept clear of the transformed part's ends by what the band rings
+        const double ring = 2.5 / (highEdge - lowEdge) * s.sampleRate;
+        tone.from = std::max(fromFrame - (double)s.start, ring);
+        tone.to = std::min(toFrame - (double)s.start, (double)s.length - 1.0 - ring);
+        if (tone.to - tone.from < 0.3 * (toFrame - fromFrame)) return;
+        const int64_t window = std::max<int64_t>(64, (int64_t)(windowSeconds * s.sampleRate)), hop = std::max<int64_t>(1, window / 2);
+        double sum = 0.0, lowest = 1.0e300, highest = 0.0;
+        int n = 0;
+        for (int64_t p = (int64_t)tone.from; p + window <= (int64_t)tone.to; p += hop)
+        {
+            double e = 0.0;
+            for (int64_t i = 0; i < window; ++i) e += tone.y[(size_t)(p + i)] * tone.y[(size_t)(p + i)];
+            const double r = std::sqrt(e / (double)window);
+            sum += r; lowest = std::min(lowest, r); highest = std::max(highest, r); ++n;
+        }
+        if (n < 4 || !(sum > 0.0)) return;
+        tone.level = sum / (double)n;
+        tone.unrest = (highest - lowest) / tone.level;
+        tone.ok = true;
+    }
+    inline double weightedMiddle(std::vector<std::pair<double, double>> v)     // value, weight
+    {
+        if (v.empty()) return nanValue();
+        std::sort(v.begin(), v.end());
+        double total = 0.0, run = 0.0;
+        for (const auto& p : v) total += p.second;
+        for (const auto& p : v) { run += p.second; if (run >= 0.5 * total) return p.first; }
+        return v.back().first;
+    }
+    struct HarmonicInput { const double* x = nullptr; int64_t frames = 0; double sampleRate = 0.0, from = 0.0, to = 0.0, about = 0.0; };
+    struct HarmonicResult
+    {
+        std::vector<double> cents, spread;   // each file against the first
+        int used = 0, examined = 0;
+        int steadiness = 2;                  // 0 steady harmonics, 1 fairly steady, 2 unsteady ones alone
+        double fundamentalHz = nanValue();   // of the first file: its loudest numbered harmonic taken, divided by its number
+        int fundamentalBy = 0;
+        double middleHz = 0.0;               // where the harmonics taken lie (the middle one by frequency)
+        juce::String told;
+        juce::StringArray trace;             // why a harmonic was not taken
+        // 0.9.199: every harmonic measured in every file (all kinds), for the pitch of the pipe itself; and how far
+        // the mean of the harmonics taken is known (their scatter over the root of their number)
+        struct Row { int number = 0, kind = 2; double firstHz = 0.0; std::vector<double> cents; };
+        std::vector<Row> rows;
+        std::vector<double> error;
+    };
+    // The files of one pipe (its perspectives) against the first, by harmonics cut out of each. 'candidates' = the
+    // harmonics of the first file in the order they are tried (the caller: the harmonics of the pipe's pitch the
+    // program finds sounding, loudest first, then other tops of the spectrum); those within 30 dB of the loudest,
+    // ten looked at at the most. Each is cut out of EVERY file - its band laid where that file has it ('about' =
+    // where the file is expected against the first, then the strongest place within 60 cents of that) - and
+    // measured by the period measure. The steadiest kind found decides; of several their mean (see below).
+    inline bool harmonicShifts(const std::vector<HarmonicInput>& in, const std::vector<Partial>& candidates, double pipeHz, HarmonicResult& out)
+    {
+        const size_t count = in.size();
+        if (count < 2 || candidates.empty()) return false;
+        std::vector<Spectrum> spectra(count);
+        std::map<int, std::unique_ptr<juce::dsp::FFT>> transforms;
+        for (size_t i = 0; i < count; ++i)
+        {
+            if (!spectrumOf(in[i].x, in[i].frames, in[i].sampleRate, in[i].from, in[i].to, spectra[i])) return false;
+            if (transforms.find(spectra[i].order) == transforms.end()) transforms[spectra[i].order] = std::make_unique<juce::dsp::FFT>(spectra[i].order);
+        }
+        struct Candidate { double hz = 0.0, weight = 0.0, unrest = 0.0, firstHz = 0.0; int number = 0; std::vector<double> cents; };
+        std::vector<Candidate> taken;
+        std::vector<float> work;
+        const double windowSeconds = std::max(0.03, 8.0 / std::max(8.0, pipeHz));
+        auto kindOf = [](double unrest) { return unrest <= 0.35 ? 0 : (unrest <= 0.75 ? 1 : 2); };
+        auto what = [](const Partial& p) { return (p.number > 0 ? "harmonic " + juce::String(p.number) : juce::String("the top")) + " at " + juce::String(p.hz, 1) + " Hz"; };
+        int steady = 0;
+        for (const auto& p : candidates)
+        {
+            if (out.examined >= 12 || steady >= 8) break;      // 0.9.199: eight steady ones (0.9.198: three, the middle one taken)
+            if (p.db < -50.0) continue;
+            bool shares = false;      // nearer than a semitone and a half to one taken: it lies in that one's band
+            for (const auto& t : taken) shares = shares || std::abs(1200.0 * std::log2(p.hz / t.hz)) < 150.0;
+            if (shares) continue;
+            ++out.examined;
+            Candidate c;
+            c.hz = p.hz; c.weight = std::pow(10.0, p.db / 20.0); c.number = p.number;
+            c.cents.assign(count, nanValue());
+            double firstHz = 0.0;
+            bool all = true;
+            for (size_t i = 0; i < count && all; ++i)
+            {
+                const double centre = p.hz * std::pow(2.0, in[i].about / 1200.0);
+                if (centre < 12.0 || centre > 0.42 * in[i].sampleRate) { all = false; break; }
+                const double top = strongestNear(spectra[i], centre, 60.0);
+                if (!std::isfinite(top)) { all = false; break; }
+                BandTone tone;
+                cutBand(spectra[i], *transforms[spectra[i].order], top, work, in[i].from, in[i].to, windowSeconds, tone);
+                if (!tone.ok) { out.trace.add(what(p) + ": file " + juce::String((int)i + 1) + " - the held part is too short for so narrow a band"); all = false; break; }
+                // the top of the band is known to about half of what the transformed length tells apart
+                const double within = std::max(1.0, 0.5 * 1200.0 * std::log2(1.0 + in[i].sampleRate / (double)spectra[i].length / top));
+                const auto fine = finePitch(tone.y.data(), (int64_t)tone.y.size(), in[i].sampleRate, top, tone.from, tone.to, 32768, 256, within);
+                if (!fine.found || fine.likeness < 0.8)
+                {
+                    out.trace.add(what(p) + ": file " + juce::String((int)i + 1) + (fine.found ? " is like itself only " + juce::String(fine.likeness, 2) + " there" : juce::String(" has no one pitch there")));
+                    all = false; break;
+                }
+                if (i == 0) firstHz = fine.hz;
+                c.cents[i] = 1200.0 * std::log2(fine.hz / firstHz);
+                // a band that is not like itself a while later (two pipes beating, noise) counts as its unrest too
+                c.unrest = std::max(c.unrest, std::max(tone.unrest, fine.likeness >= 0.98 ? 0.0 : (fine.likeness >= 0.9 ? 0.5 : 1.0)));
+            }
+            if (!all) continue;
+            c.firstHz = firstHz;
+            if (kindOf(c.unrest) == 0) ++steady;
+            taken.push_back(std::move(c));
+        }
+        if (taken.empty()) return false;
+        int kind = 2;
+        for (const auto& t : taken) kind = std::min(kind, kindOf(t.unrest));
+        out.steadiness = kind;
+        out.cents.assign(count, 0.0); out.spread.assign(count, 0.0);
+        juce::StringArray named;
+        double loudest = -1.0;
+        for (const auto& t : taken)
+            if (kindOf(t.unrest) == kind)
+            {
+                ++out.used;
+                named.add((t.number > 0 ? "harmonic " + juce::String(t.number) + " (" : juce::String("a top of the spectrum (")) + juce::String(t.firstHz, 3) + " Hz)");
+                if (t.number > 0 && t.weight > loudest) { loudest = t.weight; out.fundamentalHz = t.firstHz / (double)t.number; out.fundamentalBy = t.number; }
+            }
+        // Of several harmonics the middle one, each counted by its FREQUENCY: a band is measured to so many
+        // thousandths of a Hz whatever its place, which is fewer cents the higher it lies (measured on Leens' Burdon
+        // 16: its fundamental at 38 Hz alone put a far perspective 0.9 cent off, which no other measure confirmed).
+        // 0.9.199 THE MEAN OF ALL OF THEM (the user: "several of the loudest - only that gives a mean"): around the
+        // middle one those that stand with it (within three times their middle distance from it, 0.15 cent at the
+        // least - a harmonic beside which another pipe or a hum line stands falls out), each by the SQUARE of its
+        // frequency (its error in cents falls with its frequency).
+        out.error.assign(count, 0.0);
+        for (size_t i = 0; i < count; ++i)
+        {
+            std::vector<std::pair<double, double>> values;
+            for (const auto& t : taken) if (kindOf(t.unrest) == kind) values.push_back({ t.cents[i], t.hz });
+            const double middle = weightedMiddle(values);
+            auto away = values;
+            for (auto& v : away) v.first = std::abs(v.first - middle);
+            const double reach = std::max(0.15, 3.0 * weightedMiddle(away));
+            double sum = 0.0, weights = 0.0;
+            int kept = 0;
+            for (const auto& v : values)
+                if (std::abs(v.first - middle) <= reach) { sum += v.first * v.second * v.second; weights += v.second * v.second; ++kept; }
+            out.cents[i] = weights > 0.0 ? sum / weights : middle;
+            double squares = 0.0;
+            for (const auto& v : values)
+                if (std::abs(v.first - middle) <= reach)
+                {
+                    out.spread[i] = std::max(out.spread[i], std::abs(v.first - out.cents[i]));
+                    squares += (v.first - out.cents[i]) * (v.first - out.cents[i]) * v.second * v.second;
+                }
+            out.error[i] = kept >= 2 && weights > 0.0 ? std::sqrt(squares / weights / (double)(kept - 1)) : 0.0;
+        }
+        for (const auto& t : taken) out.rows.push_back({ t.number, kindOf(t.unrest), t.firstHz, t.cents });
+        {
+            std::vector<std::pair<double, double>> places;
+            for (const auto& t : taken) if (kindOf(t.unrest) == kind) places.push_back({ t.hz, t.hz });
+            out.middleHz = weightedMiddle(places);
+        }
+        out.told = named.joinIntoString(", ");
+        return true;
+    }
+
+    //==========================================================================
+    // 0.9.198 THE LINES OF THE SPECTRUM, for a pipe no steady harmonic can be cut out of. Measured on Leens' pedal
+    // Mixtur (059-B, the recorded layer): around its harmonic at 3068 Hz stand ten lines within 6 cents (its ranks,
+    // doubled, and the wind's own slow sway beside each), every microphone hears another of them as the strongest -
+    // the band as a whole told up to 1.1 c between perspectives whose single lines agree to 0.01 c. So: the lines
+    // themselves (the held part under a Blackman window, the transform four times as long: lines half a Hz apart
+    // stand apart), and the ONE shift that lays most lines of one file on lines of the other.
+    inline std::vector<Partial> spectrumLines(const double* x, int64_t frames, double sampleRate, double fromFrame, double toFrame)
+    {
+        std::vector<Partial> found;
+        const int64_t span = (int64_t)(toFrame - fromFrame);
+        int order = 12;
+        while (order < 18 && ((int64_t)1 << (order + 1)) <= span) ++order;
+        const int size = 1 << order;
+        if (span < size || frames < size) return found;
+        const int64_t start = juce::jlimit<int64_t>(0, frames - size, (int64_t)(0.5 * (fromFrame + toFrame)) - size / 2);
+        const int padded = size * 4;
+        std::vector<float> buffer((size_t)padded * 2, 0.0f);
+        for (int i = 0; i < size; ++i)
+        {
+            const double p = 2.0 * kPi * (double)i / (double)size;
+            buffer[(size_t)i] = (float)(x[start + i] * (0.42 - 0.5 * std::cos(p) + 0.08 * std::cos(2.0 * p)));
+        }
+        juce::dsp::FFT fft(order + 2);
+        fft.performFrequencyOnlyForwardTransform(buffer.data());
+        const int top = padded / 2 - 4;
+        const int low = juce::jmax(6, (int)std::ceil(20.0 * (double)padded / sampleRate));
+        float peak = 0.0f;
+        for (int k = low; k < top; ++k) peak = std::max(peak, buffer[(size_t)k]);
+        if (peak <= 0.0f) return found;
+        const float floorLevel = peak * 0.01f;      // 40 dB under the strongest line
+        for (int k = low; k < top; ++k)
+        {
+            const float m = buffer[(size_t)k];
+            if (m < floorLevel || m <= buffer[(size_t)k - 1] || m < buffer[(size_t)k + 1] || m <= buffer[(size_t)k - 2] || m <= buffer[(size_t)k + 2]) continue;
+            const double a = std::log((double)std::max(buffer[(size_t)k - 1], 1.0e-30f)), b = std::log((double)m), c = std::log((double)std::max(buffer[(size_t)k + 1], 1.0e-30f));
+            const double curve = a - 2.0 * b + c;
+            const double offset = curve < -1.0e-12 ? juce::jlimit(-0.5, 0.5, 0.5 * (a - c) / curve) : 0.0;
+            found.push_back({ ((double)k + offset) * sampleRate / (double)padded, 20.0 * std::log10((double)m / (double)peak) });
+        }
+        std::sort(found.begin(), found.end(), [](const Partial& p, const Partial& q) { return p.db > q.db; });
+        if (found.size() > 240) found.resize(240);
+        std::sort(found.begin(), found.end(), [](const Partial& p, const Partial& q) { return p.hz < q.hz; });
+        return found;
+    }
+    // The cents the lines of 'other' stand above the same lines of 'reference': every shift within 'reach' of
+    // 'about' is tried in steps of a fiftieth of a cent and the one that lays the most lines on lines taken (a line
+    // counts by the weaker of its two levels, never by which is the stronger: that differs from microphone to
+    // microphone; two lines are the same within 0.03 Hz, a tenth of a cent at the least); then the middle one of
+    // what the lines laid on each other say. 'margin' = how much more that shift lays on each other than the best
+    // shift at least 0.3 cent away (a comb of lines evenly spaced fits itself one tooth further too).
+    inline bool lineShift(const std::vector<Partial>& reference, const std::vector<Partial>& other, double about, double reach,
+                          double& cents, int& matched, double& spread, double& margin)
+    {
+        matched = 0; spread = 0.0; margin = 0.0; cents = about;
+        if (reference.size() < 5 || other.size() < 5) return false;
+        struct Line { double place, weight, tolerance, hz; };
+        auto prepared = [](const std::vector<Partial>& lines)
+        {
+            std::vector<Line> out;
+            for (const auto& l : lines)
+                out.push_back({ 1200.0 * std::log2(l.hz), juce::jlimit(0.05, 1.0, (40.0 + l.db) / 40.0), std::max(0.1, 1731.0 * 0.03 / l.hz), l.hz });
+            return out;       // by place already: the lines come sorted by frequency
+        };
+        const auto a = prepared(reference), b = prepared(other);
+        // the line of b nearest to a place
+        auto nearest = [&](double place) -> const Line*
+        {
+            auto it = std::lower_bound(b.begin(), b.end(), place, [](const Line& l, double p) { return l.place < p; });
+            const Line* best = nullptr;
+            if (it != b.end()) best = &*it;
+            if (it != b.begin() && (best == nullptr || std::abs((it - 1)->place - place) < std::abs(best->place - place))) best = &*(it - 1);
+            return best;
+        };
+        auto scoreAt = [&](double shift)
+        {
+            double score = 0.0;
+            for (const auto& l : a)
+            {
+                const Line* n = nearest(l.place + shift);
+                if (n == nullptr) continue;
+                const double off = std::abs(n->place - l.place - shift);
+                if (off < l.tolerance) score += std::min(l.weight, n->weight) * (1.0 - off / l.tolerance);
+            }
+            return score;
+        };
+        const double step = 0.02;
+        const int steps = (int)std::ceil(reach / step);
+        std::vector<double> scores((size_t)(2 * steps + 1));
+        int bestAt = 0;
+        for (int i = -steps; i <= steps; ++i)
+        {
+            scores[(size_t)(i + steps)] = scoreAt(about + step * (double)i);
+            if (scores[(size_t)(i + steps)] > scores[(size_t)(bestAt + steps)]) bestAt = i;
+        }
+        const double best = scores[(size_t)(bestAt + steps)];
+        if (!(best > 0.0)) return false;
+        double second = 0.0;
+        for (int i = -steps; i <= steps; ++i)
+            if (std::abs(i - bestAt) * step >= 0.3) second = std::max(second, scores[(size_t)(i + steps)]);
+        margin = second > 0.0 ? best / second : 100.0;
+        const double shift = about + step * (double)bestAt;
+        std::vector<std::pair<double, double>> values;
+        for (const auto& l : a)
+        {
+            const Line* n = nearest(l.place + shift);
+            if (n != nullptr && std::abs(n->place - l.place - shift) < l.tolerance)
+                values.push_back({ n->place - l.place, std::min(l.weight, n->weight) * l.hz });
+        }
+        matched = (int)values.size();
+        if (matched < 5) return false;
+        cents = weightedMiddle(values);
+        for (auto& v : values) v.first = std::abs(v.first - cents);
+        spread = weightedMiddle(values);
+        return true;
+    }
 }
 }
 
@@ -941,6 +1575,7 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
     const std::function<bool(double, const juce::String&)>& progress)
 {
     using namespace retune;
+    if (options.perspectives) return runPerspectiveRetune(planGiven, options, progress);   // 0.9.197
     RetuneResult result;
     // The stops named plain: what the program took for a celeste there is left out - their pipes go to the plain
     // pitch of their keys (the name of the stop or of its folder holds the part, letters compared without case).
@@ -1559,6 +2194,987 @@ SamplerEngine::RetuneResult SamplerEngine::runRetune(const RetunePlan& planGiven
     list("Loops rounded plainly (the exact length would have asked more than " + num(options.loopCents, 2) + " cent of the pitch inside the loop)", rounded);
     list("Loops whose whole length asks more than 0.05 cent of the pitch inside them (short loops, or loops lying over each other; the figure is the most any stretch of the loop stands off the file's pitch)", asked);
     list("Loops lost (too short, at the file's end, or - in a built pipe - a seam above -6 dB: its two ends have nothing in common)", lost);
+    list("Loops with a seam more than 1 dB worse than before", worse);
+    list("Overs repaired (the take and its releases lowered together)", repaired);
+    list("Notes", notes);
+    result.text = text;
+    if (options.reportFolder != juce::File())
+    {
+        options.reportFolder.createDirectory();
+        options.reportFolder.getChildFile("retune.txt").replaceWithText(text, false, false, "\r\n");
+        options.reportFolder.getChildFile("files.csv").replaceWithText(fileLines.joinIntoString("\r\n") + "\r\n");
+        options.reportFolder.getChildFile("loops.csv").replaceWithText(loopLines.joinIntoString("\r\n") + "\r\n");
+    }
+    return result;
+}
+
+//==============================================================================
+// 0.9.197 THE PERSPECTIVES OF ONE PIPE BROUGHT TOGETHER ("--retune-perspectives"; the user, 22 Dec 2026, after
+// Leens: the files of the perspective "Organist" sound up to 13 cents from the other four on the same pipe, and
+// "pro tuto verzi retune-write chceme vzdy preulozit pouze ty soubory, kterym se zmeni ladeni, aby perspektivy byly
+// perfektne ladenim pri sobe. Ostatni soubory musi zustat beze zmeny").
+//   * One pipe = the files of one name in the folders of a stop's perspectives. Each is measured over the same held
+//     part (seconds from the file's start): its pitch by the period (finePitch) and its partials against the first
+//     perspective's (partialShift). The period measure is taken when it holds in every perspective (likeness 0.98);
+//     else the partials (mixtures, noisy takes). The two must not contradict each other by more than a cent.
+//   * The reference is where most of the perspectives stand (within perspectiveCents of each other). A file that
+//     stands off it is resampled to it - loops carried along as the 440 Hz retune does, its releases by the same
+//     ratio - and takes the smpl chunk of the files it now agrees with. A file that agrees in its sound but carries
+//     another chunk gets the chunk alone.
+//   * Nothing else is read for writing, nothing else is written: no file at its place is touched, nothing is filled,
+//     nothing is brought to 440 Hz, no configuration is written.
+SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan& plan, const RetuneOptions& options,
+    const std::function<bool(double, const juce::String&)>& progress)
+{
+    using namespace retune;
+    RetuneResult result;
+    juce::StringArray notes;
+    const double limit = juce::jlimit(0.02, 50.0, options.perspectiveCents);
+
+    // The stops, each with the ranks (perspectives) that take part.
+    struct StopGroup { juce::String name; int manual = 0; std::vector<int> ranks; };
+    std::vector<StopGroup> stops;
+    {
+        std::map<juce::String, int> index;
+        std::set<juce::String> seenFolders;
+        for (int i = 0; i < (int)plan.ranks.size(); ++i)
+        {
+            const auto& r = plan.ranks[(size_t)i];
+            if (r.skip) { notes.add("Left as it is: " + r.stop + " (" + r.folder.getFullPathName() + ") - " + r.skipWhy); ++result.skipped; continue; }
+            if (options.onlyUnder != juce::File() && !r.folder.isAChildOf(options.onlyUnder))
+            { notes.add("Refused: " + r.folder.getFullPathName() + " lies outside " + options.onlyUnder.getFullPathName()); ++result.skipped; continue; }
+            bool leave = false;
+            for (const auto& part : options.leaveStops)
+                if (part.trim().isNotEmpty() && (r.stop.containsIgnoreCase(part.trim()) || r.folder.getFileName().containsIgnoreCase(part.trim()))) leave = true;
+            if (leave) { notes.add("Left as it is BY ORDER: " + r.stop + " (" + r.folder.getFullPathName() + ")"); ++result.skipped; continue; }
+            if (!seenFolders.insert(r.folder.getFullPathName().toLowerCase()).second) continue;   // a folder two rows play: once
+            const auto key = juce::String(r.manual) + "|" + r.ownerStop.toLowerCase();
+            auto found = index.find(key);
+            if (found == index.end())
+            {
+                index[key] = (int)stops.size();
+                stops.push_back({ r.ownerStop, r.manual, {} });
+                found = index.find(key);
+            }
+            stops[(size_t)found->second].ranks.push_back(i);
+            ++result.folders;
+        }
+    }
+
+    // The pipes: a file name in the perspectives of one stop.
+    struct Member
+    {
+        int rank = -1;
+        juce::File file;
+        std::vector<juce::File> releases;
+        int note = -1, layer = 0, source = 0;
+        double pitch = retune::nanValue();
+    };
+    struct Unit { int stop = 0; juce::String name; std::vector<Member> members; };
+    std::vector<Unit> units;
+    for (int si = 0; si < (int)stops.size(); ++si)
+    {
+        const auto& group = stops[(size_t)si];
+        if (group.ranks.size() < 2)
+        {
+            const auto& r = plan.ranks[(size_t)group.ranks.front()];
+            notes.add("One perspective only, nothing to compare: " + group.name + " (" + r.folder.getFullPathName() + ")");
+            continue;
+        }
+        std::map<juce::String, int> unitOfName;
+        for (const int rankIndex : group.ranks)
+        {
+            const auto& r = plan.ranks[(size_t)rankIndex];
+            std::map<juce::String, const RetunePlan::Sound*> byName;
+            for (const auto& sound : r.sounds)
+                if (r.folder.getChildFile(sound.file).existsAsFile() && sound.file.endsWithIgnoreCase(".wav")) byName[sound.file.toLowerCase()] = &sound;
+            // the release files: with the attack of their name, else with the first attack of their number
+            std::map<juce::String, std::vector<juce::File>> releasesOf;
+            for (const auto& child : r.folder.findChildFiles(juce::File::findDirectories, false))
+            {
+                if (!child.getFileName().startsWithIgnoreCase("rel") || !folderHasNumberedWavFiles(child)) continue;
+                for (const auto& file : child.findChildFiles(juce::File::findFiles, false, "*.wav"))
+                {
+                    const auto lower = file.getFileName().toLowerCase();
+                    if (byName.count(lower) > 0) { releasesOf[lower].push_back(file); continue; }
+                    const int number = extractMidiFromFilename(file.getFileName());
+                    juce::String attack;
+                    if (number >= 0)
+                        for (const auto& [name, sound] : byName)
+                            if (sound->layer == 0 && extractMidiFromFilename(sound->file) == number) { attack = name; break; }
+                    if (attack.isNotEmpty()) releasesOf[attack].push_back(file);
+                    else notes.add("Left as it is: " + file.getFullPathName() + " - a release without an attack file of its number");
+                }
+            }
+            for (const auto& [lower, sound] : byName)
+            {
+                Member m;
+                m.rank = rankIndex; m.file = r.folder.getChildFile(sound->file);
+                m.note = sound->note; m.layer = sound->layer; m.source = sound->pitchSource; m.pitch = sound->pitch;
+                if (const auto found = releasesOf.find(lower); found != releasesOf.end()) m.releases = found->second;
+                auto unit = unitOfName.find(lower);
+                if (unit == unitOfName.end())
+                {
+                    unitOfName[lower] = (int)units.size();
+                    units.push_back({ si, sound->file, {} });
+                    unit = unitOfName.find(lower);
+                }
+                units[(size_t)unit->second].members.push_back(std::move(m));
+            }
+        }
+    }
+    std::vector<int> work;
+    int alone = 0;
+    for (int i = 0; i < (int)units.size(); ++i) { if (units[(size_t)i].members.size() >= 2) work.push_back(i); else ++alone; }
+    if (alone > 0) notes.add(juce::String(alone) + " file(s) stand in one perspective of their stop alone (no file of that name in another): nothing to compare, left as they are");
+
+    struct ReleaseOut
+    {
+        juce::File file;
+        double chunkBefore = retune::nanValue(), chunkAfter = retune::nanValue(), shift = 0.0;
+        int64_t framesIn = 0, framesOut = 0;
+        juce::String how;                 // 0.9.199 (alignLayers): which recording the release was found to belong to
+    };
+    struct MemberOut
+    {
+        // 0.9.199: the measuring pass decides (move), the writing pass acts; between them the layers are aligned
+        bool move = false;
+        double soundHz = 0.0, error = 0.0, lineCents = retune::nanValue(), lineSpread = retune::nanValue();
+        int lines = 0;
+        std::vector<double> releaseShift;   // alignLayers: per release file the cents it is moved by (NaN: as the attack of its name)
+        juce::StringArray releaseHow;
+        double chunk = retune::nanValue(), periodCents = retune::nanValue(), likeness = 0.0, partialCents = retune::nanValue(), partialSpread = retune::nanValue();
+        double value = retune::nanValue(), fromReference = retune::nanValue(), shift = retune::nanValue(), newChunk = retune::nanValue(), repairedDb = 0.0;
+        int lagPeriods = 0, partials = 0, action = 0;   // action: 0 stays as it is, 1 resampled, 2 the smpl chunk alone
+        int64_t framesIn = 0, framesOut = 0;
+        int loopsIn = 0, loopsOut = 0;
+        bool agrees = false, doubtful = false;
+        std::vector<Fit> fits;
+        std::vector<ReleaseOut> releases;
+        juce::String note;
+    };
+    struct UnitOut
+    {
+        bool done = false, uncertain = false, noMajority = false;
+        juce::String error, method, why, measuredBy;
+        double disagreement = retune::nanValue(), reference = retune::nanValue(), heldFrom = 0.0, heldTo = 0.0;
+        int agreeing = 0;
+        std::vector<MemberOut> members;
+        juce::StringArray notes;
+        // 0.9.199
+        double anchor = retune::nanValue();        // the smpl chunk most of the agreeing files carry
+        double seedSemis = retune::nanValue();     // what the program takes the first file for (MIDI semitones): the chunk's own terms
+        double pitchCents = retune::nanValue();    // the pipe by its sound, at the reference, in cents from seedSemis
+        double pitchError = retune::nanValue();
+        int pitchBy = 0, pitchHarmonics = 0;       // the lowest harmonic (of the chunk's pitch) that sounds; how many stand with it
+        double lowHz = retune::nanValue();         // that harmonic's frequency at the reference
+        double newChunk = retune::nanValue();      // the chunk of every file of the pipe from now on
+        bool chunkBySound = false;
+        double layerShift = 0.0;                   // alignLayers: the cents that bring this layer to its key's plain file
+        double layerStands = 0.0;                  // where its lowest sounding harmonic stands against the plain file's (cents)
+        bool layerKnown = false;
+        juce::String layerNote;
+    };
+    std::vector<UnitOut> outs(work.size());
+    std::atomic<int> finished{ 0 };
+    std::atomic<bool> cancel{ false };
+    std::mutex progressMutex;
+    juce::uint32 lastProgress = 0;
+    const int total = (int)work.size();
+    auto report = [&](const juce::String& what)
+    {
+        const int now = finished.fetch_add(1) + 1;
+        std::lock_guard<std::mutex> lock(progressMutex);
+        const auto ms = juce::Time::getMillisecondCounter();
+        if (ms - lastProgress < 200 && now < total) return;
+        lastProgress = ms;
+        if (progress && !progress((double)now / (double)juce::jmax(1, total), what)) cancel.store(true);
+    };
+    const int threads = juce::jlimit(1, 64, juce::SystemStats::getNumCpus() - 1);
+    const double overs = 0.99999, repairedPeak = 0.9886;
+    auto hzOf = [](double semitones) { return 440.0 * std::pow(2.0, (semitones - 69.0) / 12.0); };
+
+    parallelFor((int)work.size(), [&](int index, int)
+    {
+        if (cancel.load()) return;
+        const auto& u = units[(size_t)work[(size_t)index]];
+        auto& o = outs[(size_t)index];
+        const int count = (int)u.members.size();
+        o.members.resize((size_t)count);
+        auto leftUncertain = [&](const juce::String& why) { o.why = why; o.uncertain = true; o.done = true; report(u.name); };
+        try
+        {
+            std::vector<Wav> wavs((size_t)count);
+            juce::String error;
+            for (int i = 0; i < count; ++i)
+            {
+                if (!readWav(u.members[(size_t)i].file, wavs[(size_t)i], error)) { o.error = u.members[(size_t)i].file.getFullPathName() + ": " + error; report(u.name); return; }
+                auto& m = o.members[(size_t)i];
+                m.chunk = wavs[(size_t)i].pitch(); m.framesIn = m.framesOut = wavs[(size_t)i].frames;
+                m.loopsIn = m.loopsOut = (int)wavs[(size_t)i].loops.size();
+            }
+            // The held part every perspective has, in seconds from the file's start: between the loops' ends, else
+            // the middle of the shortest file; four seconds of it at the most.
+            double from = 0.0, to = 1.0e9, shortest = 1.0e9;
+            bool loopsEverywhere = true;
+            for (const auto& w : wavs)
+            {
+                shortest = std::min(shortest, (double)w.frames / w.sampleRate);
+                if (w.loops.empty()) { loopsEverywhere = false; continue; }
+                int64_t first = w.loops.front().start, last = w.loops.front().end;
+                for (const auto& loop : w.loops) { first = std::min(first, loop.start); last = std::max(last, loop.end); }
+                from = std::max(from, (double)first / w.sampleRate);
+                to = std::min(to, (double)last / w.sampleRate);
+            }
+            if (!loopsEverywhere || to - from < 0.25) { from = 0.3 * shortest; to = 0.8 * shortest; }
+            if (to - from > 6.0) { const double middle = 0.5 * (from + to); from = middle - 3.0; to = middle + 3.0; }
+            o.heldFrom = from; o.heldTo = to;
+            if (to - from < 0.08) { leftUncertain("too short to be measured"); return; }
+
+            // What the program takes each file for: where the search begins.
+            std::vector<double> seedHz((size_t)count, nanValue());
+            double common = nanValue();
+            for (int i = 0; i < count; ++i)
+            {
+                double pitch = u.members[(size_t)i].pitch;
+                if (!std::isfinite(pitch)) pitch = wavs[(size_t)i].pitch();
+                if (!std::isfinite(pitch)) continue;
+                seedHz[(size_t)i] = hzOf(pitch);
+                if (std::isnan(common)) common = seedHz[(size_t)i];
+            }
+            if (std::isnan(common)) { leftUncertain("no pitch known for any of its files"); return; }
+            for (auto& seed : seedHz) if (std::isnan(seed)) seed = common;
+
+            std::vector<std::vector<Partial>> tops((size_t)count);
+            std::vector<HarmonicInput> sounds((size_t)count);
+            std::vector<char> periodGood((size_t)count, 0);
+            for (int i = 0; i < count; ++i)
+            {
+                const auto& w = wavs[(size_t)i];
+                auto& m = o.members[(size_t)i];
+                const double first = from * w.sampleRate, last = std::min(to * w.sampleRate, (double)(w.frames - 1));
+                int channel = 0;
+                double loudest = -1.0;
+                for (int ch = 0; ch < w.channels; ++ch)
+                {
+                    double energy = 0.0;
+                    const double* x = w.x[(size_t)ch].data();
+                    for (int64_t f = (int64_t)first; f < (int64_t)last; f += 3) energy += x[f] * x[f];
+                    if (energy > loudest) { loudest = energy; channel = ch; }
+                }
+                const double* x = w.x[(size_t)channel].data();
+                const auto fine = finePitch(x, w.frames, w.sampleRate, seedHz[(size_t)i], first, last);
+                if (fine.found)
+                {
+                    m.periodCents = 1200.0 * std::log2(fine.hz / common);
+                    m.likeness = fine.likeness; m.lagPeriods = fine.lagPeriods;
+                    periodGood[(size_t)i] = fine.likeness >= 0.98 ? 1 : 0;
+                }
+                if (i == 0) tops[0] = partialsOf(x, w.frames, w.sampleRate, first, last);
+                sounds[(size_t)i] = { x, w.frames, w.sampleRate, first, last, 0.0 };
+            }
+            bool allPeriod = true;
+            for (int i = 0; i < count; ++i)
+            {
+                allPeriod = allPeriod && periodGood[(size_t)i] != 0;
+                // where the file is expected against the first: by the period of the whole sound where both have a
+                // clear one, else by what the program takes the two files for
+                const auto& m = o.members[(size_t)i];
+                const auto& m0 = o.members[0];
+                sounds[(size_t)i].about = std::isfinite(m.periodCents) && std::isfinite(m0.periodCents) && m.likeness >= 0.9 && m0.likeness >= 0.9
+                    ? m.periodCents - m0.periodCents : 1200.0 * std::log2(seedHz[(size_t)i] / seedHz[0]);
+            }
+            // 0.9.198 THE MEASURE: harmonics cut out of the sound, in every stop. Which harmonics: what
+            // the program knows of the sound already - the harmonics of the pipe's pitch from the lowest that really
+            // sounds upwards (lowestSoundingHarmonic and its levels of 1..16: a mixture's file names its 8' key and
+            // sounds from the 3rd, 4th, 6th ...), the loudest first; behind them the other tops of the spectrum (a
+            // rank that stands far from a whole multiple).
+            std::vector<Partial> candidates;
+            int sounding = 1;
+            {
+                const auto sample = toSample(wavs[0], 1.0, 69.0 + 12.0 * std::log2(seedHz[0] / 440.0));
+                std::array<float, 16> levels;
+                sounding = lowestSoundingHarmonic(*sample, seedHz[0], &levels);
+                for (int k = sounding; k <= 16; ++k)
+                    if ((double)k * seedHz[0] < 0.42 * wavs[0].sampleRate && levels[(size_t)(k - 1)] >= -50.0f)
+                        candidates.push_back({ (double)k * seedHz[0], (double)levels[(size_t)(k - 1)], k });
+                std::stable_sort(candidates.begin(), candidates.end(), [](const Partial& p, const Partial& q) { return p.db > q.db; });
+                for (const auto& top : tops[0])
+                {
+                    bool numbered = false;
+                    for (const auto& c : candidates) numbered = numbered || (c.number > 0 && std::abs(1200.0 * std::log2(top.hz / c.hz)) < 150.0);
+                    if (!numbered) candidates.push_back(top);
+                }
+            }
+            HarmonicResult harmonics;
+            const bool byHarmonics = harmonicShifts(sounds, candidates, seedHz[0], harmonics);
+            if (byHarmonics)
+            {
+                for (int i = 0; i < count; ++i)
+                {
+                    o.members[(size_t)i].partialCents = harmonics.cents[(size_t)i];
+                    o.members[(size_t)i].partialSpread = harmonics.spread[(size_t)i];
+                    o.members[(size_t)i].partials = harmonics.used;
+                }
+                o.measuredBy = "lowest sounding harmonic " + juce::String(sounding) + "; measured: " + harmonics.told;
+                if (std::isfinite(harmonics.fundamentalHz))
+                    o.measuredBy << "; f0 of the first file by harmonic " << harmonics.fundamentalBy << ": " << juce::String(harmonics.fundamentalHz, 4) << " Hz = "
+                                 << num(1200.0 * std::log2(harmonics.fundamentalHz / seedHz[0]), 2) << " c from what the program takes it for";
+                if (allPeriod)
+                {
+                    double disagreement = 0.0;
+                    for (int i = 1; i < count; ++i)
+                        disagreement = std::max(disagreement, std::abs((o.members[(size_t)i].periodCents - o.members[0].periodCents) - harmonics.cents[(size_t)i]));
+                    o.disagreement = disagreement;
+                }
+            }
+            // Where no steady harmonic can be cut out - in every band several pipes of a mixture stand close together
+            // and each microphone hears another of them as the strongest - the LINES of the spectrum decide (see
+            // spectrumLines): searched within 4 cents of what the bands told (without any band: within 8 cents of
+            // what the program takes the files for); five lines in common at the least, standing off alike to
+            // 0.15 cent, and that shift laying a quarter more lines on each other than any other.
+            // 0.9.199: the lines are laid on each other in EVERY pipe - a second measure beside the harmonics, made
+            // another way (0.9.198: only where no steady harmonic could be cut out). Beside steady harmonics the
+            // lines are searched within a cent and a half of what those told.
+            const bool goodHarmonics = byHarmonics && harmonics.steadiness < 2;
+            bool byLines = false;
+            {
+                std::vector<double> lineCents((size_t)count, 0.0), lineSpread((size_t)count, 0.0);
+                std::vector<int> lineCount((size_t)count, 0);
+                std::vector<std::vector<Partial>> lines((size_t)count);
+                for (int i = 0; i < count; ++i)
+                    lines[(size_t)i] = spectrumLines(sounds[(size_t)i].x, sounds[(size_t)i].frames, sounds[(size_t)i].sampleRate, sounds[(size_t)i].from, sounds[(size_t)i].to);
+                int fewest = (int)lines[0].size();
+                bool all = lines[0].size() >= 5;
+                for (int i = 1; i < count && all; ++i)
+                {
+                    double margin = 0.0;
+                    all = lineShift(lines[0], lines[(size_t)i], byHarmonics ? harmonics.cents[(size_t)i] : sounds[(size_t)i].about,
+                                    goodHarmonics ? 1.5 : (byHarmonics ? 4.0 : 8.0),
+                                    lineCents[(size_t)i], lineCount[(size_t)i], lineSpread[(size_t)i], margin)
+                          && lineSpread[(size_t)i] <= 0.15 && margin >= 1.25;
+                    fewest = std::min(fewest, lineCount[(size_t)i]);
+                }
+                if (all)
+                {
+                    byLines = true;
+                    lineCount[0] = fewest;
+                    for (int i = 0; i < count; ++i)
+                    {
+                        o.members[(size_t)i].lineCents = lineCents[(size_t)i];
+                        o.members[(size_t)i].lineSpread = lineSpread[(size_t)i];
+                        o.members[(size_t)i].lines = lineCount[(size_t)i];
+                    }
+                    o.measuredBy << (o.measuredBy.isNotEmpty() ? "; " : "") << fewest << " line(s) of the spectrum in common";
+                }
+            }
+            if (!byHarmonics && !byLines && !allPeriod)
+            {
+                leftUncertain("no harmonic of it can be cut out and measured in every perspective, its spectrum has no five lines in common, and its whole sound has no steady period ("
+                              + juce::String(harmonics.examined) + " harmonic(s) tried: " + harmonics.trace.joinIntoString("; ") + ")");
+                return;
+            }
+            // THE MEASURES TOGETHER (the user: "so that several measurements give something extremely precise"). Each
+            // file against the first: by the harmonics cut out (their mean and how far it is known: their scatter,
+            // and what a band tells at its place - 0.006 Hz a steady band, 0.012 Hz a fairly steady one) and by the
+            // lines (their middle, its scatter over the root of their number). Where the two agree within three
+            // times what they can tell (a tenth of a cent at the least), the mean of both by their certainty. Where
+            // they contradict each other, the period of the whole sound - the third measure, right nearly always and
+            // a cent wrong now and then (measured: Leens' Trumpet 038-D), so never part of the mean - says which one.
+            const bool usePeriod = !byHarmonics && !byLines;
+            const double bandTells = goodHarmonics ? 1731.0 * (harmonics.steadiness == 0 ? 0.006 : 0.012) / std::max(8.0, harmonics.middleHz) : 0.0;
+            bool together = false, contradiction = false;
+            for (int i = 0; i < count; ++i)
+            {
+                auto& m = o.members[(size_t)i];
+                const double byBands = byHarmonics ? harmonics.cents[(size_t)i] : nanValue();
+                const double bandError = goodHarmonics ? std::max(harmonics.error[(size_t)i], bandTells) : 1.0e9;
+                const double byLine = byLines ? m.lineCents : nanValue();
+                const double lineError = byLines ? std::max(0.01, 1.5 * m.lineSpread / std::sqrt((double)juce::jmax(1, m.lines))) : 1.0e9;
+                if (usePeriod) { m.value = m.periodCents; m.error = 0.1; continue; }
+                if (i == 0) { m.value = 0.0; m.error = 0.0; continue; }
+                if (goodHarmonics && byLines)
+                {
+                    const double apart = std::abs(byBands - byLine);
+                    if (apart <= std::max(0.1, 3.0 * (bandError + lineError)))
+                    {
+                        const double wb = 1.0 / (bandError * bandError), wl = 1.0 / (lineError * lineError);
+                        m.value = (byBands * wb + byLine * wl) / (wb + wl);
+                        m.error = 1.0 / std::sqrt(wb + wl);
+                        together = true;
+                    }
+                    else
+                    {
+                        contradiction = true;
+                        const auto& m0 = o.members[0];
+                        const bool period = std::isfinite(m.periodCents) && std::isfinite(m0.periodCents) && m.likeness >= 0.98 && m0.likeness >= 0.98;
+                        const double byPeriod = period ? m.periodCents - m0.periodCents : nanValue();
+                        const bool bands = period ? std::abs(byBands - byPeriod) <= std::abs(byLine - byPeriod) : bandError <= lineError;
+                        m.value = bands ? byBands : byLine;
+                        m.error = std::max(bands ? bandError : lineError, 0.25 * apart);
+                        o.notes.add(stops[(size_t)u.stop].name + " " + u.name + ", file " + juce::String(i + 1) + ": by its harmonics " + num(byBands, 2) + " c, by its lines " + num(byLine, 2)
+                                    + " c against the first" + (period ? ", by the period of the whole sound " + num(byPeriod, 2) + " c" : juce::String()) + " - " + (bands ? "the harmonics" : "the lines") + " taken");
+                    }
+                }
+                else if (goodHarmonics) { m.value = byBands; m.error = bandError; }
+                else if (byLines) { m.value = byLine; m.error = lineError; }
+                else
+                {
+                    // unsteady bands alone and no one shift of the lines: believed only when two bands say the same
+                    m.value = byBands;
+                    m.error = harmonics.used >= 2 && harmonics.spread[(size_t)i] <= 0.1 ? 0.1 : 1.0e9;
+                }
+            }
+            o.method = usePeriod ? "period of the whole sound"
+                     : (goodHarmonics && byLines ? (contradiction && !together ? "harmonics against lines" : (harmonics.steadiness == 0 ? "harmonics + lines" : "harmonics (fairly steady) + lines"))
+                        : (goodHarmonics ? (harmonics.steadiness == 0 ? "harmonics" : "harmonics (fairly steady)") : (byLines ? "lines of the spectrum" : "harmonics (UNSTEADY)")));
+
+            // Where most of them stand. Of two places with as many files the one whose file the program believes
+            // by its own smpl chunk (the chunk says what the file sounds at) is taken, then the first.
+            auto honest = [&](int i) { return u.members[(size_t)i].source == 0 && wavs[(size_t)i].hasSmpl; };
+            int centre = -1, most = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                int near_ = 0;
+                for (int j = 0; j < count; ++j) if (std::abs(o.members[(size_t)j].value - o.members[(size_t)i].value) < limit) ++near_;
+                const bool better = near_ > most
+                    || (near_ == most && centre >= 0 && honest(i) && !honest(centre) && std::abs(o.members[(size_t)i].value - o.members[(size_t)centre].value) >= limit);
+                if (better) { most = near_; centre = i; }
+            }
+            std::vector<double> inside;
+            for (int j = 0; j < count; ++j) if (std::abs(o.members[(size_t)j].value - o.members[(size_t)centre].value) < limit) inside.push_back(o.members[(size_t)j].value);
+            std::sort(inside.begin(), inside.end());
+            o.reference = inside.size() % 2 == 1 ? inside[inside.size() / 2] : 0.5 * (inside[inside.size() / 2 - 1] + inside[inside.size() / 2]);
+            for (int i = 0; i < count; ++i)
+            {
+                auto& m = o.members[(size_t)i];
+                m.fromReference = m.value - o.reference;
+                m.agrees = std::abs(m.fromReference) < limit;
+                if (m.agrees) ++o.agreeing;
+            }
+            o.noMajority = o.agreeing * 2 <= count;
+            // The smpl chunk most of the agreeing files carry: the chunk of every file of this pipe from now on.
+            double anchor = nanValue();
+            {
+                int bestVotes = 0;
+                for (int i = 0; i < count; ++i)
+                {
+                    if (!o.members[(size_t)i].agrees || !wavs[(size_t)i].hasSmpl) continue;
+                    int votes = 0;
+                    for (int j = 0; j < count; ++j)
+                        if (o.members[(size_t)j].agrees && wavs[(size_t)j].hasSmpl && std::abs(wavs[(size_t)j].pitch() - wavs[(size_t)i].pitch()) * 100.0 < 0.02) ++votes;
+                    if (votes > bestVotes) { bestVotes = votes; anchor = wavs[(size_t)i].pitch(); }
+                }
+            }
+
+            // 0.9.199 THE MEASURING PASS ENDS HERE: what is to be done with every file is decided, nothing is written
+            // yet (the layers of a key are brought together between the two passes). A file that stands off IS
+            // moved - unless it stands off by less than three times what its measure can tell (a deep pipe whose
+            // lowest harmonics alone could be measured; unsteady bands that two of them do not confirm).
+            {
+                std::vector<double> others;
+                for (int i = 1; i < count; ++i) others.push_back(o.members[(size_t)i].error);
+                std::sort(others.begin(), others.end());
+                const double errorOfFirst = others.empty() ? 0.0 : others[others.size() / 2];
+                for (int i = 0; i < count; ++i)
+                {
+                    auto& m = o.members[(size_t)i];
+                    m.soundHz = periodGood[(size_t)i] != 0 ? common * std::pow(2.0, m.periodCents / 1200.0) : seedHz[(size_t)i];
+                    if (m.agrees) continue;
+                    const double tells = usePeriod ? 0.0 : (i == 0 ? errorOfFirst : m.error);
+                    if (std::abs(m.fromReference) < std::max(limit, 3.0 * tells))
+                    {
+                        m.doubtful = true;
+                        m.note = "stands " + num(m.fromReference, 2) + " c off, "
+                               + (tells > 1.0e8 ? juce::String("measured by unsteady harmonics alone (several pipes stand close together in every band cut out, and the lines of its spectrum gave no one shift)")
+                                                : "which its measure cannot tell here (+-" + num(tells, 2) + " c; " + o.method
+                                                  + (goodHarmonics ? " around " + juce::String(juce::roundToInt(harmonics.middleHz)) + " Hz" : juce::String()) + ")")
+                               + ": left as it is";
+                    }
+                    else m.move = true;
+                }
+            }
+            o.anchor = anchor;
+            // THE PIPE BY ITS SOUND, for its smpl chunk - IN THE CHUNK'S OWN TERMS (the user: "the chunk of a mixture
+            // may name the lowest harmonic that really sounds - never retune blindly by a twelfth or a tenth"): the
+            // harmonics measured are numbered against what the program takes the file for, which is the chunk's
+            // pitch, so "harmonic k / k" is the pitch the chunk names whatever that is - the 8' of the key or the
+            // rank that sounds. The lowest harmonic that sounds decides (the rule of the releases, 0.9.144); every
+            // higher one that stands with it within half a cent - the same pipe's own overtones - is taken into the
+            // mean with it (by the square of its frequency); a rank that stands elsewhere is left out.
+            o.seedSemis = 69.0 + 12.0 * std::log2(seedHz[0] / 440.0);
+            if (byHarmonics)
+            {
+                int best = 3;
+                for (const auto& row : harmonics.rows) if (row.number > 0) best = std::min(best, row.kind);
+                struct Told { int number; double cents, hz; };
+                std::vector<Told> told;
+                for (const auto& row : harmonics.rows)
+                {
+                    if (row.number <= 0 || row.kind != best) continue;
+                    double mean = 0.0;
+                    for (int i = 0; i < count; ++i) mean += row.cents[(size_t)i] - o.members[(size_t)i].value;
+                    told.push_back({ row.number, 1200.0 * std::log2(row.firstHz / ((double)row.number * seedHz[0])) + mean / (double)count + o.reference, row.firstHz });
+                }
+                if (!told.empty())
+                {
+                    std::sort(told.begin(), told.end(), [](const Told& a, const Told& b) { return a.number < b.number; });
+                    const auto lowest = told.front();
+                    double sum = 0.0, weights = 0.0, squares = 0.0, place = 0.0;
+                    int n = 0;
+                    for (const auto& t : told)
+                        if (std::abs(t.cents - lowest.cents) <= 0.5) { sum += t.cents * t.hz * t.hz; weights += t.hz * t.hz; place += t.hz * t.hz * t.hz; ++n; }
+                    const double pitch = sum / weights;
+                    for (const auto& t : told)
+                        if (std::abs(t.cents - lowest.cents) <= 0.5) squares += (t.cents - pitch) * (t.cents - pitch) * t.hz * t.hz;
+                    o.pitchCents = pitch; o.pitchBy = lowest.number; o.pitchHarmonics = n;
+                    const double tells = 1731.0 * (best == 0 ? 0.006 : 0.012) / std::max(8.0, place / weights);
+                    o.pitchError = best >= 2 ? 1.0 : std::max(tells, n >= 2 ? std::sqrt(squares / weights / (double)(n - 1)) : 0.0);
+                    o.lowHz = (double)lowest.number * seedHz[0] * std::pow(2.0, pitch / 1200.0);
+                }
+            }
+            // The chunk of every file of the pipe from now on: the one most of the agreeing files carry - or, where
+            // that one stands chunkCents (a tenth of a cent) or more off the sound, and more than three times what
+            // the sound's measure can tell, the sound's. A chunk more than 60 cents from the sound in its own terms
+            // names something the measure did not find: left.
+            o.newChunk = anchor;
+            if (std::isfinite(o.pitchCents))
+            {
+                const double bySound = o.seedSemis + o.pitchCents / 100.0;
+                if (!std::isfinite(anchor)) { o.newChunk = bySound; o.chunkBySound = true; }
+                else
+                {
+                    const double off = (bySound - anchor) * 100.0;
+                    if (std::abs(off) >= options.chunkCents && std::abs(off) >= 3.0 * o.pitchError)
+                    {
+                        if (std::abs(off) < 60.0) { o.newChunk = bySound; o.chunkBySound = true; }
+                        else o.notes.add(stops[(size_t)u.stop].name + " " + u.name + ": its smpl chunk stands " + num(off, 1) + " c from the sound measured in its own terms - not clear what it names, left");
+                    }
+                }
+            }
+            o.done = true;
+        }
+        catch (const std::exception& e) { o.error = u.name + " of " + stops[(size_t)u.stop].name + ": " + e.what(); }
+        catch (...) { o.error = u.name + " of " + stops[(size_t)u.stop].name + ": failed"; }
+        report(u.name);
+    }, threads);
+
+    //--------------------------------------------------------------------------
+    // 0.9.199 THE LAYERS OF A KEY BROUGHT TO ITS PLAIN FILE (alignLayers; the user: "the reference is always the
+    // resynthesised one, it has exact harmonics"). The plain file of a key (velocity layer 0; of several takes the one
+    // with the shortest name) is the reference; every velocity layer of that key is moved - all its perspectives by
+    // the same cents - so that the LOWEST HARMONIC THAT SOUNDS in the plain file stands at the same place in it. A
+    // recorded layer's band there may hold several pipes: each perspective is measured and the middle one taken.
+    // THE RELEASES of such a key lie under the plain file's name and are the recorded layer's: they go exactly as
+    // the recorded layer of their perspective, and take the plain file's chunk (see below).
+    if (options.alignLayers && !cancel.load())
+    {
+        struct Key { int reference = -1; std::vector<int> layers; };
+        std::map<juce::String, Key> keys;
+        for (int index = 0; index < (int)work.size(); ++index)
+        {
+            const auto& u = units[(size_t)work[(size_t)index]];
+            const auto& o = outs[(size_t)index];
+            if (!o.done || o.uncertain || u.members.empty() || u.members.front().note < 0) continue;
+            auto& key = keys[juce::String(u.stop) + "|" + juce::String(u.members.front().note)];
+            if (u.members.front().layer > 0) key.layers.push_back(index);
+            else if (key.reference < 0 || u.name.length() < units[(size_t)work[(size_t)key.reference]].name.length()) key.reference = index;
+        }
+        std::vector<Key> tasks;
+        for (const auto& [name, key] : keys)
+            if (key.reference >= 0 && std::isfinite(outs[(size_t)key.reference].lowHz)) tasks.push_back(key);
+
+        // The place of the strongest line near aboutHz in a file between two times; precise = that band cut out and
+        // measured by its period. False when no line stands there (12 dB above what lies around it).
+        auto bandAt = [&](const juce::File& file, double fromSeconds, double toSeconds, double aboutHz, double reachCents, bool precise, double& hz, double& resolutionCents)
+        {
+            Wav w;
+            juce::String error;
+            if (!readWav(file, w, error) || w.channels < 1) return false;
+            const double first = fromSeconds * w.sampleRate, last = std::min(toSeconds * w.sampleRate, (double)(w.frames - 1));
+            if (last - first < 0.1 * w.sampleRate) return false;
+            int channel = 0;
+            double loudest = -1.0;
+            for (int ch = 0; ch < w.channels; ++ch)
+            {
+                double energy = 0.0;
+                const double* c = w.x[(size_t)ch].data();
+                for (int64_t f = (int64_t)first; f < (int64_t)last; f += 3) energy += c[f] * c[f];
+                if (energy > loudest) { loudest = energy; channel = ch; }
+            }
+            const double* x = w.x[(size_t)channel].data();
+            Spectrum s;
+            if (!spectrumOf(x, w.frames, w.sampleRate, first, last, s)) return false;
+            const double top = strongestNear(s, aboutHz, reachCents);
+            if (!std::isfinite(top)) return false;
+            const int half = (1 << s.order) / 2;
+            const double binHz = s.sampleRate / (double)(2 * half);
+            auto power = [&](int k) { const double re = s.bins[(size_t)k * 2], im = s.bins[(size_t)k * 2 + 1]; return re * re + im * im; };
+            const int at = juce::jlimit(1, half - 1, (int)std::round(top / binHz));
+            std::vector<double> around;
+            for (const double side : { -1.0, 1.0 })
+                for (int k = (int)(top * std::pow(2.0, side * 20.0 / 1200.0) / binHz); k > 0 && k < half && std::abs(1200.0 * std::log2((double)k * binHz / top)) <= 150.0; k += (int)side)
+                    around.push_back(power(k));
+            if (around.size() < 6) return false;
+            std::sort(around.begin(), around.end());
+            if (power(at) < 15.8 * around[around.size() / 2]) return false;
+            resolutionCents = 1200.0 * std::log2(1.0 + s.sampleRate / (double)s.length / top);
+            hz = top;
+            if (precise)
+            {
+                juce::dsp::FFT fft(s.order);
+                std::vector<float> scratch;
+                BandTone tone;
+                cutBand(s, fft, top, scratch, first, last, std::max(0.03, 8.0 / std::max(8.0, aboutHz)), tone);
+                if (tone.ok)
+                {
+                    const auto fine = finePitch(tone.y.data(), (int64_t)tone.y.size(), w.sampleRate, top, tone.from, tone.to, 32768, 256, std::max(1.0, 0.5 * resolutionCents));
+                    if (fine.found && fine.likeness >= 0.5) hz = fine.hz;
+                }
+            }
+            return true;
+        };
+
+        parallelFor((int)tasks.size(), [&](int taskIndex, int)
+        {
+            if (cancel.load()) return;
+            const auto& key = tasks[(size_t)taskIndex];
+            const auto& ref = outs[(size_t)key.reference];
+            const auto& refUnit = units[(size_t)work[(size_t)key.reference]];
+            try
+            {
+                for (const int layerIndex : key.layers)
+                {
+                    auto& lo = outs[(size_t)layerIndex];
+                    const auto& lu = units[(size_t)work[(size_t)layerIndex]];
+                    std::vector<double> stands;
+                    for (size_t p = 0; p < lu.members.size(); ++p)
+                    {
+                        double hz = 0.0, resolution = 0.0;
+                        if (bandAt(lu.members[p].file, lo.heldFrom, lo.heldTo, ref.lowHz, 60.0, true, hz, resolution))
+                            stands.push_back(1200.0 * std::log2(hz / ref.lowHz) - lo.members[p].fromReference);
+                    }
+                    if (stands.empty() || stands.size() * 2 < lu.members.size())
+                    {
+                        lo.layerNote = "not brought to " + refUnit.name + ": the lowest harmonic that sounds there (" + juce::String(ref.lowHz, 2) + " Hz) was not found in it";
+                        continue;
+                    }
+                    std::sort(stands.begin(), stands.end());
+                    const double middle = stands.size() % 2 == 1 ? stands[stands.size() / 2] : 0.5 * (stands[stands.size() / 2 - 1] + stands[stands.size() / 2]);
+                    // The perspectives of a layer are one take at one pitch by now: they must say the same. Where they
+                    // do not (measured: Leens' 059-B, -0.33 .. 1.34 c - ten lines within six cents around that
+                    // harmonic, each microphone hearing another as the strongest), the band tells nothing: the layer
+                    // stays where it is, and its releases go with the attack of their name.
+                    if (stands.back() - stands.front() > std::max(0.5, 0.25 * std::abs(middle)))
+                    {
+                        lo.layerNote = "not brought to " + refUnit.name + ": its perspectives do not say the same of where it stands (" + num(stands.front(), 2) + " .. " + num(stands.back(), 2)
+                                     + " c; several pipes stand close together around " + juce::String(ref.lowHz, 1) + " Hz)";
+                        continue;
+                    }
+                    lo.layerKnown = true;
+                    lo.layerStands = middle;
+                    if (std::abs(middle) >= limit && std::abs(middle) <= 60.0)
+                    {
+                        lo.layerShift = -middle;
+                        lo.layerNote = "brought to " + refUnit.name + " by its lowest sounding harmonic (" + juce::String(ref.lowHz, 2) + " Hz): " + (middle < 0.0 ? "+" : "") + num(-middle, 2)
+                                     + " c (" + juce::String((int)stands.size()) + " perspective(s) measured, " + num(stands.front(), 2) + " .. " + num(stands.back(), 2) + " c)";
+                    }
+                    else lo.layerNote = std::abs(middle) < limit ? "stands with " + refUnit.name + " (" + num(middle, 2) + " c)"
+                                                                 : "NOT brought to " + refUnit.name + ": it stands " + num(middle, 1) + " c from it - not the same harmonic";
+                }
+                // THE RELEASES of the plain file go as the RECORDED layer of their perspective: in a key that has a
+                // velocity layer the plain file is the resynthesised one, and the releases under its name are the
+                // recording's - the same pipes as the recorded layer. They are not read themselves: the first
+                // build read each release's lowest harmonic from a short spectrum and got anything up to 50 cents
+                // (a decaying reverberant sound of a fifth of a second; Leens' pedal: 615 of 780 releases "off").
+                // A key without a velocity layer: every release goes with the attack of its name, as ever.
+                int recorded = -1;
+                for (const int layerIndex : key.layers)
+                    if (outs[(size_t)layerIndex].layerKnown && (recorded < 0 || units[(size_t)work[(size_t)layerIndex]].members.front().layer < units[(size_t)work[(size_t)recorded]].members.front().layer))
+                        recorded = layerIndex;
+                if (recorded >= 0)
+                {
+                    const auto& ro = outs[(size_t)recorded];
+                    const auto& ru = units[(size_t)work[(size_t)recorded]];
+                    auto& wo = outs[(size_t)key.reference];
+                    for (size_t p = 0; p < refUnit.members.size(); ++p)
+                    {
+                        const auto& member = refUnit.members[p];
+                        auto& m = wo.members[p];
+                        if (member.releases.empty()) continue;
+                        for (size_t q = 0; q < ru.members.size(); ++q)
+                            if (ru.members[q].rank == member.rank)
+                            {
+                                m.releaseShift.assign(member.releases.size(), (ro.members[q].move ? -ro.members[q].fromReference : 0.0) + ro.layerShift);
+                                m.releaseHow.clear();
+                                for (size_t ri = 0; ri < member.releases.size(); ++ri) m.releaseHow.add("as " + ru.name + ", the recorded layer of its key");
+                                break;
+                            }
+                    }
+                }
+            }
+            catch (...) {}
+        }, threads);
+    }
+
+    //--------------------------------------------------------------------------
+    // THE WRITING PASS (0.9.199: apart from the measuring; each file is read once more).
+    finished.store(0);
+    parallelFor((int)work.size(), [&](int index, int)
+    {
+        if (cancel.load()) return;
+        const auto& u = units[(size_t)work[(size_t)index]];
+        auto& o = outs[(size_t)index];
+        if (!o.done || o.uncertain || o.error.isNotEmpty()) return;
+        const int count = (int)u.members.size();
+        try
+        {
+            juce::String error;
+            // the layer's chunk goes with the layer: after the move it sounds layerShift higher
+            const double anchor = std::isfinite(o.newChunk) ? o.newChunk + o.layerShift / 100.0 : nanValue();
+            for (int i = 0; i < count; ++i)
+            {
+                auto& m = o.members[(size_t)i];
+                const double shift = (m.move ? -m.fromReference : 0.0) + o.layerShift;
+                const bool resample = m.move || o.layerShift != 0.0;
+                const bool ownReleases = !m.releaseShift.empty();
+                const bool chunkOff = std::isfinite(anchor) && (std::isnan(m.chunk) || std::abs(m.chunk - anchor) * 100.0 >= 0.05);
+                if (!resample && !chunkOff && !ownReleases) continue;                 // at its place: nothing of it is written
+                Wav in;
+                if (!readWav(u.members[(size_t)i].file, in, error)) { o.notes.add("NOT WRITTEN: " + u.members[(size_t)i].file.getFullPathName() + " - " + error); continue; }
+                const double ratio = std::pow(2.0, shift / 1200.0);
+                Wav out;
+                if (resample) retuneWav(in, ratio, m.soundHz, true, out, m.fits, options.loopCents);
+                else out = in;
+                const double newChunk = std::isfinite(anchor) ? anchor : (in.hasSmpl ? in.pitch() + shift / 100.0 : nanValue());
+                if (std::isfinite(newChunk)) out.setPitch(newChunk);
+                std::vector<std::pair<juce::File, Wav>> releases;
+                for (size_t ri = 0; ri < u.members[(size_t)i].releases.size(); ++ri)
+                {
+                    const auto& file = u.members[(size_t)i].releases[ri];
+                    Wav rin;
+                    if (!readWav(file, rin, error)) { o.notes.add("Left as it is: " + file.getFullPathName() + " - " + error); continue; }
+                    // alignLayers: a release found to belong to a recording of its key goes as that one, and then
+                    // names what its attack names; else as the attack of its name, its chunk keeping its distance
+                    const bool own = ownReleases && std::isfinite(m.releaseShift[ri]);
+                    const double releaseShift = own ? m.releaseShift[ri] : shift;
+                    const bool releaseMoves = own ? std::abs(releaseShift) > 1.0e-9 : resample;
+                    const double releaseChunk = std::isfinite(newChunk) ? (own ? newChunk : newChunk + (rin.hasSmpl && in.hasSmpl ? rin.pitch() - in.pitch() : 0.0)) : nanValue();
+                    const bool changes = releaseMoves || (std::isfinite(releaseChunk) && (!rin.hasSmpl || std::abs(rin.pitch() - releaseChunk) * 100.0 >= 0.05));
+                    if (!changes) continue;
+                    ReleaseOut ro;
+                    ro.file = file; ro.chunkBefore = rin.pitch(); ro.framesIn = rin.frames;
+                    ro.shift = releaseMoves ? releaseShift : 0.0;
+                    if (own) ro.how = m.releaseHow[(int)ri];
+                    Wav rout;
+                    std::vector<Fit> none;
+                    if (releaseMoves) retuneWav(rin, std::pow(2.0, releaseShift / 1200.0), 0.0, false, rout, none);
+                    else rout = rin;
+                    if (releaseMoves && !resample && rout.peak() > overs) rout.scale(repairedPeak / rout.peak());   // its attack is not written: the release alone
+                    if (std::isfinite(releaseChunk)) rout.setPitch(releaseChunk);
+                    ro.chunkAfter = rout.pitch(); ro.framesOut = rout.frames;
+                    m.releases.push_back(ro);
+                    releases.emplace_back(file, std::move(rout));
+                }
+                if (resample)
+                {
+                    double peak = out.peak();
+                    for (const auto& rel : releases) peak = std::max(peak, rel.second.peak());
+                    if (peak > overs)
+                    {
+                        const double gain = repairedPeak / peak;
+                        out.scale(gain);
+                        for (auto& rel : releases) rel.second.scale(gain);
+                        m.repairedDb = toDb(gain);
+                    }
+                }
+                m.action = resample ? 1 : (chunkOff ? 2 : 0);
+                m.shift = shift; m.newChunk = newChunk;
+                if (resample) { m.framesOut = out.frames; m.loopsOut = (int)out.loops.size(); }
+                if (options.write)
+                {
+                    if ((resample || chunkOff) && !writeWav(u.members[(size_t)i].file, out, error)) { o.notes.add("NOT WRITTEN: " + error); m.note = "NOT WRITTEN"; continue; }
+                    for (const auto& rel : releases)
+                        if (!writeWav(rel.first, rel.second, error)) o.notes.add("NOT WRITTEN: " + error);
+                }
+            }
+        }
+        catch (const std::exception& e) { o.error = u.name + " of " + stops[(size_t)u.stop].name + ": " + e.what(); }
+        catch (...) { o.error = u.name + " of " + stops[(size_t)u.stop].name + ": failed"; }
+        report(u.name);
+    }, threads);
+    result.cancelled = cancel.load();
+
+    //--------------------------------------------------------------------------
+    // The report.
+    struct StopSum
+    {
+        int pipes = 0, files = 0, chunks = 0, uncertain = 0, noMajority = 0;
+        std::map<juce::String, std::vector<double>> moved;   // perspective -> the shifts of its resampled files
+    };
+    std::vector<StopSum> sums(stops.size());
+    juce::StringArray fileLines, loopLines, movedList, chunkList, noMajorityList, uncertainList, differList, doubtList, lost, rounded, worse, repaired;
+    juce::StringArray releaseList, layerList, soundChunkList;      // 0.9.199
+    fileLines.add("stop;perspective;folder;file;kind;key;smpl chunk;pitch the program takes;sound by the period (cents from the pipe's first file as the program takes it);likeness;lag (periods);"
+        "harmonics against the first perspective (cents);harmonics measured;spread of the harmonics (cents);measure taken;from the reference (cents);action;shift (cents);new smpl chunk;"
+        "frames before;frames after;loops before;loops after;level repaired (dB);note;"
+        "lines of the spectrum against the first perspective (cents);lines in common;what the measure tells (+- cents);the pipe by its sound (MIDI semitones, in the chunk's own terms);"
+        "lowest harmonic of the chunk's pitch that sounds;harmonics that stand with it;what that tells (+- cents);layer against its key's plain file (cents);layer");
+    loopLines.add("folder;file;kind;loop;start before;end before;period measured (frames);start after;end after;how;pitch deviation inside (cents);seam before (dB);seam at the true period (dB);seam after (dB)");
+    for (size_t wi = 0; wi < work.size(); ++wi)
+    {
+        const auto& u = units[(size_t)work[wi]];
+        const auto& o = outs[wi];
+        auto& sum = sums[(size_t)u.stop];
+        const auto& stopName = stops[(size_t)u.stop].name;
+        if (o.error.isNotEmpty()) { notes.add("FAILED: " + o.error); ++result.failed; continue; }
+        if (!o.done) continue;
+        for (const auto& n : o.notes) notes.add(n);
+        ++sum.pipes; ++result.pipesCompared;
+        juce::String where;
+        for (size_t i = 0; i < u.members.size(); ++i)
+            where << (i == 0 ? "" : ", ") << (plan.ranks[(size_t)u.members[i].rank].perspective.isNotEmpty() ? plan.ranks[(size_t)u.members[i].rank].perspective : juce::String("default"))
+                  << " " << (std::isnan(o.members[i].fromReference) ? juce::String("?") : (o.members[i].fromReference >= 0.0 ? "+" : "") + num(o.members[i].fromReference, 2));
+        if (o.uncertain)
+        {
+            ++sum.uncertain; ++result.uncertain;
+            uncertainList.add(stopName + " " + u.name + ": " + o.why);
+        }
+        else
+        {
+            if (o.noMajority) { ++sum.noMajority; noMajorityList.add(stopName + " " + u.name + ": " + where + " c (" + o.method + ")"); }
+            if (o.chunkBySound)
+            {
+                ++result.chunksBySound;
+                soundChunkList.add(stopName + " " + u.name + ": " + (std::isfinite(o.anchor) ? num(o.anchor, 5) : juce::String("none")) + " -> " + num(o.newChunk, 5)
+                                   + (std::isfinite(o.anchor) ? " (" + num((o.newChunk - o.anchor) * 100.0, 2) + " c" : juce::String(" (")) + "; by harmonic " + juce::String(o.pitchBy)
+                                   + " of what the chunk names" + (o.pitchHarmonics > 1 ? " and " + juce::String(o.pitchHarmonics - 1) + " more that stand with it" : juce::String())
+                                   + ", +-" + num(o.pitchError, 2) + " c)");
+            }
+            if (o.layerShift != 0.0) { ++result.layersAligned; layerList.add(stopName + " " + u.name + ": " + o.layerNote); }
+            else if (o.layerNote.startsWith("NOT") || o.layerNote.startsWith("not")) layerList.add(stopName + " " + u.name + ": " + o.layerNote);
+            if (std::isfinite(o.disagreement) && o.disagreement > 0.3) differList.add(stopName + " " + u.name + ": " + num(o.disagreement, 2) + " c (taken: " + o.method + ")");
+        }
+        for (size_t i = 0; i < u.members.size(); ++i)
+        {
+            const auto& member = u.members[i];
+            const auto& m = o.members[i];
+            const auto& r = plan.ranks[(size_t)member.rank];
+            const auto perspective = r.perspective.isNotEmpty() ? r.perspective : juce::String("default");
+            const auto path = member.file.getFullPathName();
+            ++sum.files; ++result.filesMeasured;
+            juce::String action = o.uncertain ? "left (not measured surely)" : (m.action == 1 ? "resampled" : (m.action == 2 ? "smpl chunk alone" : "stays as it is"));
+            if (m.action == 1)
+            {
+                ++result.attacks;
+                sum.moved[perspective].push_back(m.shift);
+                movedList.add(path + ": " + (m.shift >= 0.0 ? "+" : "") + num(m.shift, 2) + " c (" + o.method + "; " + juce::String(o.agreeing) + " of " + juce::String((int)u.members.size()) + " perspectives agree)" + (m.note.isNotEmpty() ? " - " + m.note : juce::String()));
+                if (m.repairedDb != 0.0) { ++result.repaired; repaired.add(path + ": " + num(m.repairedDb, 2) + " dB (with its releases)"); }
+            }
+            else if (m.action == 2)
+            {
+                ++result.chunksOnly; ++sum.chunks;
+                chunkList.add(path + ": " + num(m.chunk, 5) + " -> " + num(m.newChunk, 5));
+            }
+            else ++result.unchanged;
+            if (m.doubtful) doubtList.add(path + ": " + m.note);
+            fileLines.add(csv(stopName) + ";" + csv(perspective) + ";" + csv(r.folder.getFullPathName()) + ";" + csv(member.file.getFileName()) + ";attack;" + juce::String(member.note)
+                + ";" + num(m.chunk, 5) + ";" + num(member.pitch, 5) + ";" + num(m.periodCents, 3) + ";" + (m.lagPeriods > 0 ? num(m.likeness, 5) : juce::String()) + ";" + (m.lagPeriods > 0 ? juce::String(m.lagPeriods) : juce::String())
+                + ";" + num(m.partialCents, 3) + ";" + juce::String(m.partials) + ";" + num(m.partialSpread, 3) + ";" + o.method + ";" + num(m.fromReference, 3) + ";" + action
+                + ";" + (m.action == 1 ? num(m.shift, 3) : juce::String()) + ";" + (m.action != 0 ? num(m.newChunk, 5) : juce::String()) + ";" + juce::String(m.framesIn) + ";" + juce::String(m.framesOut)
+                + ";" + juce::String(m.loopsIn) + ";" + juce::String(m.loopsOut) + ";" + (m.repairedDb != 0.0 ? num(m.repairedDb, 2) : juce::String())
+                + ";" + csv(o.uncertain ? o.why : (m.note.isNotEmpty() ? m.note : (i == 0 ? o.measuredBy : juce::String())))
+                // 0.9.199, after the columns of 0.9.197
+                + ";" + num(m.lineCents, 3) + ";" + (m.lines > 0 ? juce::String(m.lines) : juce::String()) + ";" + (m.error < 1.0e8 ? num(m.error, 3) : juce::String("-"))
+                + ";" + (std::isfinite(o.pitchCents) ? num(o.seedSemis + o.pitchCents / 100.0, 5) : juce::String()) + ";" + (o.pitchBy > 0 ? juce::String(o.pitchBy) : juce::String())
+                + ";" + (o.pitchHarmonics > 0 ? juce::String(o.pitchHarmonics) : juce::String()) + ";" + (std::isfinite(o.pitchError) ? num(o.pitchError, 3) : juce::String())
+                + ";" + (o.layerKnown ? num(o.layerStands, 3) : juce::String()) + ";" + csv(o.layerNote));
+            for (const auto& rel : m.releases)
+            {
+                const bool moved = std::abs(rel.shift) > 1.0e-9;
+                if (moved) ++result.releases;
+                if (rel.how.isNotEmpty() && moved && std::abs(rel.shift - (std::isfinite(m.shift) ? m.shift : 0.0)) > 1.0e-6)
+                {
+                    ++result.releasesAligned;
+                    releaseList.add(rel.file.getFullPathName() + ": " + (rel.shift >= 0.0 ? "+" : "") + num(rel.shift, 2) + " c - " + rel.how);
+                }
+                fileLines.add(csv(stopName) + ";" + csv(perspective) + ";" + csv(rel.file.getParentDirectory().getFullPathName()) + ";" + csv(rel.file.getFileName()) + ";release;" + juce::String(member.note)
+                    + ";" + num(rel.chunkBefore, 5) + ";;;;;;;;" + o.method + ";;" + (moved ? "resampled" : "smpl chunk alone") + ";" + (moved ? num(rel.shift, 3) : juce::String())
+                    + ";" + num(rel.chunkAfter, 5) + ";" + juce::String(rel.framesIn) + ";" + juce::String(rel.framesOut) + ";;;" + (m.repairedDb != 0.0 ? num(m.repairedDb, 2) : juce::String()) + ";" + csv(rel.how));
+            }
+            int loopIndex = 0;
+            for (const auto& f : m.fits)
+            {
+                const juce::String how = f.lost ? "LOST" : (f.exact ? (f.measured == 0 ? "exact" : "exact (the file's own length)") : "rounded");
+                loopLines.add(csv(r.folder.getFullPathName()) + ";" + csv(member.file.getFileName()) + ";attack;" + juce::String(++loopIndex) + ";" + juce::String(f.loop.start) + ";" + juce::String(f.loop.end)
+                    + ";" + num(f.period, 3) + ";" + (f.lost ? juce::String() : juce::String(f.newStart)) + ";" + (f.lost ? juce::String() : juce::String(f.newStart + f.newLength))
+                    + ";" + how + ";" + num(f.cents, 4) + ";" + num(f.seamBefore, 1) + ";" + num(f.seamBest, 1) + ";" + num(f.seamAfter, 1));
+                ++result.loops;
+                const auto whereLoop = path + " loop " + juce::String(loopIndex);
+                if (f.lost) { ++result.loopsLost; lost.add(whereLoop); }
+                else if (!f.exact) { ++result.loopsRounded; rounded.add(whereLoop); }
+                if (!f.lost && !std::isnan(f.seamBefore) && !std::isnan(f.seamAfter) && f.seamAfter > f.seamBefore + 1.0)
+                { ++result.loopsWorse; worse.add(whereLoop + ": " + num(f.seamBefore, 1) + " -> " + num(f.seamAfter, 1) + " dB"); }
+            }
+        }
+    }
+
+    auto medianOf = [](std::vector<double> v) { if (v.empty()) return nanValue(); std::sort(v.begin(), v.end()); return v[v.size() / 2]; };
+    juce::String text;
+    text << "LibreOrgan Sampler " << ProjectInfo::versionString << " - the perspectives of every pipe brought to one pitch\n"
+         << (options.write ? "WRITTEN: only the files listed as resampled or as given a smpl chunk were replaced; every other file is untouched."
+                           : "DRY RUN: everything was measured and computed, NO file was touched.") << "\n"
+         << "Organ: " << plan.organ << "\n"
+         << "A file is moved when it stands " << num(limit, 2) << " cent or more from where most perspectives of its pipe stand.\n"
+         << juce::Time::getCurrentTime().toString(true, true) << (result.cancelled ? "   CANCELLED before the end" : "") << "\n\n";
+    text << "Stops with several perspectives: " << [&] { int n = 0; for (const auto& s : stops) if (s.ranks.size() >= 2) ++n; return n; }()
+         << "; pipes compared: " << result.pipesCompared << " (" << result.filesMeasured << " files measured).\n"
+         << "Files resampled to their pipe's other perspectives: " << result.attacks << " (with " << result.releases << " release file(s)); smpl chunk alone set: " << result.chunksOnly
+         << "; files that stay as they are: " << result.unchanged << ".\n"
+         << "Pipes whose smpl chunk was set by the sound (it stood " << num(options.chunkCents, 2) << " c or more off, in its own terms): " << result.chunksBySound << ".\n"
+         << (options.alignLayers ? "Velocity layers brought to their key's plain file by the lowest harmonic that sounds: " + juce::String(result.layersAligned)
+                                   + "; releases moved otherwise than the attack of their name: " + juce::String(result.releasesAligned) + ".\n"
+                                 : juce::String("The velocity layers of a key keep their own tuning (--retune-perspectives-layers brings them and the releases to the key's plain file).\n"))
+         << "Pipes left because their pitch could not be measured surely: " << result.uncertain << ". Failed: " << result.failed << ".\n"
+         << "Loops carried over in the resampled files: " << result.loops << " - " << result.loopsRounded << " rounded plainly, " << result.loopsLost << " lost, "
+         << result.loopsWorse << " with a seam more than 1 dB worse than before. Overs repaired: " << result.repaired << ".\n\n";
+    for (size_t si = 0; si < stops.size(); ++si)
+    {
+        const auto& group = stops[si];
+        const auto& sum = sums[si];
+        if (group.ranks.size() < 2) continue;
+        juce::StringArray perspectives;
+        for (const int rankIndex : group.ranks) perspectives.add(plan.ranks[(size_t)rankIndex].perspective.isNotEmpty() ? plan.ranks[(size_t)rankIndex].perspective : juce::String("default"));
+        text << group.name << " [" << perspectives.joinIntoString(", ") << "]: " << sum.pipes << " pipe(s), " << sum.files << " file(s)";
+        if (sum.moved.empty() && sum.chunks == 0) text << " - every perspective at one pitch";
+        for (const auto& [perspective, shifts] : sum.moved)
+        {
+            auto sorted = shifts;
+            std::sort(sorted.begin(), sorted.end());
+            text << "; " << perspective << ": " << (int)shifts.size() << " file(s) resampled, " << num(sorted.front(), 1) << " .. " << num(sorted.back(), 1) << " c (median " << num(medianOf(shifts), 1) << ")";
+        }
+        if (sum.chunks > 0) text << "; " << sum.chunks << " smpl chunk(s) alone";
+        if (sum.noMajority > 0) text << "; " << sum.noMajority << " pipe(s) WITHOUT A MAJORITY";
+        if (sum.uncertain > 0) text << "; " << sum.uncertain << " pipe(s) NOT MEASURED SURELY";
+        text << "\n";
+    }
+    auto list = [&](const juce::String& title, const juce::StringArray& lines)
+    {
+        if (lines.isEmpty()) return;
+        text << "\n" << title << " (" << lines.size() << "):\n";
+        for (const auto& line : lines) text << "   " << line << "\n";
+    };
+    list("Pipes without a majority: no place holds more than half of the perspectives; the place taken as the reference is the first with the most files (a file the program believes by its own smpl chunk first) - LOOK AT THESE", noMajorityList);
+    list("Pipes left as they are: their pitch could not be measured surely", uncertainList);
+    list("Files that stand off by less than their measure can tell (a deep pipe measured by its lowest harmonics; unsteady harmonics alone): left as they are", doubtList);
+    list("Pipes where the period of the whole sound and the harmonics cut out of it differ by more than 0.3 cent (the harmonics are taken)", differList);
+    list("Velocity layers brought to their key's plain file", layerList);
+    list("Releases moved otherwise than the attack of their name", releaseList);
+    list("Pipes whose smpl chunk was set by the sound (the same chunk in every perspective)", soundChunkList);
+    list("Files resampled (the shift; the measure taken; how many perspectives of the pipe agree)", movedList);
+    list("Files whose smpl chunk alone was set to their pipe's (the sound agrees already)", chunkList);
+    list("Loops rounded plainly", rounded);
+    list("Loops lost", lost);
     list("Loops with a seam more than 1 dB worse than before", worse);
     list("Overs repaired (the take and its releases lowered together)", repaired);
     list("Notes", notes);

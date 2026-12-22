@@ -1715,6 +1715,9 @@ works like the Stop List.
   noises have no perspectives): the folder with the number of its files
   ("+1" = one more folder), the switch of this perspective of the noise
   (on, off, its files taken out) and its volume on top of the noise's.
+  An organ made from a Hauptwerk definition comes with these volumes set: the
+  level the definition gives the noise in that perspective, less the volume
+  of the route it plays through.
   White = it sounds, dimmed = its perspective is not loaded or it is switched
   off, orange = not found on this computer. The switch after a perspective's
   name sets that perspective of every noise.
@@ -3498,6 +3501,10 @@ started from the command line, with no other LibreOrgan Sampler running:
   is on), a delayed one has silence before it, both by the value as set
   (a filled pipe takes its own key's). For files that
   are to sound right outside LibreOrgan Sampler.
+- `LibreOrgan.exe --retune-perspectives "<configuration>"` (a dry run) and
+  `--retune-perspectives-write "<configuration>"` - another job, see
+  [The perspectives of a pipe brought to one pitch](#the-perspectives-of-a-pipe-brought-to-one-pitch)
+  below.
 
 The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder
 `Retune` beside `settings.json`. Look at the dry run first.
@@ -3537,3 +3544,51 @@ copy - and will not take the retuned folders.
   measures the pitch from the sound); a file whose pitch cannot be measured
   goes by what its neighbours are moved by. All of them are listed.
 - The configuration is saved at the end, so that it knows its folders again.
+
+### The perspectives of a pipe brought to one pitch
+
+`LibreOrgan.exe --retune-perspectives "<configuration>"` (a dry run) and
+`--retune-perspectives-write "<configuration>"`. Nothing is brought to
+440 Hz, nothing is filled, no configuration is written. The files of one pipe
+in the perspectives of its stop - the same file name in each perspective's
+folder - are measured against each other, and **only a file that stands off
+the others is written**: resampled to where most perspectives of the pipe
+stand (its loops carried along, its releases by the same ratio). Every
+perspective of a pipe ends with the same smpl chunk. A file whose sound
+agrees but whose chunk says something else gets the chunk alone. Every other
+file stays as it is, byte for byte.
+
+- **The measure** is several measures taken together. Single harmonics are
+  cut out of the held tone by a steep band-pass 1.2 semitones wide that
+  shifts no phase, and each is measured by its period (the band compared with
+  itself many periods later). The harmonics taken are the ones the program
+  finds sounding: from
+  the lowest harmonic of the pipe's pitch that really sounds upwards, up to
+  eight steady ones; their mean is the result, a harmonic beside which
+  another pipe stands falls out. Beside them the single lines of the spectrum
+  of one file are laid on the lines of the other. Where the two agree, the
+  mean of both; where they contradict each other, the period of the whole
+  sound says which one. A harmonic is one sine of one pipe, so a mixture or a
+  cornet is measured as any other stop, each of its layers (the recorded and
+  the resynthesised files) by itself. A deep pipe measured by its fundamental
+  alone is moved only when it stands off by more than that can tell.
+- **The limit** is a quarter of a cent
+  (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).
+- **The smpl chunk by the sound.** Where the chunk of a pipe stands a tenth of
+  a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the
+  sound, the same in every perspective; the releases' chunks keep their
+  distance to it. The sound is measured in the chunk's own terms: a chunk
+  that names the lowest sounding rank of a mixture goes on naming that rank,
+  one that names the 8' of the key goes on naming the 8'. The lowest
+  harmonic that sounds decides.
+- **`--retune-perspectives-layers`** (and `-layers-write`) also brings the
+  velocity layers of a key to its plain file - in a fine-tuned mixture the
+  resynthesised one, which is always the reference: every layer is moved, all
+  its perspectives alike, so that the lowest harmonic that sounds in the
+  plain file stands at the same place in it. The releases of such a key go
+  exactly as the recorded layer and take the plain file's chunk. Without the
+  switch every layer keeps its own tuning.
+- **Without a majority** (two perspectives that differ, or two against two)
+  the report lists the pipe and says which place was taken - read these in
+  the dry run.
+- Recordings with a tremulant are left as they are.
