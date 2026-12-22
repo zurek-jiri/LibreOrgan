@@ -19532,10 +19532,12 @@ void MainComponent::startRetune(bool write)
     options.perspectives = std::getenv("ORGAN_RETUNE_PERSPECTIVES") != nullptr;
     if (const char* env = std::getenv("ORGAN_RETUNE_PERSPECTIVE_CENTS")) options.perspectiveCents = juce::jlimit(0.02, 50.0, juce::String(env).getDoubleValue());
     // 0.9.199 ORGAN_RETUNE_LAYERS=1 ("--retune-perspectives-layers[-write]"): the velocity layers of a key and the
-    // releases brought to the key's plain file; ORGAN_RETUNE_CHUNK_CENTS=<cents> (0.1): from where on the smpl chunk
-    // is set by the sound.
+    // releases brought to the key's plain file; ORGAN_RETUNE_CHUNK_CENTS=<cents> (0.25 since 0.9.201): from where
+    // on the smpl chunk is set by the sound; ORGAN_RETUNE_LAYER_CENTS=<cents> (0.5): from where on a layer is brought
+    // to its plain file.
     options.alignLayers = options.perspectives && std::getenv("ORGAN_RETUNE_LAYERS") != nullptr;
     if (const char* env = std::getenv("ORGAN_RETUNE_CHUNK_CENTS")) options.chunkCents = juce::jlimit(0.01, 50.0, juce::String(env).getDoubleValue());
+    if (const char* env = std::getenv("ORGAN_RETUNE_LAYER_CENTS")) options.layerCents = juce::jlimit(0.02, 50.0, juce::String(env).getDoubleValue());
     if (options.perspectives)
         CrashHandler::note("Retune: the perspectives of every pipe to one pitch - a file is moved when it stands " + juce::String(options.perspectiveCents, 2)
             + " cent or more from where most perspectives of its pipe stand; every other file stays as it is");

@@ -1539,8 +1539,13 @@ public:
         // in every perspective of the pipe. alignLayers ("--retune-perspectives-layers"): the velocity layers of a
         // key and the releases are brought to its plain file - the resynthesised one of a fine-tuned mixture - by
         // the lowest harmonic that sounds; without it every layer keeps its own tuning.
-        double chunkCents = 0.1;
+        // 0.9.201 (the user: a dry run of Leens would have written 2450 files for the chunk alone, three quarters
+        // of them for 0.10-0.25 c): one limit for everything a perspective is touched for - the chunk is set from
+        // a quarter of a cent on, as a file is moved; a velocity layer, detuned by nature, is brought to its plain
+        // file only from layerCents (half a cent) on.
+        double chunkCents = 0.25;
         bool alignLayers = false;
+        double layerCents = 0.5;
     };
     struct RetuneResult
     {

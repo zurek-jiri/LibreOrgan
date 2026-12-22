@@ -2230,6 +2230,8 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
     RetuneResult result;
     juce::StringArray notes;
     const double limit = juce::jlimit(0.02, 50.0, options.perspectiveCents);
+    const double chunkLimit = juce::jlimit(0.01, 50.0, options.chunkCents);     // 0.9.201
+    const double layerLimit = juce::jlimit(0.02, 50.0, options.layerCents);
 
     // The stops, each with the ranks (perspectives) that take part.
     struct StopGroup { juce::String name; int manual = 0; std::vector<int> ranks; };
@@ -2373,7 +2375,7 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
         double layerShift = 0.0;                   // alignLayers: the cents that bring this layer to its key's plain file
         double layerStands = 0.0;                  // where its lowest sounding harmonic stands against the plain file's (cents)
         bool layerKnown = false;
-        juce::String layerNote;
+        juce::String layerNote, layerTo;           // layerTo: the plain file it was brought to (the report)
     };
     std::vector<UnitOut> outs(work.size());
     std::atomic<int> finished{ 0 };
@@ -2734,7 +2736,7 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                 }
             }
             // The chunk of every file of the pipe from now on: the one most of the agreeing files carry - or, where
-            // that one stands chunkCents (a tenth of a cent) or more off the sound, and more than three times what
+            // that one stands chunkCents (a quarter of a cent) or more off the sound, and more than three times what
             // the sound's measure can tell, the sound's. A chunk more than 60 cents from the sound in its own terms
             // names something the measure did not find: left.
             o.newChunk = anchor;
@@ -2745,7 +2747,7 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                 else
                 {
                     const double off = (bySound - anchor) * 100.0;
-                    if (std::abs(off) >= options.chunkCents && std::abs(off) >= 3.0 * o.pitchError)
+                    if (std::abs(off) >= chunkLimit && std::abs(off) >= 3.0 * o.pitchError)
                     {
                         if (std::abs(off) < 60.0) { o.newChunk = bySound; o.chunkBySound = true; }
                         else o.notes.add(stops[(size_t)u.stop].name + " " + u.name + ": its smpl chunk stands " + num(off, 1) + " c from the sound measured in its own terms - not clear what it names, left");
@@ -2873,13 +2875,14 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                     }
                     lo.layerKnown = true;
                     lo.layerStands = middle;
-                    if (std::abs(middle) >= limit && std::abs(middle) <= 60.0)
+                    if (std::abs(middle) >= layerLimit && std::abs(middle) <= 60.0)
                     {
                         lo.layerShift = -middle;
+                        lo.layerTo = refUnit.name;
                         lo.layerNote = "brought to " + refUnit.name + " by its lowest sounding harmonic (" + juce::String(ref.lowHz, 2) + " Hz): " + (middle < 0.0 ? "+" : "") + num(-middle, 2)
                                      + " c (" + juce::String((int)stands.size()) + " perspective(s) measured, " + num(stands.front(), 2) + " .. " + num(stands.back(), 2) + " c)";
                     }
-                    else lo.layerNote = std::abs(middle) < limit ? "stands with " + refUnit.name + " (" + num(middle, 2) + " c)"
+                    else lo.layerNote = std::abs(middle) < layerLimit ? "stands with " + refUnit.name + " (" + num(middle, 2) + " c)"
                                                                  : "NOT brought to " + refUnit.name + ": it stands " + num(middle, 1) + " c from it - not the same harmonic";
                 }
                 // THE RELEASES of the plain file go as the RECORDED layer of their perspective: in a key that has a
@@ -2938,7 +2941,11 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                 const double shift = (m.move ? -m.fromReference : 0.0) + o.layerShift;
                 const bool resample = m.move || o.layerShift != 0.0;
                 const bool ownReleases = !m.releaseShift.empty();
-                const bool chunkOff = std::isfinite(anchor) && (std::isnan(m.chunk) || std::abs(m.chunk - anchor) * 100.0 >= 0.05);
+                // 0.9.201: a file that is not resampled gets its pipe's chunk only when its own stands chunkLimit or
+                // more from it - but where the pipe's chunk is set anew (by the sound, or with its layer) every file
+                // of the pipe takes it, so that the perspectives name one pitch.
+                const double chunkFrom = (o.chunkBySound || o.layerShift != 0.0) ? 0.05 : chunkLimit;
+                const bool chunkOff = std::isfinite(anchor) && (std::isnan(m.chunk) || std::abs(m.chunk - anchor) * 100.0 >= chunkFrom);
                 if (!resample && !chunkOff && !ownReleases) continue;                 // at its place: nothing of it is written
                 Wav in;
                 if (!readWav(u.members[(size_t)i].file, in, error)) { o.notes.add("NOT WRITTEN: " + u.members[(size_t)i].file.getFullPathName() + " - " + error); continue; }
@@ -2960,7 +2967,11 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                     const double releaseShift = own ? m.releaseShift[ri] : shift;
                     const bool releaseMoves = own ? std::abs(releaseShift) > 1.0e-9 : resample;
                     const double releaseChunk = std::isfinite(newChunk) ? (own ? newChunk : newChunk + (rin.hasSmpl && in.hasSmpl ? rin.pitch() - in.pitch() : 0.0)) : nanValue();
-                    const bool changes = releaseMoves || (std::isfinite(releaseChunk) && (!rin.hasSmpl || std::abs(rin.pitch() - releaseChunk) * 100.0 >= 0.05));
+                    // a release that goes with its attack changes its chunk when the attack does (the same cents);
+                    // one that belongs to a recorded layer and is not moved: only from chunkLimit on (0.9.201)
+                    const bool attackWritten = resample || chunkOff;
+                    const double releaseFrom = (own || !attackWritten) ? chunkLimit : 0.05;
+                    const bool changes = releaseMoves || (std::isfinite(releaseChunk) && (!rin.hasSmpl || std::abs(rin.pitch() - releaseChunk) * 100.0 >= releaseFrom));
                     if (!changes) continue;
                     ReleaseOut ro;
                     ro.file = file; ro.chunkBefore = rin.pitch(); ro.framesIn = rin.frames;
@@ -3015,6 +3026,13 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
     std::vector<StopSum> sums(stops.size());
     juce::StringArray fileLines, loopLines, movedList, chunkList, noMajorityList, uncertainList, differList, doubtList, lost, rounded, worse, repaired;
     juce::StringArray releaseList, layerList, soundChunkList;      // 0.9.199
+    // 0.9.201 THE REPORT A PERSON READS (retune.txt; the user: "the logs are unreadable for a human"): a stop on a
+    // line of its own, under it the pipes something is done with in one column, what is done on the same line.
+    // The long lists of before are in details.txt, every measured figure in files.csv.
+    struct PipeLine { juce::String pipe, what; };
+    std::vector<std::vector<PipeLine>> pipeLines(stops.size());
+    int writtenAttacks[3] = { 0, 0, 0 }, writtenReleases[3] = { 0, 0, 0 };      // 0 a perspective moved, 1 a layer brought to its plain file, 2 the chunk alone
+    auto signedCents = [&](double cents) { return juce::String(cents >= 0.0 ? "+" : "") + num(cents, 2) + " c"; };
     fileLines.add("stop;perspective;folder;file;kind;key;smpl chunk;pitch the program takes;sound by the period (cents from the pipe's first file as the program takes it);likeness;lag (periods);"
         "harmonics against the first perspective (cents);harmonics measured;spread of the harmonics (cents);measure taken;from the reference (cents);action;shift (cents);new smpl chunk;"
         "frames before;frames after;loops before;loops after;level repaired (dB);note;"
@@ -3027,10 +3045,15 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
         const auto& o = outs[wi];
         auto& sum = sums[(size_t)u.stop];
         const auto& stopName = stops[(size_t)u.stop].name;
-        if (o.error.isNotEmpty()) { notes.add("FAILED: " + o.error); ++result.failed; continue; }
+        const auto pipeName = u.name.upToLastOccurrenceOf(".", false, false).isNotEmpty() ? u.name.upToLastOccurrenceOf(".", false, false) : u.name;
+        if (o.error.isNotEmpty()) { notes.add("FAILED: " + o.error); ++result.failed; pipeLines[(size_t)u.stop].push_back({ pipeName, "FAILED - " + o.error }); continue; }
         if (!o.done) continue;
         for (const auto& n : o.notes) notes.add(n);
         ++sum.pipes; ++result.pipesCompared;
+        juce::StringArray did;                       // 0.9.201: what is done with this pipe, for the readable report
+        int pipeAttacks = 0, pipeReleases = 0, loopsLostHere = 0, loopsWorseHere = 0;
+        double ownReleaseLow = 1.0e9, ownReleaseHigh = -1.0e9;
+        juce::String ownReleaseAs;
         juce::String where;
         for (size_t i = 0; i < u.members.size(); ++i)
             where << (i == 0 ? "" : ", ") << (plan.ranks[(size_t)u.members[i].rank].perspective.isNotEmpty() ? plan.ranks[(size_t)u.members[i].rank].perspective : juce::String("default"))
@@ -3039,12 +3062,21 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
         {
             ++sum.uncertain; ++result.uncertain;
             uncertainList.add(stopName + " " + u.name + ": " + o.why);
+            did.add("NOT MEASURED SURELY - left as it is");
         }
         else
         {
-            if (o.noMajority) { ++sum.noMajority; noMajorityList.add(stopName + " " + u.name + ": " + where + " c (" + o.method + ")"); }
+            if (o.noMajority) { ++sum.noMajority; noMajorityList.add(stopName + " " + u.name + ": " + where + " c (" + o.method + ")"); did.add("NO MAJORITY among its perspectives (" + where + " c) - LOOK AT IT"); }
+            if (o.layerShift != 0.0) did.add("layer " + signedCents(o.layerShift) + " to " + o.layerTo.upToLastOccurrenceOf(".", false, false));
+            else if (o.layerNote.startsWith("not brought")) did.add("layer not brought to its plain file: its perspectives disagree");
+            else if (o.layerNote.startsWith("NOT brought")) did.add("layer not brought to its plain file: " + num(o.layerStands, 1) + " c from it");
             if (o.chunkBySound)
             {
+                // a layer that is moved takes its chunk along: what the line names is where the chunk ends against
+                // where it was, and only when that is worth a word
+                const double chunkMoves = std::isfinite(o.anchor) ? (o.newChunk - o.anchor) * 100.0 + o.layerShift : 0.0;
+                if (!std::isfinite(o.anchor)) did.add("chunk set (by the sound)");
+                else if (o.layerShift == 0.0 || std::abs(chunkMoves) >= chunkLimit) did.add("chunk " + signedCents(chunkMoves) + " (by the sound)");
                 ++result.chunksBySound;
                 soundChunkList.add(stopName + " " + u.name + ": " + (std::isfinite(o.anchor) ? num(o.anchor, 5) : juce::String("none")) + " -> " + num(o.newChunk, 5)
                                    + (std::isfinite(o.anchor) ? " (" + num((o.newChunk - o.anchor) * 100.0, 2) + " c" : juce::String(" (")) + "; by harmonic " + juce::String(o.pitchBy)
@@ -3067,6 +3099,9 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
             if (m.action == 1)
             {
                 ++result.attacks;
+                ++pipeAttacks; ++writtenAttacks[o.layerShift != 0.0 ? 1 : 0];
+                if (o.layerShift == 0.0) did.add(perspective + " " + signedCents(m.shift));
+                else if (m.move) did.add(perspective + " " + signedCents(m.shift) + " in all");
                 sum.moved[perspective].push_back(m.shift);
                 movedList.add(path + ": " + (m.shift >= 0.0 ? "+" : "") + num(m.shift, 2) + " c (" + o.method + "; " + juce::String(o.agreeing) + " of " + juce::String((int)u.members.size()) + " perspectives agree)" + (m.note.isNotEmpty() ? " - " + m.note : juce::String()));
                 if (m.repairedDb != 0.0) { ++result.repaired; repaired.add(path + ": " + num(m.repairedDb, 2) + " dB (with its releases)"); }
@@ -3074,10 +3109,17 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
             else if (m.action == 2)
             {
                 ++result.chunksOnly; ++sum.chunks;
+                ++pipeAttacks; ++writtenAttacks[2];
+                if (!o.chunkBySound) did.add(perspective + (std::isfinite(m.chunk) ? " chunk " + signedCents((m.newChunk - m.chunk) * 100.0) + " (to its pipe's)" : juce::String(" chunk set (it had none)")));
                 chunkList.add(path + ": " + num(m.chunk, 5) + " -> " + num(m.newChunk, 5));
             }
             else ++result.unchanged;
-            if (m.doubtful) doubtList.add(path + ": " + m.note);
+            if (m.doubtful)
+            {
+                doubtList.add(path + ": " + m.note);
+                did.add(perspective + " stands " + signedCents(m.fromReference) + " off - less than its measure can tell" + (m.error < 1.0e8 ? " (+-" + num(m.error, 2) + " c)" : juce::String()) + ", left");
+            }
+            if (m.note == "NOT WRITTEN") did.add(perspective + " NOT WRITTEN");
             fileLines.add(csv(stopName) + ";" + csv(perspective) + ";" + csv(r.folder.getFullPathName()) + ";" + csv(member.file.getFileName()) + ";attack;" + juce::String(member.note)
                 + ";" + num(m.chunk, 5) + ";" + num(member.pitch, 5) + ";" + num(m.periodCents, 3) + ";" + (m.lagPeriods > 0 ? num(m.likeness, 5) : juce::String()) + ";" + (m.lagPeriods > 0 ? juce::String(m.lagPeriods) : juce::String())
                 + ";" + num(m.partialCents, 3) + ";" + juce::String(m.partials) + ";" + num(m.partialSpread, 3) + ";" + o.method + ";" + num(m.fromReference, 3) + ";" + action
@@ -3093,6 +3135,13 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
             {
                 const bool moved = std::abs(rel.shift) > 1.0e-9;
                 if (moved) ++result.releases;
+                ++pipeReleases;
+                ++writtenReleases[!moved ? 2 : ((o.layerShift != 0.0 || rel.how.isNotEmpty()) ? 1 : 0)];
+                if (moved && rel.how.isNotEmpty() && m.action != 1)
+                {
+                    ownReleaseLow = std::min(ownReleaseLow, rel.shift); ownReleaseHigh = std::max(ownReleaseHigh, rel.shift);
+                    ownReleaseAs = rel.how.fromFirstOccurrenceOf("as ", false, false).upToFirstOccurrenceOf(",", false, false).upToLastOccurrenceOf(".", false, false);
+                }
                 if (rel.how.isNotEmpty() && moved && std::abs(rel.shift - (std::isfinite(m.shift) ? m.shift : 0.0)) > 1.0e-6)
                 {
                     ++result.releasesAligned;
@@ -3111,11 +3160,23 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
                     + ";" + how + ";" + num(f.cents, 4) + ";" + num(f.seamBefore, 1) + ";" + num(f.seamBest, 1) + ";" + num(f.seamAfter, 1));
                 ++result.loops;
                 const auto whereLoop = path + " loop " + juce::String(loopIndex);
-                if (f.lost) { ++result.loopsLost; lost.add(whereLoop); }
+                if (f.lost) { ++result.loopsLost; ++loopsLostHere; lost.add(whereLoop); }
                 else if (!f.exact) { ++result.loopsRounded; rounded.add(whereLoop); }
                 if (!f.lost && !std::isnan(f.seamBefore) && !std::isnan(f.seamAfter) && f.seamAfter > f.seamBefore + 1.0)
-                { ++result.loopsWorse; worse.add(whereLoop + ": " + num(f.seamBefore, 1) + " -> " + num(f.seamAfter, 1) + " dB"); }
+                { ++result.loopsWorse; ++loopsWorseHere; worse.add(whereLoop + ": " + num(f.seamBefore, 1) + " -> " + num(f.seamAfter, 1) + " dB"); }
             }
+        }
+        // 0.9.201: the pipe's line of the readable report
+        if (ownReleaseAs.isNotEmpty())
+            did.add("releases " + (ownReleaseHigh - ownReleaseLow < 0.005 ? signedCents(ownReleaseLow) : num(ownReleaseLow, 2) + " .. " + signedCents(ownReleaseHigh)) + " (they go as " + ownReleaseAs + ")");
+        if (loopsLostHere > 0) did.add(juce::String(loopsLostHere) + " LOOP(S) LOST");
+        if (loopsWorseHere > 0) did.add(juce::String(loopsWorseHere) + " loop seam(s) more than 1 dB worse");
+        if (!did.isEmpty())
+        {
+            juce::String files;
+            if (pipeAttacks + pipeReleases > 0)
+                files = "   [" + juce::String(pipeAttacks + pipeReleases) + " file" + (pipeAttacks + pipeReleases == 1 ? "" : "s") + (pipeReleases > 0 ? ", " + juce::String(pipeReleases) + " of them releases" : juce::String()) + "]";
+            pipeLines[(size_t)u.stop].push_back({ pipeName, did.joinIntoString("; ") + files });
         }
     }
 
@@ -3131,8 +3192,8 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
          << "; pipes compared: " << result.pipesCompared << " (" << result.filesMeasured << " files measured).\n"
          << "Files resampled to their pipe's other perspectives: " << result.attacks << " (with " << result.releases << " release file(s)); smpl chunk alone set: " << result.chunksOnly
          << "; files that stay as they are: " << result.unchanged << ".\n"
-         << "Pipes whose smpl chunk was set by the sound (it stood " << num(options.chunkCents, 2) << " c or more off, in its own terms): " << result.chunksBySound << ".\n"
-         << (options.alignLayers ? "Velocity layers brought to their key's plain file by the lowest harmonic that sounds: " + juce::String(result.layersAligned)
+         << "Pipes whose smpl chunk was set by the sound (it stood " << num(chunkLimit, 2) << " c or more off, in its own terms): " << result.chunksBySound << ".\n"
+         << (options.alignLayers ? "Velocity layers brought to their key's plain file by the lowest harmonic that sounds (from " + num(layerLimit, 2) + " c on): " + juce::String(result.layersAligned)
                                    + "; releases moved otherwise than the attack of their name: " + juce::String(result.releasesAligned) + ".\n"
                                  : juce::String("The velocity layers of a key keep their own tuning (--retune-perspectives-layers brings them and the releases to the key's plain file).\n"))
          << "Pipes left because their pitch could not be measured surely: " << result.uncertain << ". Failed: " << result.failed << ".\n"
@@ -3178,11 +3239,50 @@ SamplerEngine::RetuneResult SamplerEngine::runPerspectiveRetune(const RetunePlan
     list("Loops with a seam more than 1 dB worse than before", worse);
     list("Overs repaired (the take and its releases lowered together)", repaired);
     list("Notes", notes);
-    result.text = text;
+
+    // 0.9.201 retune.txt: what a person reads.
+    juce::String human;
+    {
+        const int attacksWritten = writtenAttacks[0] + writtenAttacks[1] + writtenAttacks[2];
+        const int releasesWritten = writtenReleases[0] + writtenReleases[1] + writtenReleases[2];
+        auto row = [&](const juce::String& what, int attacks, int releases)
+        {
+            human << "   " << what.paddedRight(' ', 56) << juce::String(attacks).paddedLeft(' ', 6) << " attack files" << juce::String(releases).paddedLeft(' ', 7) << " release files\n";
+        };
+        human << "LibreOrgan Sampler " << ProjectInfo::versionString << " - the perspectives of every pipe brought to one pitch\n"
+              << (options.write ? "WRITTEN: the files counted below were replaced, every other file is untouched."
+                                : "DRY RUN: no file was touched. A run that writes would replace the files counted below.") << "\n"
+              << "Organ: " << plan.organ << "\n"
+              << juce::Time::getCurrentTime().toString(true, true) << (result.cancelled ? "   CANCELLED before the end" : "") << "\n"
+              << "From where on something is done: a perspective is moved from " << num(limit, 2) << " c, a smpl chunk is set from " << num(chunkLimit, 2) << " c"
+              << (options.alignLayers ? ", a velocity layer is brought to its plain file from " + num(layerLimit, 2) + " c" : juce::String(", velocity layers keep their own tuning")) << ".\n\n"
+              << (options.write ? "Files written: " : "Files to write: ") << attacksWritten + releasesWritten << "\n";
+        row("a perspective moved to the others of its pipe", writtenAttacks[0], writtenReleases[0]);
+        if (options.alignLayers) row("a velocity layer (and its releases) to its plain file", writtenAttacks[1], writtenReleases[1]);
+        row("the smpl chunk alone", writtenAttacks[2], writtenReleases[2]);
+        human << "Attack files measured: " << result.filesMeasured << " in " << result.pipesCompared << " pipes; " << result.unchanged << " of them stay as they are.\n";
+        if (result.uncertain > 0 || result.failed > 0 || result.loopsLost > 0)
+            human << "LOOK: " << result.uncertain << " pipe(s) not measured surely, " << result.failed << " failed, " << result.loopsLost << " loop(s) lost.\n";
+        juce::StringArray nothing;
+        for (size_t si = 0; si < stops.size(); ++si)
+        {
+            if (stops[si].ranks.size() < 2) continue;
+            const auto& lines = pipeLines[si];
+            if (lines.empty()) { nothing.add(stops[si].name); continue; }
+            int width = 0;
+            for (const auto& line : lines) width = std::max(width, line.pipe.length());
+            human << "\n" << stops[si].name << "\n";
+            for (const auto& line : lines) human << "   " << line.pipe.paddedRight(' ', width + 3) << line.what << "\n";
+        }
+        if (!nothing.isEmpty()) human << "\nNothing to do in: " << nothing.joinIntoString(", ") << "\n";
+        human << "\nEvery measured figure file by file: files.csv. The long lists and the notes: details.txt.\n";
+    }
+    result.text = human;
     if (options.reportFolder != juce::File())
     {
         options.reportFolder.createDirectory();
-        options.reportFolder.getChildFile("retune.txt").replaceWithText(text, false, false, "\r\n");
+        options.reportFolder.getChildFile("retune.txt").replaceWithText(human, false, false, "\r\n");
+        options.reportFolder.getChildFile("details.txt").replaceWithText(text, false, false, "\r\n");
         options.reportFolder.getChildFile("files.csv").replaceWithText(fileLines.joinIntoString("\r\n") + "\r\n");
         options.reportFolder.getChildFile("loops.csv").replaceWithText(loopLines.joinIntoString("\r\n") + "\r\n");
     }

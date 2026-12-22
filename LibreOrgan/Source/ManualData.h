@@ -3612,8 +3612,8 @@ static const char* const kManualText_part17 =
     "  alone is moved only when it stands off by more than that can tell.\n"
     "- **The limit** is a quarter of a cent\n"
     "  (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).\n"
-    "- **The smpl chunk by the sound.** Where the chunk of a pipe stands a tenth of\n"
-    "  a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the\n"
+    "- **The smpl chunk by the sound.** Where the chunk of a pipe stands a quarter\n"
+    "  of a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the\n"
     "  sound, the same in every perspective; the releases' chunks keep their\n"
     "  distance to it. The sound is measured in the chunk's own terms: a chunk\n"
     "  that names the lowest sounding rank of a mixture goes on naming that rank,\n"
@@ -3624,13 +3624,21 @@ static const char* const kManualText_part17 =
     "  resynthesised one, which is always the reference: every layer is moved, all\n"
     "  its perspectives alike, so that the lowest harmonic that sounds in the\n"
     "  plain file stands at the same place in it. The releases of such a key go\n"
-    "  exactly as the recorded layer and take the plain file's chunk. Without the\n"
-    "  switch every layer keeps its own tuning.\n"
+    "  exactly as the recorded layer and take the plain file's chunk. A layer that\n"
+    "  stands less than half a cent from its plain file is left\n"
+    "  (`ORGAN_RETUNE_LAYER_CENTS`). Without the switch every layer keeps its own\n"
+    "  tuning.\n"
+    "- **The report.** `retune.txt` begins with the number of files that are\n"
+    "  written and why; then every stop on a line of its own and under it only the\n"
+    "  pipes something is done with, what is done on the same line. The long lists\n"
+    "  are in `details.txt`, every measured figure in `files.csv`.\n"
     "- **Without a majority** (two perspectives that differ, or two against two)\n"
-    "  the report lists the pipe and says which place was taken - read these in\n"
-    "  the dry run.\n"
+    "  the report says so on the pipe's line and which place was taken - read\n"
+    "  these in the dry run.\n"
     "- Recordings with a tremulant are left as they are.\n"
+    ;
+static const char* const kManualText_part18 =
     "\n"
     ;
-static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15, kManualText_part16, kManualText_part17 };
-static const int kManualTextPartCount = 18;
+static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15, kManualText_part16, kManualText_part17, kManualText_part18 };
+static const int kManualTextPartCount = 19;

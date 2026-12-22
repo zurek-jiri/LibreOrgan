@@ -12,6 +12,19 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.201] - 2026-12-22
+
+### Changed
+- **`--retune-perspectives` writes fewer files.** A dry run of a five-perspective organ would have written 2450
+  files for their smpl chunk alone, three quarters of them for a change of 0.10-0.25 cent. The chunk is now set from
+  a quarter of a cent on, as a file is moved (`ORGAN_RETUNE_CHUNK_CENTS`); a file that is not resampled takes its
+  pipe's chunk only when its own stands that far from it. With `--retune-perspectives-layers` a velocity layer is
+  brought to its plain file only when it stands half a cent or more from it (`ORGAN_RETUNE_LAYER_CENTS`).
+- **A report a person can read.** `retune.txt` begins with the number of files written and why (a perspective moved,
+  a velocity layer brought to its plain file, the chunk alone); then every stop on a line of its own and under it
+  only the pipes something is done with, what is done on the same line. The long lists of before are in
+  `details.txt`, every measured figure in `files.csv`.
+
 ## [0.9.200] - 2026-12-22
 
 ### Changed

@@ -3574,8 +3574,8 @@ file stays as it is, byte for byte.
   alone is moved only when it stands off by more than that can tell.
 - **The limit** is a quarter of a cent
   (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).
-- **The smpl chunk by the sound.** Where the chunk of a pipe stands a tenth of
-  a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the
+- **The smpl chunk by the sound.** Where the chunk of a pipe stands a quarter
+  of a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the
   sound, the same in every perspective; the releases' chunks keep their
   distance to it. The sound is measured in the chunk's own terms: a chunk
   that names the lowest sounding rank of a mixture goes on naming that rank,
@@ -3586,9 +3586,15 @@ file stays as it is, byte for byte.
   resynthesised one, which is always the reference: every layer is moved, all
   its perspectives alike, so that the lowest harmonic that sounds in the
   plain file stands at the same place in it. The releases of such a key go
-  exactly as the recorded layer and take the plain file's chunk. Without the
-  switch every layer keeps its own tuning.
+  exactly as the recorded layer and take the plain file's chunk. A layer that
+  stands less than half a cent from its plain file is left
+  (`ORGAN_RETUNE_LAYER_CENTS`). Without the switch every layer keeps its own
+  tuning.
+- **The report.** `retune.txt` begins with the number of files that are
+  written and why; then every stop on a line of its own and under it only the
+  pipes something is done with, what is done on the same line. The long lists
+  are in `details.txt`, every measured figure in `files.csv`.
 - **Without a majority** (two perspectives that differ, or two against two)
-  the report lists the pipe and says which place was taken - read these in
-  the dry run.
+  the report says so on the pipe's line and which place was taken - read
+  these in the dry run.
 - Recordings with a tremulant are left as they are.

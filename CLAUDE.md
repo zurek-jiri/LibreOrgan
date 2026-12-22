@@ -8994,7 +8994,35 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   were never pushed and are one commit together with this version. RULE: no foreign code goes into the program, and
   no reference to foreign code, unless its licence allows it in a GPLv3 project (GPL-compatible free licences, as
   JUCE, libarchive and unarr are used) - then it is named with its licence in the manual's licences chapter. Texts
-  describe what our code does.
+  describe what our code does. RELEASED: main + tag v0.9.200 (the merge adaf3ce), CI green on the second attempt
+  (the first got no macOS runner), five archives, Intel mac "late symbols: 0" - the first GCC / clang compile of the
+  perspective retune.
+  0.9.201 (22 Dec 2026, his dry run of the real Leens with 0.9.199 "-layers": 4076 files would have been written -
+  125 attacks for real perspective faults (123 of them over 2 c), 310 attacks for 62 layers, 761 attacks + 1689
+  releases for the smpl chunk ALONE, three quarters of those for 0.10-0.25 c; he: "zbytecne meneni souboru ...
+  logy jsou necitelne pro cloveka"; LOCAL commit, NOT pushed - his word): (1) `RetuneOptions::chunkCents` 0.25
+  (was 0.1; by the same dry run: 179 + 393 files instead of 751 + 1659); a file that is not resampled takes its
+  pipe's chunk only when its own stands chunkCents off (`chunkFrom`; 0.05 only where the pipe's chunk is set anew
+  by the sound or with its layer, so that every perspective names one pitch); a release that belongs to a recorded
+  layer and is not moved: its chunk from chunkCents on (`releaseFrom`). (2) `RetuneOptions::layerCents` 0.5
+  (ORGAN_RETUNE_LAYER_CENTS): a layer is brought to its plain file from half a cent (his Leens: 42 layers instead
+  of 62). (3) REPORT: retune.txt = for a person - head (dry / written, the three limits), "Files to write: N" by
+  cause (a perspective moved / a velocity layer and its releases / the chunk alone; attack and release files), then
+  a stop on its own line and under it ONLY the pipes something is done with, what is done on the same line
+  ("Organist +11.40 c", "chunk -1.00 c (by the sound)", "Direct chunk -0.50 c (to its pipe's)", "layer +3.84 c to
+  057-A", "releases +3.84 c (they go as 057-A_070)", "Rear stands +0.86 c off - less than its measure can tell,
+  left", "NO MAJORITY ...", "N LOOP(S) LOST") + "[N files, M of them releases]"; "Nothing to do in: ..."; the old
+  long text is details.txt, the figures files.csv (`pipeLines`, `writtenAttacks/Releases[3]`, `UnitOut::layerTo`).
+  HIS "0.04 c" was the "+-0.04 c" at a line's end = the measure's uncertainty, not a change (no chunk change under
+  0.10 c existed) - a figure in a report he reads must say what it is. TEST (persp_test2, written by 0.9.198, with
+  cases put in: Trumpet 045-A chunk +0.15 c in all five -> left; 050-D +0.40 -> -0.40 by the sound; Burdon 050-D
+  Direct +0.15 alone -> left; 052-E Direct +0.50 alone -> -0.50 to its pipe's; Mixtur layer 050-D_070 + its
+  releases detuned +0.4 -> not brought (its chunk +0.43 by the sound, the sound is where the chunk is not);
+  052-E_070 +6.0 -> layer -5.99; Rear 048-C +3.7 -> -3.70; the real layers under 0.5 c (038, 054, 056) left, 8 of
+  11 brought): dry 275 files to write; WRITE: 275 changed on the disk = 275 listed, no temp file; a dry run after:
+  0 files; kerneltest 0. Tools: %TEMP%\leens\dry_stats.py / dry_stats2.py <files.csv> (what a dry run would write,
+  by cause and by limit). NOT run: his real tree (HIS to run), the command-line switches with this build, Linux /
+  macOS (not compiled).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
