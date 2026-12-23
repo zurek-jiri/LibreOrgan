@@ -12,6 +12,14 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.209] - 2026-12-23
+
+### Fixed
+- **Two footages on a button** ("Contra Salic.16 16'", "Geig. Princip.8 8'"): a footage glued to the dot of an
+  abbreviated word was not read as the name's footage, so the measured one was added behind it. The button now
+  reads "Contra Salic. 16'" - the dot of the abbreviation stays, the footage follows a space. An abbreviated
+  mixture ("Mixt.4") keeps its number: it counts ranks.
+
 ## [0.9.208] - 2026-12-23
 
 ### Changed

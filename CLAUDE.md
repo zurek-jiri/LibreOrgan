@@ -9224,6 +9224,15 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   RUN on the Litomyšl copy: III. = left Contra Salic 16, Geig. Princip 8, Principal 4, Nazard 2 2/3, Wald Floete 2,
   Scharf V, Oboe 8 (7) | right Lieb. Gedckt 8, Aeoline 8, Voix celeste 8, Gemshorn 4, Terz, Vox Humana 8 (6); the
   other divisions and Leens as in 0.9.206; kerneltest 0. The strong-before-soft string rule has still met no case.
+  0.9.209 (23 Dec 2026, his "jak to, že z Contra Salic.16 a z Geig. Princip.8 to neodejme stopáž ... objeví se tam dvě
+  stopáže!" - answered first, then "u zkratky nechat tečku, pak stopáž po mezeře ... udělej opravu, dej na gitHub"):
+  `ungluedFootageName` (0.9.63) wanted the digits right after a LETTER; after the DOT of an abbreviation
+  ("Salic.16") nothing was unglued, findTrailingFootage wants a space before the number, so displayName took the
+  name for one without a footage and appended the measured one. Now `afterDot` (a dot preceded by a letter) is
+  accepted: "Contra Salic. 16'", "Geig. Princip. 8'", "Quint. 2 2/3'"; an abbreviated mixture keeps its number
+  (the last word before the dot starts with mix cymb cimb zimb sesq corn four acut akut schar rausch terz plein
+  rip). The caption alone, as ever. Kerneltest line "Footages glued to a name: 9 cases -> OK" (Main.cpp lambda).
+  PUSHED: 0.9.205-0.9.209 in one push, tag v0.9.209.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

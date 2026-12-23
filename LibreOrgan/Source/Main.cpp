@@ -178,8 +178,21 @@ public:
             // their speed (also kerneltest.txt beside the settings): the CI runs
             // it on every platform - Apple silicon included, where the NEON kernel
             // cannot be tried by hand here.
+            // 0.9.209: a footage glued to a word or to the dot of an abbreviation, as a button shows it.
+            const auto gluedFootages = []
+            {
+                const std::pair<const char*, const char*> cases[] = { { "Contra Salic.16", "Contra Salic. 16'" }, { "Geig. Princip.8", "Geig. Princip. 8'" },
+                    { "Quinta3", "Quinta 2 2/3'" }, { "Quint.223", "Quint. 2 2/3'" }, { "Mixt.4", "Mixt.4" }, { "Mixtur4", "Mixtur4" },
+                    { "Cymb.3", "Cymb.3" }, { "Principal 8", "Principal 8" }, { "Flauta8", "Flauta 8'" } };
+                juce::StringArray wrong;
+                for (const auto& [name, expected] : cases)
+                    if (const auto got = SamplerEngine::ungluedFootageName(name); got != expected) wrong.add(juce::String("  ") + name + ": \"" + got + "\", expected \"" + expected + "\"");
+                return "Footages glued to a name: " + juce::String((int)(sizeof(cases) / sizeof(cases[0]))) + " cases -> "
+                    + (wrong.isEmpty() ? juce::String("OK") : juce::String(wrong.size()) + " MISMATCH\n" + wrong.joinIntoString("\n"));
+            };
             const auto report = SamplerEngine::runKernelSelfCheck() + "\n" + StopNames::selfCheck()   // the name rule too (0.8.200)
-                + "\n" + StopKinds::selfCheck();   // 0.9.205: the kinds of stops by their names
+                + "\n" + StopKinds::selfCheck()   // 0.9.205: the kinds of stops by their names
+                + "\n" + gluedFootages();
             juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LibreOrgan").getChildFile("kerneltest.txt").replaceWithText(report);
             std::fputs(report.toRawUTF8(), stdout);
             std::fflush(stdout);

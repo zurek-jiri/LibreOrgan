@@ -15118,13 +15118,24 @@ juce::String SamplerEngine::ungluedFootageName(const juce::String& name)
     if (footageFromName(trimmed, semitonesDummy)) return name;   // a footage the strict way already ("Quinta 3", "Larigot 113")
     const int digitsEnd = j + 1;
     while (j >= 0 && juce::CharacterFunctions::isDigit(trimmed[j])) --j;
-    if (j < 0 || !juce::CharacterFunctions::isLetter(trimmed[j])) return name;   // "3x1man", "16LR", a bare number: no
+    // 0.9.209 (the user's Litomyšl: "Contra Salic.16 16'", "Geig. Princip.8 8'" - two footages on a button): the
+    // number glued to the dot of an abbreviated word is a footage as well; the dot stays, the footage follows a
+    // space ("Contra Salic. 16'").
+    const bool afterDot = j >= 1 && trimmed[j] == '.' && juce::CharacterFunctions::isLetter(trimmed[j - 1]);
+    if (j < 0 || (!afterDot && !juce::CharacterFunctions::isLetter(trimmed[j]))) return name;   // "3x1man", "16LR", a bare number: no
     const auto word = trimmed.substring(0, j + 1);
     const auto digits = trimmed.substring(j + 1, digitsEnd);
     const auto lower = word.toLowerCase();
     static const char* const mixtureWords[] = { "mixtur", "mixture", "cimbel", "cymbel", "zimbel", "scharf", "cornet", "kornet", "rausch",
         "sesquialt", "fourniture", "plein", "acuta", "tertian", "terzian", "progressio", "harmonia", "carillon", "pleno", "ripieno" };
     for (const auto* w : mixtureWords) if (lower.contains(w)) return name;
+    if (afterDot)
+    {
+        // An abbreviated mixture ("Mixt.4", "Cymb.3", "Sesq.2"): its number counts ranks too.
+        const auto abbreviated = lower.dropLastCharacters(1).fromLastOccurrenceOf(" ", false, false).fromLastOccurrenceOf(".", false, false);
+        for (const auto* w : { "mix", "cymb", "cimb", "zimb", "sesq", "sexq", "corn", "korn", "four", "acut", "akut", "schar", "scherp", "rausch", "terz", "tert", "plein", "rip" })
+            if (abbreviated.startsWith(w)) return name;
+    }
     double feet = 0.0;
     if (digits.length() <= 2)
     {
