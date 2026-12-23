@@ -12,6 +12,16 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.206] - 2026-12-23
+
+### Changed
+- **Stop order: the size comes first, the principals second.** A footage of 8' and lower that has no principal is
+  taken at the left by a flute of that footage, else by a string (a Subbass 16' or a Violon 16' under a Quintbass
+  10 2/3', a Gedackt 8' under a Prestant 4') - the lowest stop no longer stands at the right while a higher one
+  opens the left column. When the two parts are of very different lengths, the rule of the principals is only a
+  helper: missing principals of 4', 2' and 1' are stood in for by flutes, and a left part that is still much the
+  longer gives its reeds to the right. "Akuta" is a chorus mixture.
+
 ## [0.9.205] - 2026-12-23
 
 ### Added

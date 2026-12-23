@@ -9186,6 +9186,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   "As it was before", one / two / four columns, a division with transmissions or stop folders on its grid, any
   other organ than Leens, Linux / macOS. Reed words also live in computeTuning440's `reedName` (0.9.169: a reed is
   never a celeste) - NOT merged with StopKinds (the tuning code was left untouched).
+  0.9.206 (23 Dec 2026, his first try of 0.9.205 on Litomyšl: "pravidlo principálů musí být až druhé v řadě ... Quintbas
+  jako první rejstřík v levém sloupci, zatímco 16' v pravém byly až potom. Taky Subbass 16, nebo i Violon musí být
+  vlevo, pokud nahrazují neexistující Principál 16. Totéž u krytu nebo flétny u 8-stopých ... Akuta je samozřejmě
+  principálová mixtura ... Jsou-li sloupce hodně rozdílné v délce, je třeba potlačit pravidlo principálů (nechť je
+  pouze pomocným pravidlem), a chybějící stopové délky principálů 4 i 2 nebo 1 mohou nahradit flétnové hlasy";
+  LOCAL commit, NOT pushed): arrangeDivisionByKind, with two or more columns: (1) THE SIZE FIRST - for 64' / 32' /
+  16' / 8' without a principal at the left, the first flute of that footage in the right part goes left, else a
+  string (`takeLeft(footage, flutesOnly)`, `principalAt`); (2) `veryDifferent` = the longer part's rows > 1.5 x the
+  shorter's + 1: the right the longer -> flutes stand in for missing principals of 4', 2', 1' (one footage at a
+  time while still very different); the left the longer -> its chorus reeds go to the right (only when flues stay
+  at the left) - MY reading of "potlačit pravidlo principálů", told him; the log line says "at the left in the
+  place of a principal that is not there: ..." and "its N reed(s) stand at the right". StopKinds: "akuta",
+  "princip" / "prinzip" (Geig. Princip.), "kvintad"; 67 cases. RUN on a copy of his Litomyšl file (2.9 GB, one
+  perspective, two columns a division; picture F:\temp\stop_order_0.9.206\Litomysl_AGO.png): P. left Subbas 16,
+  QuintBas 10 2/3, Oktave 8, SuperOktav 4, Mixtur V, Posaune 16, Bombarde 8 | right Contra Viol 16, Salicet Bass 16,
+  RohrGedackt 8, Cello 8, Bourdonant 4; I. left Burdon 16, Principal 8, Oktave 4, Quinte, Oktave 2, GrossMixtur,
+  KleinMixtur | right Gemshorn 8, KonzertFloete 8, Gamba 8, TraversFloete 4, EngeTrompete 8 (the reed moved: 8
+  against 4 rows); II. left Copula maior 8, Prestant 4, Oktave 2, Quinte 1 1/3, Akuta IV; III. left Contra Salic 16,
+  Geig. Princip 8, Principal 4, Wald Floete 2, Scharf V | right 8; IV. four chamade reeds left, Great Cornet right.
+  Leens (three columns): the pedal's three reeds and I.'s Trompet moved right. Kerneltest 0. NOT run: as 0.9.205.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

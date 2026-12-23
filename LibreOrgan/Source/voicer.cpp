@@ -4713,11 +4713,65 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
     // The pyramid stands in ONE column at the left (the user: "spíš do levého sloupce"; spread over two of three
     // columns it read as rows, not as a chorus), in the left half from four columns on; a part over several
     // columns is filled row by row.
-    int leftColumns = 0;
-    if (!left.empty())
-        leftColumns = right.empty() ? columns : columns >= 4 ? columns / 2 : 1;
-    const int rightColumns = columns - leftColumns;
+    auto leftColumnsNow = [&] { return left.empty() ? 0 : right.empty() ? columns : columns >= 4 ? columns / 2 : 1; };
     auto rowsOf = [](size_t count, int over) { return over <= 0 ? 0 : ((int)count + over - 1) / over; };
+    // THE SIZE COMES FIRST, the principals second (the user on Litomyšl: the Quintbass 10 2/3' stood first at the
+    // left while the 16' stops stood at the right; "Subbass 16, nebo i Violon musí být vlevo, pokud nahrazují
+    // neexistující Principál 16. Totéž u krytu nebo flétny u 8-stopých"): a footage of 8' and lower that has no
+    // principal is taken at the left by a flute of that footage, else by a string.
+    juce::StringArray substitutes;
+    auto principalAt = [&left](int footage)
+    {
+        for (const auto& item : left) if (item.kind == StopKinds::principal && item.footage == footage) return true;
+        return false;
+    };
+    auto takeLeft = [&](int footage, bool flutesOnly)
+    {
+        for (size_t i = 0; i < right.size(); ++i)   // sorted: a flute stands before a string of the same footage
+            if (right[i].footage == footage && (right[i].kind == StopKinds::flute || (!flutesOnly && right[i].kind == StopKinds::string)))
+            {
+                substitutes.add(right[i].caption);
+                left.push_back(right[i]);
+                right.erase(right.begin() + (long)i);
+                return true;
+            }
+        return false;
+    };
+    // "Very different": the longer part more than one and a half of the shorter and a row.
+    auto veryDifferent = [&](bool& rightLonger)
+    {
+        const int leftCols = leftColumnsNow();
+        const int l = rowsOf(left.size(), leftCols), r = rowsOf(right.size(), columns - leftCols);
+        rightLonger = r > l;
+        return 2 * juce::jmax(l, r) > 3 * juce::jmin(l, r) + 2;
+    };
+    juce::String balanced;
+    if (columns >= 2)
+    {
+        for (const int footage : { -36, -24, -12, 0 })
+            if (!principalAt(footage)) takeLeft(footage, false);
+        // Columns of very different lengths (the user: then the rule of the principals is only a helper): the
+        // missing principals of 4', 2' and 1' are stood in for by flutes; a left part still much the longer
+        // gives its reeds to the right, above the flues there.
+        bool rightLonger = false;
+        for (const int footage : { 12, 24, 36 })
+            if (veryDifferent(rightLonger) && rightLonger && !principalAt(footage)) takeLeft(footage, true);
+        if (veryDifferent(rightLonger) && !rightLonger)
+        {
+            std::vector<Item> stay, reeds;
+            for (const auto& item : left) (item.kind == StopKinds::chorusReed ? reeds : stay).push_back(item);
+            if (!reeds.empty() && !stay.empty())
+            {
+                left = stay;
+                right.insert(right.end(), reeds.begin(), reeds.end());
+                balanced = "; the left part was much the longer - its " + juce::String((int)reeds.size()) + " reed(s) stand at the right";
+            }
+        }
+        std::stable_sort(left.begin(), left.end(), before);
+        std::stable_sort(right.begin(), right.end(), before);
+    }
+    const int leftColumns = leftColumnsNow();
+    const int rightColumns = columns - leftColumns;
     const int height = juce::jmax(rowsOf(left.size(), leftColumns), rowsOf(right.size(), rightColumns));
     auto place = [&](const std::vector<Item>& part, int firstColumn, int over)
     {
@@ -4746,7 +4800,9 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
         for (const auto& item : *part) told.add(item.caption + " = " + StopKinds::nameOf(item.kind));
     CrashHandler::note("Grid of division " + juce::String(manual) + " ordered, the flues at the " + (fluesAtBottom ? "bottom" : "top") + ": "
         + juce::String((int)left.size()) + " button(s) over " + juce::String(leftColumns) + " column(s) at the left, " + juce::String((int)right.size()) + " over "
-        + juce::String(rightColumns) + " at the right, " + juce::String(height) + " row(s) - " + told.joinIntoString("; "));
+        + juce::String(rightColumns) + " at the right, " + juce::String(height) + " row(s)"
+        + (substitutes.isEmpty() ? juce::String() : "; at the left in the place of a principal that is not there: " + substitutes.joinIntoString(", "))
+        + balanced + " - " + told.joinIntoString("; "));
     if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport);
     if (stateChanged) stateChanged();
 }

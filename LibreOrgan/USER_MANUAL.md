@@ -667,7 +667,8 @@ workspace ends the mode. The same menu's *Stop order* lays the division out
 by the kind of stop - the flues from the lowest to the highest, then the
 mixtures and the cornet, then the reeds, from the bottom row upwards (AGO)
 or from the top row downwards (BDO); the principal chorus, its mixtures and
-the chorus reeds stand at the left, the rest at the right. The kinds are
+the chorus reeds stand at the left (a flute where a footage has no
+principal), the rest at the right. The kinds are
 read from the stops' names: a stop put wrong is dragged where it belongs.
 *Upside down* reverses the rows; *As it was before the ordering* takes an
 ordering back.

@@ -121,14 +121,14 @@ namespace StopKinds
         // The pedal "Cornet 2'" (or 4') of the Dutch and North German organs is a reed of the pedal's reed chorus.
         if (cornet && pedal && footageSemitones >= 12 && !anyHolds(words, { "mixtur" }) && !anyIs(words, { "ii", "iii", "iv", "v", "vi" })) return chorusReed;
         if (anyHolds(words, { "mixtur", "mixtuur", "mikstur", "mixture", "scharf", "scherp", "cymbel", "cimbel", "zimbel", "cymbal", "cimbal", "rausch",
-                              "ruisch", "ruispijp", "fournit", "hintersatz", "acuta", "ripieno", "progressio", "lleno", "pleinjeu", "plenum" })
+                              "ruisch", "ruispijp", "fournit", "hintersatz", "acuta", "akuta", "ripieno", "progressio", "lleno", "pleinjeu", "plenum" })
             || anyIs(words, { "plein" }))
             return chorusMixture;
         if (cornet || anyHolds(words, { "sesquialter", "sexquialter", "sesquialtra", "terzian", "tertian", "terciaan", "terznone", "carillon", "glockenton", "aetherea" }))
             return soloCompound;
         // Flues that hold a principal's word: "Stopped Diapason", "Quintadena", "Octavin", "Oktavflöte", "Quintflöte".
         const bool fluteWord = anyHolds(words, { "flot", "flut", "flet", "fluit", "gedac", "gedak", "gedec", "gedek", "bourdon", "bordun", "burdon", "bordon",
-                                                   "kryt", "pommer", "quintad", "quintat", "kwintad", "nachthorn", "gemshorn", "octavin", "nasat", "nasard",
+                                                   "kryt", "pommer", "quintad", "quintat", "kwintad", "kvintad", "nachthorn", "gemshorn", "octavin", "nasat", "nasard",
                                                    "nazard", "nassat", "larigot", "terz", "tierce", "terts", "tercie", "septim", "piccolo", "flageol", "stopped",
                                                    "copula", "copl", "subbas", "untersatz", "sifflet", "sifflot", "siffloet", "nachthoorn", "baarpijp",
                                                    "rohr", "roer", "holpijp", "hohl" })
@@ -136,7 +136,7 @@ namespace StopKinds
             || (anyHolds(words, { "flaut" }) && !anyHolds(words, { "flautado" }));
         if (!fluteWord)
         {
-            if (anyHolds(words, { "principal", "prinzipal", "prestant", "praestant", "prastant", "montre", "diapason", "octav", "oktav", "octaaf", "ottava",
+            if (anyHolds(words, { "princip", "prinzip", "prestant", "praestant", "prastant", "montre", "diapason", "octav", "oktav", "octaaf", "ottava",
                                   "doublet", "choral", "fifteenth", "twelfth", "nineteenth", "flautado", "decima", "vigesima", "trigesima", "sedecima" }))
                 return principal;
             // A plain Quinte at a quint's footage (10 2/3', 5 1/3', 2 2/3', 1 1/3') belongs to the chorus.
@@ -192,6 +192,8 @@ namespace StopKinds
             { "Dulciana 8", 0, false, string }, { "Clarinette 8", 0, false, soloReed }, { "Trompetenregal 8", 0, false, soloReed },
             { "Cor anglais 8", 0, false, soloReed }, { "Zimbelstern", 0, false, toy }, { "Glockenspiel", 0, false, toy }, { "Flautado 8", 0, false, principal },
             { "Fl\xc3\xbbte harmonique 8", 0, false, flute }, { "fletna 4", 12, false, flute }, { "kryt 8", 0, false, flute },
+            { "Akuta IV", 31, false, chorusMixture }, { "Geig. Princip. 8", 0, false, principal }, { "QuintBas 10 2/3", -5, true, principal },
+            { "Copula maior 8", 0, false, flute }, { "Contra Viol 16", -12, true, string },
             { "Roerquint 5 1/3", 7, true, flute }, { "Rohrschalmei 4", 12, false, soloReed }, { "Sexquialter II", 19, false, soloCompound }
         };
         int wrong = 0;
