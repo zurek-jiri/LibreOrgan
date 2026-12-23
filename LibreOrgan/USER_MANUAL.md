@@ -2397,6 +2397,15 @@ release has one shift: the lowest rank that sounds clearly in both decides
 (*The sound*, default). *The smpl chunks alone*: no measuring. New notes take
 the change. Travels with the organ.
 
+### Pipe detune
+
+The share of every pipe's detune that is played (0-400 %, 100 % = as it is):
+the scatter recorded in its sample around the tuning of its rank, and the
+stop's random tuning error. 30 % is an organ tuned three times as closely,
+0 % puts every pipe exactly on its rank's tuning, more than 100 % spreads
+the pipes further. The temperament and the pitch of a rank and a celeste's
+beat are not touched. New notes take the change. Travels with the organ.
+
 ### Pipe coupling: detune left after the pull
 
 With *Allow Pipe Coupling* on, a pipe starting while others sound is pulled

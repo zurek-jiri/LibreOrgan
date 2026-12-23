@@ -2423,9 +2423,18 @@ static const char* const kManualText_part11 =
     "(*The sound*, default). *The smpl chunks alone*: no measuring. New notes take\n"
     "the change. Travels with the organ.\n"
     "\n"
-    "### Pipe coupling: detune left after the pull\n"
+    "### Pipe detune\n"
     ;
 static const char* const kManualText_part12 =
+    "\n"
+    "The share of every pipe's detune that is played (0-400 %, 100 % = as it is):\n"
+    "the scatter recorded in its sample around the tuning of its rank, and the\n"
+    "stop's random tuning error. 30 % is an organ tuned three times as closely,\n"
+    "0 % puts every pipe exactly on its rank's tuning, more than 100 % spreads\n"
+    "the pipes further. The temperament and the pitch of a rank and a celeste's\n"
+    "beat are not touched. New notes take the change. Travels with the organ.\n"
+    "\n"
+    "### Pipe coupling: detune left after the pull\n"
     "\n"
     "With *Allow Pipe Coupling* on, a pipe starting while others sound is pulled\n"
     "towards its rank's tuning: its detune shrinks within a second or two to a\n"
@@ -2617,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "On by default. Off: a combination leaves the tremulants alone.\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "### Combinations hold the voicing of the stops\n"
     "\n"
     "Off by default: a combination switches on and off, as on an organ. On: it\n"
@@ -2626,8 +2637,6 @@ static const char* const kManualText_part12 =
     "voicing of their recordings with a tremulant, and which rows of a stop folder\n"
     "are on - so one combination can change\n"
     "the colour and the strength of the same stops, which no pipe organ can. A\n"
-    ;
-static const char* const kManualText_part13 =
     "combination stored while this was off holds no voicing and changes none.\n"
     "\n"
     "### Combinations hold the top row's sliders\n"
@@ -2819,6 +2828,8 @@ static const char* const kManualText_part13 =
     "\n"
     "The division's own name beside its numeral (\"I. Hauptwerk\"); empty = the\n"
     "numeral alone. The same field stands beside the numeral in the Divisions\n"
+    ;
+static const char* const kManualText_part14 =
     "dialog, and a double-click on the name in the division header edits it.\n"
     "\n"
     "### MIDI keyboard device\n"
@@ -2828,8 +2839,6 @@ static const char* const kManualText_part13 =
     "\n"
     "### MIDI channel\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "1 to 16 on that device.\n"
     "\n"
     "### Ignore MIDI velocity (organ keys)\n"
@@ -3021,6 +3030,8 @@ static const char* const kManualText_part14 =
     "does.\n"
     "\n"
     "### Noises of a folder\n"
+    ;
+static const char* const kManualText_part15 =
     "\n"
     "Without a definition: reads a folder of noises by the names of its folders -\n"
     "the perspective, the moment (atk / rel, on / off, down / up, pull / push), the\n"
@@ -3030,8 +3041,6 @@ static const char* const kManualText_part14 =
     "noises are given to the buttons at random.\n"
     "\n"
     "What was added is framed in the Noises window, with a line under the table\n"
-    ;
-static const char* const kManualText_part15 =
     "that says what happened - also when nothing was added, and why. A tremulant's\n"
     "noise whose folder names no division goes to the first tremulant that has\n"
     "none; add the folder again for the next tremulant (one recording on several\n"
@@ -3223,6 +3232,8 @@ static const char* const kManualText_part15 =
     "folder prefixes learned into the patterns); the compass of every stop from\n"
     "its own rows (keys outside switched off in the voicing, no fills); the\n"
     "per-pipe levels, split in three - the median of a division's perspective\n"
+    ;
+static const char* const kManualText_part16 =
     "becomes the route volume, the median of the rest the stop volume, the\n"
     "remainder the per-key voicing; the tremulant rate (the middle of its range);\n"
     "the couplers the definition has that exist in our catalog, and only those\n"
@@ -3232,8 +3243,6 @@ static const char* const kManualText_part15 =
     "\n"
     "Ownership: a rank several stops play belongs to the stop whose name it\n"
     "carries, else the stop playing it straight over the whole division, else the\n"
-    ;
-static const char* const kManualText_part16 =
     "one with the most keys. A stop with ranks of its own is loaded from them; a\n"
     "stop with none becomes a transmission of the owner it borrows the most keys\n"
     "from, with that shift (\"P. Tuba 4\" = the Tuba 16' shifted). A folder is never\n"
@@ -3425,6 +3434,8 @@ static const char* const kManualText_part16 =
     "merges their scratch buffers and mixes. The IR convolution of a route runs as\n"
     "a pool task posted by the last route of its group and joined by the first\n"
     "route of the next block, so it takes render time but never piles up on the\n"
+    ;
+static const char* const kManualText_part17 =
     "audio thread. The workers wake ahead of every period (the cadence is known)\n"
     "and the device thread takes no more voices at the tail of a job when the\n"
     "lanes still at work would finish them sooner. The workers and the control\n"
@@ -3434,8 +3445,6 @@ static const char* const kManualText_part16 =
     "macOS a time-constraint thread; a real-time thread waiting for another never\n"
     "yields the core (under SCHED_FIFO that starves the window thread). On one or\n"
     "two cores the device thread yields while it waits and the lanes take small\n"
-    ;
-static const char* const kManualText_part17 =
     "chunks. On Windows, a processor without hyper-threading (a worker for every\n"
     "logical processor) keeps an eighth of its processors free of waiting workers\n"
     "for the sound card's driver and the system: the workers beyond that sleep\n"
@@ -3627,6 +3636,8 @@ static const char* const kManualText_part17 =
     "  the resynthesised files) by itself. A deep pipe measured by its fundamental\n"
     "  alone is moved only when it stands off by more than that can tell.\n"
     "- **The limit** is a quarter of a cent\n"
+    ;
+static const char* const kManualText_part18 =
     "  (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).\n"
     "- **The smpl chunk by the sound.** Where the chunk of a pipe stands a quarter\n"
     "  of a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the\n"
@@ -3636,8 +3647,6 @@ static const char* const kManualText_part17 =
     "  one that names the 8' of the key goes on naming the 8'. The lowest\n"
     "  harmonic that sounds decides.\n"
     "- **`--retune-perspectives-layers`** (and `-layers-write`) also brings the\n"
-    ;
-static const char* const kManualText_part18 =
     "  velocity layers of a key to its plain file - in a fine-tuned mixture the\n"
     "  resynthesised one, which is always the reference: every layer is moved, all\n"
     "  its perspectives alike, so that the lowest harmonic that sounds in the\n"

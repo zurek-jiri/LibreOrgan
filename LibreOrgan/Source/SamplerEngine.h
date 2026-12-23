@@ -602,6 +602,12 @@ struct Stop
     // rank stays as recorded). Within the threshold 0 - the temperament modes handle the rest.
     std::array<float, 128> rankDeviationCents{};
     std::array<float, 128> mistuneCents{};
+    // 0.9.210 "Pipe detune": the pipe's own scatter - its deviation less the mean of its pitch class in the rank
+    // (that mean is the rank's temperament and stays) -, and what the setting adds for it without the 440 mode:
+    // (share - 1) x the scatter of the pipe's reference perspective (every perspective of a pipe moves alike;
+    // nothing for a pipe that is pulled to its key or replaced).
+    std::array<float, 128> scatterCents{};
+    std::array<float, 128> detunePullCents{};
     // Pipes switched off in the voicing (checkbox under the key): never played,
     // never filled, an extension's anti-alias copies freed (a cornet must not
     // grow an extension). Kept on the logical stop; ranks follow it.
@@ -760,7 +766,7 @@ struct Stop
     float tuningCentsFor(int note, bool tuned) const noexcept
     {
         if (note < 0 || note >= 128) return 0.0f;
-        if (!tuned) return mistuneCents[(size_t)note];   // 0.9.10: as recorded, but a pipe far off its rank is pulled to its key
+        if (!tuned) return mistuneCents[(size_t)note] + detunePullCents[(size_t)note];   // 0.9.10: as recorded, but a pipe far off its rank is pulled to its key; 0.9.210: its scatter by "Pipe detune"
         return tuning440Cents[(size_t)note] + undulationCents[(size_t)note];
     }
     // 0.9.134 / 0.9.137: the tuning of ONE SAMPLE of the pipe. layerCents = what would bring this sample's own
@@ -1135,6 +1141,9 @@ public:
     // 0.9.10: a pipe off its own rank's tuning by more than this (cents) is pulled to its key even
     // without "Equal at 440 Hz" (0 = never); up to the retune limit, beyond which the pipe is replaced.
     void setMistuneCorrectCents(float cents);
+    // 0.9.210 "Pipe detune" (0-400 %, 100 = as recorded and as set): the share of every pipe's detune - the scatter
+    // recorded in its sample around its rank's tuning AND the stop's random tuning error. New notes take it.
+    void setPipeDetunePercent(float percent);
     void setCouplingLeftPercent(float percent) { couplingLeftPercent.store(juce::jlimit(0.0f, 100.0f, percent), std::memory_order_relaxed); }   // 0.9.56
     void setCouplingSkipPercent(float percent) { couplingSkipPercent.store(juce::jlimit(0.0f, 100.0f, percent), std::memory_order_relaxed); }   // 0.9.59
     void setCouplingMaxCents(float cents) { couplingMaxCents.store(juce::jlimit(0.0f, 50.0f, cents), std::memory_order_relaxed); }   // 0.9.60
@@ -2135,6 +2144,7 @@ private:
     std::atomic<float> retuneLimitCents{ 200.0f };    // a pipe further off its key than this is faulty: off, filled from the neighbours (0.8.165)
     std::atomic<float> mistuneCorrectCents{ 50.0f };  // a pipe off its rank by more than this is pulled to its key without the 440 mode (0.9.10; 0 = never)
     std::atomic<float> couplingLeftPercent{ 20.0f };  // 0.9.56: the share of a pipe's detune the coupling leaves (a random share 0..this)
+    std::atomic<float> pipeDetunePercent{ 100.0f };   // 0.9.210: the share of every pipe's recorded scatter and random tuning error
     std::atomic<float> couplingSkipPercent{ 10.0f };  // 0.9.59: the share of pipes the coupling leaves untouched (0 = every pipe couples)
     std::atomic<float> couplingMaxCents{ 14.0f };     // 0.9.60: a partner whose pure interval lies further than this from the pipe's base does not pull (nor is pulled)
     std::atomic<float> attackCutFadeMs{ 20.0f };      // 0.9.80: the fade-in of a cut attack ("Attack per key" < 0), 6-150 ms

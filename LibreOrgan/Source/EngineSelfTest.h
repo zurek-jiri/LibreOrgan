@@ -610,6 +610,12 @@ namespace EngineSelfTest
                         engine.setAttackCutKeepsStart(parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0);
                         report << "RENDER: the cut beginning still sounds: " << (parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0 ? "on" : "off") << "\n";
                     }
+                    // |detune=<percent>: "Pipe detune" (0.9.210: the share of the pipes' recorded scatter and random error).
+                    if (parts[i].startsWith("detune="))
+                    {
+                        engine.setPipeDetunePercent(parts[i].fromFirstOccurrenceOf("=", false, false).getFloatValue());
+                        report << "RENDER: Pipe detune " << parts[i].fromFirstOccurrenceOf("=", false, false) << " %\n";
+                    }
                     // |440: "Equal at 440 Hz" on for the stop (0.9.176: the takes of one key by their own pitch).
                     if (parts[i] == "440")
                     {

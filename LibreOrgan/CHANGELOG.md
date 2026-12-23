@@ -12,6 +12,21 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.210] - 2026-12-23
+
+### Added
+- **Pipe detune** (Configuration Editor > Advanced global audio, before the pipe coupling; 0-400 %, default 100 %,
+  travels with the organ): the share of every pipe's detune that is played - the scatter recorded in its sample
+  around the tuning of its rank AND the stop's random tuning error. 30 % is an organ tuned three times as closely,
+  0 % puts every pipe exactly on its rank's tuning, above 100 % the pipes stand further apart. The temperament
+  and the pitch of a rank (the mean of each pitch class), a celeste's beat and the pipes pulled to their keys or
+  replaced are not touched; every perspective of a pipe moves by the same amount. New notes take the change.
+
+### Fixed
+- After a reload that kept the samples in the memory (Stop List > Apply, a merge), a pipe that had been pulled to
+  its key ("Retune pipes off by more than") played as recorded again, and the random tuning error no longer saw
+  the pipe's recorded deviation: those values were not carried over with the samples.
+
 ## [0.9.209] - 2026-12-23
 
 ### Fixed

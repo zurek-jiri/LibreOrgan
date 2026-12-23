@@ -9233,6 +9233,33 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   (the last word before the dot starts with mix cymb cimb zimb sesq corn four acut akut schar rausch terz plein
   rip). The caption alone, as ever. Kerneltest line "Footages glued to a name: 9 cases -> OK" (Main.cpp lambda).
   PUSHED: 0.9.205-0.9.209 in one push, tag v0.9.209.
+  0.9.210 (23 Dec 2026 night, his question "máme v random detuning nějaký slider, který by umožňoval globálně to
+  snížit, třeba na 30 procent?" -> none existed; then "měl by platit i na opravdové rozladění samplů v smpl (v
+  audiu), aby i to případně limitoval", "cestuje s varhanami a může být do 400 %, default 100"; LOCAL commit, NOT
+  pushed): "PIPE DETUNE" (Editor addSlider in Advanced global audio right BEFORE the pipe coupling rows; key
+  `pipeDetunePercent`, 0-400, default 100, travels with the organ; manual ### of the label). FACTS READ FIRST:
+  the stop's random error never limits the recorded detune - effectiveRandomCents is a CEILING for what is ADDED
+  (result = the larger of the two); and `rankDeviationCents` INCLUDES THE TEMPERAMENT (deviation = residual - celeste
+  trend - rank diapason; measuredTemperamentCents = its per-class means) - so the setting scales only the SCATTER:
+  `Stop::scatterCents[note]` = deviation - the mean of its pitch class in the rank (computeTuning440, from the same
+  sum / count as the temperament; a class with no mean: 0, or the deviation itself when > 50 c) and
+  `Stop::detunePullCents[note]` = (share - 1) x the scatter of the pipe's REFERENCE perspective (the stop's own
+  sample of that note, else the first perspective's - every perspective of a pipe moves alike, the 0.9.66 rule;
+  0 for a pipe with mistuneCents or faulty), made by `applyDetunePull(stop)` (anonymous namespace; called at the end
+  of computeTuning440 per owner stop, in setMistuneCorrectCents and in `SamplerEngine::setPipeDetunePercent`);
+  `tuningCentsFor(note, false)` = mistuneCents + detunePullCents (so the coupling's bases follow);
+  effectiveRandomCents: r x `gPipeDetuneScale`, e + detunePull; the coupling's `recorded` + detunePull. With "Equal
+  at 440 Hz" the recorded part is gone anyway - the random part alone is scaled. New notes take it. A BUG FOUND ON
+  THE WAY AND FIXED: the adopt lambda of commitPendingDivisions never copied rankDeviationCents / mistuneCents
+  (0.9.10; the 0.8.183 lesson a third time) - after a reload that kept the samples a pipe pulled to its key played
+  as recorded again; they and the two new arrays are copied now. RULE: a NEW per-rank analysis array of
+  computeTuning440 goes into that adopt lambda in the same edit. MEASURED (synthetic tree F:\temp\detune_test =
+  a three-octave stop of sines, key 60 recorded +20 c, made by %TEMP%\t0210\make_tree.py; self-test render option
+  `|detune=<percent>`; %TEMP%\t0210\freq2.py reads the render's 24-bit WAV - my first reader took it for 32-bit and
+  printed garbage): key 60 against key 48 = 20.00 c at 100 %, 6.00 at 30 %, 0.00 at 0 %, 80.00 at 400 %
+  (the self-test's temperament mode takes the class mean out: +13.33 / -6.67 c against equal temperament at 100 %).
+  Kerneltest 0; the Editor row pictured. NOT run: the random part's scaling by a measurement (code: one factor),
+  a real organ by ear, several perspectives, a celeste, the adoption fix by a run, Linux / macOS.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

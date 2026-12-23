@@ -31815,6 +31815,8 @@ void MainComponent::loadSettings()
     engine.setReleaseTuneMode(releaseTuneBy);
     couplingLeftPercent = juce::jlimit(0.0f, 100.0f, (float)(double)parsed.getProperty("couplingLeftPercent", 20.0));   // 0.9.56
     engine.setCouplingLeftPercent(couplingLeftPercent);
+    pipeDetunePercent = juce::jlimit(0.0f, 400.0f, (float)(double)parsed.getProperty("pipeDetunePercent", 100.0));   // 0.9.210; a file without it: 100 %
+    engine.setPipeDetunePercent(pipeDetunePercent);
     couplingSkipPercent = juce::jlimit(0.0f, 100.0f, (float)(double)parsed.getProperty("couplingSkipPercent", 10.0));   // 0.9.59
     engine.setCouplingSkipPercent(couplingSkipPercent);
     couplingMaxCents = juce::jlimit(0.0f, 50.0f, (float)(double)parsed.getProperty("couplingMaxCents", 14.0));   // 0.9.60
@@ -32883,6 +32885,7 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("mistuneCorrectCents", mistuneCorrectCents);   // 0.9.10
     obj->setProperty("releaseTuneBy", releaseTuneBy);               // 0.9.142
     obj->setProperty("couplingLeftPercent", couplingLeftPercent);   // 0.9.56
+    obj->setProperty("pipeDetunePercent", pipeDetunePercent);       // 0.9.210
     obj->setProperty("couplingSkipPercent", couplingSkipPercent);   // 0.9.59
     obj->setProperty("couplingMaxCents", couplingMaxCents);   // 0.9.60
     obj->setProperty("attackCutFadeMs", attackCutFadeMs);     // 0.9.80
@@ -40954,6 +40957,20 @@ void MainComponent::showConfigurationEditor()
                "sound; when the sound says something else, the release follows the sound (the key's name turns red in the voicing). "
                "In a compound stop the ranks may differ: the lowest rank that sounds clearly in both decides. "
                "New notes take the change; travels with the organ.");
+            // 0.9.210 (the user: one slider that lowers the detune of every pipe - "třeba na 30 procent" - the one
+            // in the samples too; up to 400 %, travels with the organ).
+            addSlider("Pipe detune", 0.0, 400.0, 1.0, " %", o.pipeDetunePercent, 100.0,
+                [&o](double value)
+                {
+                    o.pipeDetunePercent = juce::jlimit(0.0f, 400.0f, (float)value);
+                    o.engine.setPipeDetunePercent(o.pipeDetunePercent);
+                    o.saveSettings();
+                },
+                "The share of every pipe's detune that is played: the scatter recorded in its sample around the tuning of its rank, "
+                "and the stop's Random tuning error. 100 % = as recorded and as set; 30 % = an organ tuned three times as closely; "
+                "0 % = every pipe exactly on its rank's tuning; above 100 % the pipes stand further apart. The temperament and the "
+                "pitch of a rank, a celeste's beat and the pipes pulled to their keys or replaced are not touched. "
+                "New notes take the change; travels with the organ.");
             // 0.9.56 (the user): how much of a pipe's detune the coupling leaves - a random share between 0 and this.
             addSlider("Pipe coupling: detune left after the pull", 0.0, 100.0, 1.0, " %", o.couplingLeftPercent, 20.0,
                 [&o](double value)

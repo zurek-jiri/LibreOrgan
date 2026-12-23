@@ -252,6 +252,7 @@ namespace
     std::atomic<bool> gVoiceProfiling{ false };
     std::atomic<float> gRetuneLimitCents{ 200.0f };   // the retune limit (0.8.165) for the static tuning analysis; set with SamplerEngine::retuneLimitCents
     std::atomic<float> gMistuneCorrectCents{ 50.0f }; // 0.9.10: a pipe off its rank by more than this is pulled to its key without the 440 mode (0 = never)
+    std::atomic<float> gPipeDetuneScale{ 1.0f };      // 0.9.210 "Pipe detune": 1 = the pipes' detune as recorded and as set
     std::atomic<bool> gMeasurePipePitch{ true };      // 0.9.142: "Measure the pitch of every pipe from its sound" for the static tuning analysis
     struct VoiceProfile { int64_t header = 0, spans = 0, kernel = 0, post = 0, unpack = 0; int64_t voices = 0; };
     thread_local VoiceProfile tlVoiceProfile;
@@ -522,6 +523,31 @@ namespace
     // 0.9.66 (the user: every perspective of one pipe keeps EXACTLY the same pitch - the tremulant's
     // phase drift is the one exception): the rank the recorded deviation of a pipe is read from, the
     // same for every perspective = the stop's own pipes, else the first perspective rank holding it.
+    // 0.9.210 "Pipe detune" (the user: one slider that lowers - or raises - the detune of every pipe, the one
+    // recorded in the samples too): a pipe's scatter around its rank's tuning is played at this share. The pull is
+    // the same for every perspective of a pipe (its reference perspective's scatter - the first that has the
+    // sample: the perspectives of one tone never drift apart, 0.9.66) and nought for a pipe pulled to its key or
+    // replaced; the rank's temperament (the mean of each pitch class) and a celeste's beat are not in the scatter.
+    void applyDetunePull(Stop* stop)
+    {
+        if (stop == nullptr) return;
+        const float k = gPipeDetuneScale.load(std::memory_order_relaxed) - 1.0f;
+        auto each = [&](Stop* rank)
+        {
+            for (size_t n = 0; n < 128; ++n)
+            {
+                const Stop* reference = !stop->samplesByNote[n].empty() ? stop : nullptr;
+                if (reference == nullptr)
+                    for (const auto& r : stop->ranks)
+                        if (!r->samplesByNote[n].empty()) { reference = r.get(); break; }
+                const float scatter = reference != nullptr && reference->mistuneCents[n] == 0.0f ? reference->scatterCents[n] : 0.0f;
+                rank->detunePullCents[n] = rank->mistuneCents[n] != 0.0f || rank->faultyPipes.test(n) ? 0.0f : k * scatter;
+            }
+        };
+        each(stop);
+        for (auto& r : stop->ranks) each(r.get());
+    }
+
     const Stop* referenceRankFor(const Stop* stop, int pipe, int& refNote)
     {
         refNote = -1;
@@ -537,8 +563,9 @@ namespace
         if (stop == nullptr || rank == nullptr || pipe < 0 || pipe >= 128 || sampleNote < 0 || sampleNote >= 128) return 0.0f;
         // 0.9.151: a recording with a tremulant takes the random detune of its STOP's pipe (the stop's "Random pitch
         // error" - a recording has none of its own): the same pipe keeps its detune through a tremulant switch.
-        const float r = (stop->tremmedOfPtr != nullptr ? stop->tremmedOfPtr : stop)->randomPitchByNote[(size_t)pipe];
-        const float e = stop->tuneTo440 ? 0.0f : rank->rankDeviationCents[(size_t)sampleNote] + rank->mistuneCents[(size_t)sampleNote];
+        // 0.9.210 "Pipe detune": the random part by its share; the recorded part as it sounds with its share.
+        const float r = gPipeDetuneScale.load(std::memory_order_relaxed) * (stop->tremmedOfPtr != nullptr ? stop->tremmedOfPtr : stop)->randomPitchByNote[(size_t)pipe];
+        const float e = stop->tuneTo440 ? 0.0f : rank->rankDeviationCents[(size_t)sampleNote] + rank->mistuneCents[(size_t)sampleNote] + rank->detunePullCents[(size_t)sampleNote];
         if (std::abs(r) <= std::abs(e)) return 0.0f;
         const float add = std::abs(r) - std::abs(e);
         if (e == 0.0f) return r;
@@ -7851,7 +7878,7 @@ struct SamplerEngine::Impl
                     // without a partner the pipe's own random detune shrinks to 0-20 % as before.
                     // The whole detune D = the recorded deviation from the rank (0 at 440) + the random part shrinks
                     // to a random share of itself; the glide moves the random part alone, so its target is D x share - E.
-                    const float recorded = stop->tuneTo440 ? 0.0f : devRank->rankDeviationCents[(size_t)devNote] + devRank->mistuneCents[(size_t)devNote];
+                    const float recorded = stop->tuneTo440 ? 0.0f : devRank->rankDeviationCents[(size_t)devNote] + devRank->mistuneCents[(size_t)devNote] + devRank->detunePullCents[(size_t)devNote];
                     float coupledTarget = juce::jlimit(randomEff - 25.0f, randomEff + 25.0f, (recorded + randomEff) * couplingShrink - recorded);
                     // ENSEMBLE PULL (0.9.57, the user's rules): the pipes sounding from this keyboard whose pitch
                     // stands to the new one in a small ratio - unison 1:1, octave 2:1, fifth 3:2, fourth 4:3,
@@ -17710,6 +17737,12 @@ void SamplerEngine::commitPendingDivisions()
                 rank->undulationCents = source->undulationCents;
                 rank->faultyPipes = source->faultyPipes;         // the retune limit's verdict travels with the samples (0.8.183:
                 rank->rawTuningCents = source->rawTuningCents;   // lost on adoption - the faulty pipe played itself again after a reload)
+                // 0.9.210: so were these (0.9.10) - after a reload that kept the samples, a pipe pulled to its key
+                // played as recorded again and the random detune's ceiling saw no recorded deviation.
+                rank->rankDeviationCents = source->rankDeviationCents;
+                rank->mistuneCents = source->mistuneCents;
+                rank->scatterCents = source->scatterCents;
+                rank->detunePullCents = source->detunePullCents;
                 rank->samplesUnloaded = false;
                 source->samplesUnloaded = true;   // nothing left to free twice
             };
@@ -19033,6 +19066,8 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         rank->tuning440Cents.fill(0.0f);
         rank->rankDeviationCents.fill(0.0f);
         rank->mistuneCents.fill(0.0f);
+        rank->scatterCents.fill(0.0f);
+        rank->detunePullCents.fill(0.0f);
         if (!rd.valid) continue;
         std::vector<double> offsets(rd.notes.size(), 0.0);
         for (size_t i = 0; i < rd.notes.size(); ++i)
@@ -19354,6 +19389,15 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             sum[(size_t)pitchClass] += deviation;
             count[(size_t)pitchClass] += 1.0;
         }
+        // 0.9.210 "Pipe detune": the pipe's own scatter = its deviation less the mean of its pitch class (the
+        // rank's temperament, which stays whatever the share). A class nobody else is in gives no mean: such a
+        // pipe has no scatter to tell, unless it is far off (a mistuned pipe).
+        for (size_t i = 0; i < rd.notes.size(); ++i)
+        {
+            const size_t pc = (size_t)(((rd.notes[i].note % 12) + 12) % 12), note = (size_t)rd.notes[i].note;
+            const double deviation = (double)rank->rankDeviationCents[note];
+            rank->scatterCents[note] = count[pc] > 0.0 ? (float)(deviation - sum[pc] / count[pc]) : std::abs(deviation) > 50.0 ? (float)deviation : 0.0f;
+        }
         int classes = 0;
         double mean = 0.0;
         for (int pc = 0; pc < 12; ++pc)
@@ -19377,6 +19421,28 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 + juce::String(correctFrom, 0) + " cents pulled to their keys without the 440 mode: " + list);
         }
     }
+    // 0.9.210: what "Pipe detune" adds, per logical stop (the list holds a stop followed by its perspectives).
+    {
+        Stop* owner = nullptr;
+        for (auto* rank : ranksOfOrgan)
+        {
+            bool ofOwner = false;
+            if (owner != nullptr)
+                for (const auto& r : owner->ranks) ofOwner = ofOwner || r.get() == rank;
+            if (ofOwner) continue;
+            owner = rank;
+            applyDetunePull(owner);
+        }
+    }
+}
+
+void SamplerEngine::setPipeDetunePercent(float percent)
+{
+    percent = juce::jlimit(0.0f, 400.0f, percent);
+    if (std::abs(pipeDetunePercent.exchange(percent, std::memory_order_acq_rel) - percent) < 0.01f) return;
+    gPipeDetuneScale.store(percent / 100.0f, std::memory_order_relaxed);
+    const juce::ScopedLock sl(controlLock);
+    for (auto* stop : stops) applyDetunePull(stop);   // the notes to come take it
 }
 
 void SamplerEngine::setMeasurePipePitch(bool on)
@@ -19399,7 +19465,7 @@ void SamplerEngine::setMistuneCorrectCents(float cents)
             rank->mistuneCents[(size_t)note] = cents > 0.0f && std::abs(deviation) > cents && !rank->faultyPipes.test((size_t)note) ? -deviation : 0.0f;
         }
     };
-    for (auto* stop : stops) { apply(stop); for (auto& rank : stop->ranks) apply(rank.get()); }
+    for (auto* stop : stops) { apply(stop); for (auto& rank : stop->ranks) apply(rank.get()); applyDetunePull(stop); }   // 0.9.210: a pipe pulled to its key has no scatter to scale
 }
 
 // Beats grow with the sounding frequency as f^alpha, alpha chosen so that the
