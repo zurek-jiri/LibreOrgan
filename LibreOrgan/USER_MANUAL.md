@@ -1682,7 +1682,8 @@ perspective, with its own cable, volume and effects.
 - **Drawknobs.** A stop keeps the noise the definition gives it. A button
   without one (a coupler, a transmission, an extension) gets a free drawknob
   noise of its own - the next one no other button has - and keeps it.
-- **Tremulant.** The noise of the running tremulant, while it is on.
+- **Tremulant.** The noise of the running tremulant, while it is on. A tremulant that shakes several divisions
+  has its noise on the tremulant of each of them; it is one machine and sounds once, whichever of them run.
 - **Buttons of their own.** Blower, zimbelstern and the like stand on the grid
   of their division, under its stops: dragged, MIDI-learned, held by the
   combinations like a stop. None is on by itself, the blower neither. Tutti

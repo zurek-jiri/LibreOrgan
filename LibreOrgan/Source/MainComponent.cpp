@@ -42020,6 +42020,7 @@ juce::var MainComponent::noisesVarFromPlan(const HauptwerkOdf::Plan& plan, const
         fields.add(noiseFilesText(p.files, plan.libraryRoot));
         fields.add(noiseFilesText(p.releaseFiles, plan.libraryRoot));
         fields.add("abs");   // 0.9.197: the level is the definition's own - not yet set against the route volumes (setNoiseLevelsFromDefinition)
+        if (p.kind == "tremulantRun" && p.machine.isNotEmpty()) fields.add(p.machine);   // 0.9.202: field 12, the machine several tremulants carry
         sounds.add(fields.joinIntoString("\t"));
     }
     noises->setProperty("sounds", sounds);
@@ -42113,7 +42114,8 @@ int MainComponent::setNoiseLevelsFromDefinition(const std::map<std::pair<int, ju
         {
             auto fields = juce::StringArray::fromTokens(sounds->getReference(t.index).toString(), "\t", "");
             fields.set(6, juce::String(t.wanted - middle, 2));
-            fields.remove(10);
+            if (fields.size() > 11) fields.set(10, {});   // 0.9.202: a field behind the mark (the tremulant's machine) keeps its place
+            else fields.remove(10);
             sounds->set(t.index, fields.joinIntoString("\t"));
             ++soundsSet;
         }
@@ -42267,6 +42269,11 @@ std::vector<SamplerEngine::NoiseSpec> MainComponent::noiseSpecs(int& unresolved)
             spec.group = juce::File(spec.files[0]).getFileName().toLowerCase();
             spec.manual = -1;   // it sounds where the button is
         }
+        // 0.9.202: the running noise of a tremulant is ONE machine whatever tremulants carry it - the machine the
+        // import names (field 12: one tremulant of the definition on several divisions, with different recordings
+        // of it maybe), else the file itself (the same recording on two divisions' tremulants never sounds twice).
+        if (spec.kind == "tremulantRun")
+            spec.group = fields.size() > 11 && fields[11].isNotEmpty() ? fields[11] : "file:" + spec.files[0].toLowerCase();
         specs.push_back(std::move(spec));
     }
     return specs;
@@ -43614,7 +43621,7 @@ void MainComponent::changeNoiseUnit(const juce::String& key, const juce::String&
     auto* model = noisesVar.getDynamicObject();
     auto* sounds = noisesVar.getProperty("sounds", juce::var()).getArray();
     if (model == nullptr || sounds == nullptr) return;
-    struct Part { juce::String edge, perspective, level, folder, releaseFolder; juce::StringArray files, releases; };
+    struct Part { juce::String edge, perspective, level, folder, releaseFolder, machine; juce::StringArray files, releases; };
     std::vector<Part> parts;
     juce::Array<juce::var> kept;
     juce::String name;
@@ -43630,6 +43637,7 @@ void MainComponent::changeNoiseUnit(const juce::String& key, const juce::String&
         part.files.addTokens(fields[8].fromFirstOccurrenceOf("//", false, false), "|", "");
         part.releaseFolder = fields[9].upToFirstOccurrenceOf("//", false, false);
         part.releases.addTokens(fields[9].fromFirstOccurrenceOf("//", false, false), "|", "");
+        if (fields[0] == "tremulantRun" && fields.size() > 11) part.machine = fields[11];   // 0.9.202: moved to another division it stays the same machine
         parts.push_back(part);
     }
     if (parts.empty()) return;
@@ -43663,7 +43671,11 @@ void MainComponent::changeNoiseUnit(const juce::String& key, const juce::String&
         {
             const juce::String files = part.folder + "//" + part.files.joinIntoString("|");
             const juce::String releases = part.releases.isEmpty() ? juce::String() : part.releaseFolder + "//" + part.releases.joinIntoString("|");
-            if (newKind == "tremulant") emit("tremulantRun", "held", juce::String(division), part.perspective, division, 60, part.level, files, releases);
+            if (newKind == "tremulant")
+            {
+                emit("tremulantRun", "held", juce::String(division), part.perspective, division, 60, part.level, files, releases);
+                if (part.machine.isNotEmpty()) kept.set(kept.size() - 1, kept.getLast().toString() + "\t\t" + part.machine);
+            }
             else emit("button", part.edge, name, part.perspective, division, 60, part.level, files, releases);
         }
     }

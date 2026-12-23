@@ -1702,7 +1702,8 @@ static const char* const kManualText_part8 =
     "- **Drawknobs.** A stop keeps the noise the definition gives it. A button\n"
     "  without one (a coupler, a transmission, an extension) gets a free drawknob\n"
     "  noise of its own - the next one no other button has - and keeps it.\n"
-    "- **Tremulant.** The noise of the running tremulant, while it is on.\n"
+    "- **Tremulant.** The noise of the running tremulant, while it is on. A tremulant that shakes several divisions\n"
+    "  has its noise on the tremulant of each of them; it is one machine and sounds once, whichever of them run.\n"
     "- **Buttons of their own.** Blower, zimbelstern and the like stand on the grid\n"
     "  of their division, under its stops: dragged, MIDI-learned, held by the\n"
     "  combinations like a stop. None is on by itself, the blower neither. Tutti\n"
@@ -1817,9 +1818,9 @@ static const char* const kManualText_part8 =
     "  than an organ has divisions. The ticks are remembered for each organ. The\n"
     "  cross removes a keyboard. Notes outside a division's compass stay free for\n"
     "  switches on the same channel.\n"
-    "\n"
     ;
 static const char* const kManualText_part9 =
+    "\n"
     "**Mark what the switches hold.** Drag the mouse over any switches - in any\n"
     "shape; Shift adds, a click takes one - release, and choose: the stops and\n"
     "tremulant of a division, the couplers of a keyboard, the combinations 0, 1,\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "minutes. One file per rank and tree; a file built with other settings is\n"
     "replaced. *Empty the cache*, *Remove them* (the files of stops not loaded\n"
     "now) and *Choose...* (another folder, the files moved there) are in the same\n"
-    "section.\n"
     ;
 static const char* const kManualText_part10 =
+    "section.\n"
     "\n"
     "---\n"
     "\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "Releases are faded out over this share of their length and end there (5 to\n"
     "100 %, default 100). Shorter releases free polyphony sooner and dry a wet set.\n"
     "\n"
-    "### Release played from\n"
     ;
 static const char* const kManualText_part11 =
+    "### Release played from\n"
     "\n"
     "Every release is played from this many milliseconds into its file (0 to 300,\n"
     "default 0), skipping a start that begins too aggressively. A release shorter\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "move a little towards it. Celeste stops stay out of it. Travels with the organ.\n"
     "\n"
     "### Pipe coupling: pipes left untouched\n"
-    "\n"
     ;
 static const char* const kManualText_part12 =
+    "\n"
     "The share of starting pipes the coupling passes over - they keep the detune they\n"
     "started with (default 10 %); 0 % pulls every pipe, 100 % none. Travels with the\n"
     "organ.\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "\"played from\", attack minimum time and delay.\n"
     "\n"
     "### Combinations hold the swell positions\n"
-    "\n"
     ;
 static const char* const kManualText_part13 =
+    "\n"
     "Off by default. On: a combination also stores and recalls the position of\n"
     "every division's swell.\n"
     "\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "want to play by touch.\n"
     "\n"
     "### Bass octave layout\n"
-    "\n"
     ;
 static const char* const kManualText_part14 =
+    "\n"
     "*Standard*, *Short octave* (E sounds C, F# D, G# E), *C D D# ...*, *C D E\n"
     "...* for historic bass octaves.\n"
     "\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "## 9.1 Messages\n"
     "\n"
     "What the program has to tell after an action - a tree found, folders\n"
-    "replaced, what a merge did, what the load left out - no longer interrupts\n"
     ;
 static const char* const kManualText_part15 =
+    "replaced, what a merge did, what the load left out - no longer interrupts\n"
     "you with a box: the texts are collected quietly under **Messages** in the\n"
     "*About & licences...* window (the entry above the manual), and a button\n"
     "*Messages: N new* in the top bar opens that entry while some are unread. Questions,\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "definition's perspective prefix cut off (\"Re_Principal32\" becomes\n"
     "\"Principal32\" when \"Re_\" is the Rear prefix; a division mark like \"Ped_\"\n"
     "stays); the Hauptwerk stop name becomes the alias, without its footage (the\n"
-    "caption's footage is the sounding one). A configuration whose rows an older\n"
     ;
 static const char* const kManualText_part16 =
+    "caption's footage is the sounding one). A configuration whose rows an older\n"
     "import named with the prefix is renamed the same way when it loads, every\n"
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
     "Messages says so, and Save Configuration keeps the new names. A capital follows a division mark\n"
@@ -3433,9 +3434,9 @@ static const char* const kManualText_part16 =
     "## 10.12 RAR archives: how they are read\n"
     "\n"
     "The program keeps its own index of every archive you choose (a walk of the\n"
-    "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
     ;
 static const char* const kManualText_part17 =
+    "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
     "is read straight from the volumes; a packed one is unpacked from its own\n"
@@ -3635,9 +3636,9 @@ static const char* const kManualText_part17 =
     "- **Without a majority** (two perspectives that differ, or two against two)\n"
     "  the report says so on the pipe's line and which place was taken - read\n"
     "  these in the dry run.\n"
-    "- Recordings with a tremulant are left as they are.\n"
     ;
 static const char* const kManualText_part18 =
+    "- Recordings with a tremulant are left as they are.\n"
     "\n"
     ;
 static const char* const kManualTextParts[] = { kManualText_part0, kManualText_part1, kManualText_part2, kManualText_part3, kManualText_part4, kManualText_part5, kManualText_part6, kManualText_part7, kManualText_part8, kManualText_part9, kManualText_part10, kManualText_part11, kManualText_part12, kManualText_part13, kManualText_part14, kManualText_part15, kManualText_part16, kManualText_part17, kManualText_part18 };

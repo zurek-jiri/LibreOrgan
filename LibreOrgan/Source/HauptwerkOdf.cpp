@@ -1,6 +1,7 @@
 #include "HauptwerkOdf.h"
 #include "CrashHandler.h"
 #include "SampleFiles.h"
+#include "SamplerEngine.h"   // fileHasLoop (0.9.202: the further recordings of a tremulant's noise)
 #include "StopNames.h"
 
 #include <algorithm>
@@ -2534,6 +2535,7 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             else if (n.trigger == Noise::tremulant)
             {
                 p.kind = n.edge == Noise::held ? "tremulantRun" : "tremulant";
+                p.tremulantId = n.tremulantId;
                 for (const auto& t : tremulants)
                     if (t.id == n.tremulantId)
                     {
@@ -2580,6 +2582,8 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
     // gets ONE division of ours: its own when it shakes one division; a general one the first division it shakes
     // that has no other tremulant (the first manual before the pedal), with the others as its targets.
     std::set<int> tremmedTaken;   // the tremmed ranks that found their stop (not "left out" in the message)
+    std::map<int, int> seatOfTremulant;                 // tremulant -> the division of ours it sits on (those with recordings)
+    std::map<int, std::set<int>> recordedDivisionsOf;   // tremulant -> our divisions that hold recordings played by it
     {
         std::map<int, std::vector<int>> recordingsOf;   // a plain rank -> its recordings
         for (const auto& [id, rank] : ranks)
@@ -2636,6 +2640,7 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
                 attach(stop, (int)d);
                 for (auto& child : stop.children) attach(child, (int)d);
             }
+        recordedDivisionsOf = shaken;
         if (!shaken.empty())
         {
             auto coveredBy = [&](const Tremulant& t)
@@ -2669,6 +2674,7 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
                         result.notes.add("Tremulant \"" + t.name + "\" (" + juce::String(t.rateHz, 1) + " Hz) shakes " + juce::String((int)covered.size())
                             + " divisions: it sits on \"" + division.name + "\", the others are its targets.");
                 }
+            seatOfTremulant = ownerOf;
             int rows = 0;
             for (size_t d = 0; d < result.divisions.size(); ++d)
             {
@@ -2688,6 +2694,144 @@ HauptwerkOdf::Plan HauptwerkOdf::plan(const juce::File& hauptwerkRoot) const
             if (joinedTremmedRanks > 0)
                 result.notes.add("Recorded tremulants: " + juce::String(joinedTremmedRanks) + " tremmed rank(s) that no stop row of the definition names (\"" + joinedTremmedExample
                     + "\" ...) joined to the plain rank of the same name and perspective.");
+        }
+    }
+    // 0.9.202 THE NOISE OF A RUNNING TREMULANT GOES WHERE THE TREMULANT IS (the user's Leens: the general
+    // tremulant sat on Hoofdwerk and its noise on the pedal's tremulant - the first division of the
+    // definition's list -, so the general tremulant ran in silence). A tremulant of the definition that shakes
+    // several divisions of ours is ONE machine: every one of those divisions' tremulants carries its noise (the
+    // seat first) and the engine lets the machine sound once, whichever of them run. Further recordings of the
+    // noise that lie beside the one the definition names ("tremulant_noise_2.wav" beside "..._1.wav", in every
+    // perspective's folder, looped, with their release where the first has one) are dealt among the other
+    // divisions at random, so that the tremulants do not all sound alike. One division: as it was.
+    {
+        std::map<int, std::vector<Plan::PlanNoise>> runOf;   // tremulant -> its running noise as the definition has it (one a perspective)
+        for (const auto& p : result.noises)
+            if (p.kind == "tremulantRun" && p.tremulantId > 0 && !p.files.empty()) runOf[p.tremulantId].push_back(p);
+        std::map<int, std::vector<Plan::PlanNoise>> madeOf;
+        for (const auto& t : tremulants)
+        {
+            const auto found = runOf.find(t.id);
+            if (found == runOf.end()) continue;
+            const auto& base = found->second;
+            std::set<int> covered;
+            if (const auto recorded = recordedDivisionsOf.find(t.id); recorded != recordedDivisionsOf.end()) covered = recorded->second;
+            for (size_t d = 0; d < result.divisions.size(); ++d)
+                for (const int divisionId : result.divisions[d].divisionIds)
+                    if (t.divisionIds.count(divisionId) > 0) covered.insert((int)d);
+            for (const auto& p : base) if (p.division >= 0 && p.division < (int)result.divisions.size()) covered.insert(p.division);
+            if (covered.size() < 2) continue;
+            int seat = -1;
+            if (const auto sits = seatOfTremulant.find(t.id); sits != seatOfTremulant.end() && covered.count(sits->second) > 0) seat = sits->second;
+            if (seat < 0) for (const int d : covered) if (d >= 1) { seat = d; break; }   // a manual before the pedal, as the tremulant itself
+            if (seat < 0) seat = *covered.begin();
+            std::vector<int> order { seat };
+            for (const int d : covered) if (d != seat) order.push_back(d);
+
+            // The recordings: the definition's own, then what lies beside it under the same name with another number.
+            struct Take { juce::String name; std::vector<std::vector<juce::File>> files, releases; };
+            std::vector<Take> takes(1);
+            const juce::String firstName = base.front().files.front().getFileName();
+            takes[0].name = firstName;
+            bool oneFileEach = true;
+            for (const auto& p : base)
+            {
+                takes[0].files.push_back(p.files);
+                takes[0].releases.push_back(p.releaseFiles);
+                if (p.files.size() != 1 || p.releaseFiles.size() > 1 || !p.files.front().getFileName().equalsIgnoreCase(firstName)) oneFileEach = false;
+            }
+            auto numbered = [](const juce::String& fileName, juce::String& stemWithoutNumber)
+            {
+                auto stem = fileName.upToLastOccurrenceOf(".", false, false).toLowerCase();
+                const int length = stem.length();
+                while (stem.isNotEmpty() && juce::CharacterFunctions::isDigit(stem.getLastCharacter())) stem = stem.dropLastCharacters(1);
+                stemWithoutNumber = stem;
+                return stem.isNotEmpty() && stem.length() < length;
+            };
+            juce::String stemOfFirst;
+            if (oneFileEach && numbered(firstName, stemOfFirst))
+            {
+                juce::StringArray candidates;
+                for (const auto& name : SampleFiles::fileNames(base.front().files.front().getParentDirectory()))
+                {
+                    juce::String stem;
+                    if (name.endsWithIgnoreCase(".wav") && !name.equalsIgnoreCase(firstName) && numbered(name, stem) && stem == stemOfFirst) candidates.addIfNotAlreadyThere(name, true);
+                }
+                candidates.sortNatural();
+                for (const auto& name : candidates)
+                {
+                    if (takes.size() >= 8) break;
+                    Take take;
+                    take.name = name;
+                    bool whole = true;
+                    for (const auto& p : base)
+                    {
+                        const auto file = p.files.front().getParentDirectory().getChildFile(name);
+                        if (!SampleFiles::existsAsFile(file) || !SamplerEngine::fileHasLoop(file)) { whole = false; break; }
+                        take.files.push_back({ file });
+                        std::vector<juce::File> release;
+                        if (!p.releaseFiles.empty())
+                        {
+                            const auto releaseFile = p.releaseFiles.front().getParentDirectory().getChildFile(name);
+                            if (!SampleFiles::existsAsFile(releaseFile)) { whole = false; break; }
+                            release.push_back(releaseFile);
+                        }
+                        take.releases.push_back(std::move(release));
+                    }
+                    if (whole) takes.push_back(std::move(take));
+                }
+            }
+            // Dealt: the seat has the definition's own; the others first the further recordings, each once, in a
+            // random order (the same at every import of this organ), then all of them again.
+            juce::Random random((juce::int64)(organName + "|" + t.name + "|" + juce::String(t.id)).hashCode64());
+            std::vector<int> takeOf(order.size(), 0), deck;
+            for (size_t k = 1; k < order.size(); ++k)
+            {
+                if (deck.empty())
+                {
+                    for (int i = k == 1 ? 1 : 0; i < (int)takes.size(); ++i) deck.push_back(i);
+                    if (deck.empty()) deck.push_back(0);
+                    for (int i = (int)deck.size() - 1; i > 0; --i) std::swap(deck[(size_t)i], deck[(size_t)random.nextInt(i + 1)]);
+                }
+                takeOf[k] = deck.back();
+                deck.pop_back();
+            }
+            const juce::String machine = "t" + juce::String(t.id) + "-" + juce::String::toHexString((int)(organName + "|" + t.name).hashCode());
+            auto& made = madeOf[t.id];
+            juce::StringArray where;
+            for (size_t k = 0; k < order.size(); ++k)
+            {
+                const auto& take = takes[(size_t)takeOf[k]];
+                for (size_t i = 0; i < base.size(); ++i)
+                {
+                    Plan::PlanNoise p = base[i];
+                    p.division = order[k];
+                    p.machine = machine;
+                    p.files = take.files[i];
+                    p.releaseFiles = take.releases[i];
+                    made.push_back(std::move(p));
+                }
+                where.add("\"" + result.divisions[(size_t)order[k]].name + "\"" + (takes.size() > 1 ? " (" + take.name + ")" : juce::String()));
+            }
+            result.notes.add("Tremulant noise: the running noise of \"" + t.name + "\" is carried by the tremulants of " + where.joinIntoString(", ")
+                + " - one machine: it sounds once, whichever of them run"
+                + (takes.size() > 1 ? "; " + juce::String((int)takes.size() - 1) + " further recording(s) of it beside the definition's own dealt among them" : juce::String()) + ".");
+        }
+        if (!madeOf.empty())
+        {
+            std::vector<Plan::PlanNoise> all;
+            std::set<int> placed;
+            for (auto& p : result.noises)
+            {
+                if (p.kind == "tremulantRun" && madeOf.count(p.tremulantId) > 0)
+                {
+                    if (placed.insert(p.tremulantId).second)
+                        for (auto& m : madeOf[p.tremulantId]) all.push_back(std::move(m));
+                    continue;
+                }
+                all.push_back(std::move(p));
+            }
+            result.noises = std::move(all);
         }
     }
     // What the whole definition holds besides (for the message): the tremmed

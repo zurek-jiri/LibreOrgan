@@ -256,7 +256,9 @@ struct HauptwerkOdf
         struct PlanNoise
         {
             juce::String kind, edge, name, perspective, couplerId;
-            int division = -1, note = 0, stopId = 0;
+            juce::String machine;                    // 0.9.202 "tremulantRun": the tremulant of the definition it is the noise of, when
+                                                     // several divisions' tremulants of ours carry it (one machine: it sounds once)
+            int division = -1, note = 0, stopId = 0, tremulantId = 0;
             bool followsCouplers = false, defaultOn = false;
             float levelDb = 0.0f;
             std::vector<juce::File> files, releaseFiles;

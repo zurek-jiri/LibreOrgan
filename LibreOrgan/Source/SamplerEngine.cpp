@@ -6769,13 +6769,78 @@ struct SamplerEngine::Impl
                 if (sound.trim > 0.0f) startNoiseVoice(sound, nextOf(sound.variants, sound.lastVariant), false, 0.0f, contextManual, false);
                 return;
             }
+            const bool newlyOn = noiseSet->heldWanted.count(index) == 0;
             noiseSet->heldWanted[index] = contextManual;
             if (!sound.sounding.empty()) return;   // it runs
+            // 0.9.202 ONE MACHINE SOUNDS ONCE (the user: "hluk nikdy nesmí hrát dvakrát přes sebe"): the running
+            // noise of a tremulant that several divisions' tremulants carry (the general tremulant of a
+            // definition: its seat and every division it shakes) does not start while another of them plays it.
+            if (sameMachineSounds(sound))
+            {
+                static const bool debug = std::getenv("ORGAN_NOISE_DEBUG") != nullptr;
+                if (debug && newlyOn) CrashHandler::note("Noise: " + sound.kind + " \"" + sound.ref + "\" / " + sound.perspective + " not started - its machine sounds already for another tremulant");
+                return;
+            }
             startNoiseVoice(sound, nextOf(sound.variants, sound.lastVariant), true, 0.0f, contextManual, true);
             return;
         }
         noiseSet->heldWanted.erase(index);
-        // Off: the loop fades into its release file, as a pipe does (without one it just fades).
+        if (isMachineNoise(sound))
+        {
+            // Another tremulant of the machine still runs: the noise that sounds goes on, whichever of them began it.
+            for (const auto& [wantedIndex, wantedManual] : noiseSet->heldWanted)
+            {
+                juce::ignoreUnused(wantedManual);
+                if (wantedIndex < 0 || wantedIndex >= (int)noiseSet->sounds.size()) continue;
+                const NoiseSound& other = *noiseSet->sounds[(size_t)wantedIndex];
+                if (sameMachineElsewhere(sound, other) && other.trim > 0.0f)
+                {
+                    static const bool debug = std::getenv("ORGAN_NOISE_DEBUG") != nullptr;
+                    if (debug) CrashHandler::note("Noise: " + sound.kind + " \"" + sound.ref + "\" / " + sound.perspective + " off - its machine goes on for the tremulant of \"" + other.ref + "\"");
+                    return;
+                }
+            }
+            // The last of them went off: what still sounds of the machine for a tremulant that is off ends as well.
+            for (int i = 0; i < (int)noiseSet->sounds.size(); ++i)
+            {
+                NoiseSound& other = *noiseSet->sounds[(size_t)i];
+                if (i != index && sameMachineElsewhere(sound, other) && noiseSet->heldWanted.count(i) == 0 && !other.sounding.empty()) endHeldNoise(other, contextManual);
+            }
+        }
+        endHeldNoise(sound, contextManual);
+    }
+    // The noise of ONE machine carried by several triggers: a tremulant's running noise with a group (the machine).
+    static bool isMachineNoise(const NoiseSound& sound) noexcept
+    {
+        return sound.kind == "tremulantRun" && sound.edge == "held" && sound.group.isNotEmpty();
+    }
+    static bool sameMachineElsewhere(const NoiseSound& sound, const NoiseSound& other) noexcept
+    {
+        return &other != &sound && isMachineNoise(sound) && isMachineNoise(other) && other.group == sound.group && other.ref != sound.ref;
+    }
+    void pruneNoiseVoices(NoiseSound& sound) noexcept
+    {
+        sound.sounding.erase(std::remove_if(sound.sounding.begin(), sound.sounding.end(), [this](const std::pair<uint32_t, uint64_t>& entry)
+        {
+            const Voice& v = voices[entry.first];
+            const auto state = v.state.load(std::memory_order_acquire);
+            return v.creationOrder != entry.second || !v.noise || v.ctlReleasing || (state != VoiceActive && state != VoicePending);
+        }), sound.sounding.end());
+    }
+    bool sameMachineSounds(const NoiseSound& sound) noexcept
+    {
+        if (!isMachineNoise(sound) || noiseSet == nullptr) return false;
+        for (const auto& other : noiseSet->sounds)
+            if (sameMachineElsewhere(sound, *other) && other->trim > 0.0f)
+            {
+                pruneNoiseVoices(*other);
+                if (!other->sounding.empty()) return true;
+            }
+        return false;
+    }
+    // A held noise ends: its loop fades into its release file, as a pipe does (without one it just fades).
+    void endHeldNoise(NoiseSound& sound, int contextManual) noexcept
+    {
         const bool hasRelease = !sound.releases.empty();
         const float crossfade = juce::jlimit(0.25f, 20.0f, sound.releaseCrossfade);
         bool wasSounding = false;
@@ -6911,6 +6976,21 @@ struct SamplerEngine::Impl
                 Voice& v = voices[idx];
                 if (v.creationOrder == order && v.noise && !v.ctlReleasing) v.routeGainTarget.store(sound->gain * sound->trim * master, std::memory_order_relaxed);
             }
+        // 0.9.202: one machine sounds once also when a noise that was switched off (it ran unheard) is switched on
+        // while another tremulant of the machine plays it - the one that began later stays unheard.
+        for (const auto& sound : noiseSet->sounds)
+        {
+            if (!isMachineNoise(*sound) || sound->trim <= 0.0f || sound->sounding.empty()) continue;
+            for (const auto& other : noiseSet->sounds)
+            {
+                if (!sameMachineElsewhere(*sound, *other) || other->trim <= 0.0f || other->sounding.empty()) continue;
+                pruneNoiseVoices(*other);
+                if (other->sounding.empty() || other->sounding.front().second >= sound->sounding.front().second) continue;
+                for (const auto& [idx, order] : sound->sounding)
+                    if (Voice& v = voices[idx]; v.creationOrder == order && v.noise && !v.ctlReleasing) v.routeGainTarget.store(0.0f, std::memory_order_relaxed);
+                break;
+            }
+        }
     }
     // Once a second: a held sound that is on but no longer sounds (a panic or a reload ended it) starts again.
     void keepHeldNoises() noexcept

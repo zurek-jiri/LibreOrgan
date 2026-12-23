@@ -1254,12 +1254,18 @@ void MainComponent::mergeConfiguration(juce::var added, const juce::File& addedF
         if (const auto* baseSounds = baseNoises.getProperty("sounds", juce::var()).getArray()) sounds = *baseSounds;
         std::set<juce::String> have;
         auto identityOf = [](const juce::StringArray& fields) { return (fields[0] + "\t" + fields[1] + "\t" + fields[2] + "\t" + fields[3] + "\t" + fields[4] + "\t" + fields[5]).toLowerCase(); };
+        // The same files twice = the same noise - but a tremulant's running noise may stand on several divisions'
+        // tremulants with one recording (0.9.202: one machine, it sounds once): there the division belongs to it.
+        auto filesIdentityOf = [](const juce::StringArray& fields)
+        {
+            return (fields[0] + "\t" + fields[1] + "\tfiles\t" + fields[8] + (fields[0] == "tremulantRun" ? "\t" + fields[4] : juce::String())).toLowerCase();
+        };
         for (const auto& text : sounds)
         {
             auto fields = juce::StringArray::fromTokens(text.toString(), "\t", "");
             if (fields.size() < 10) continue;
             if (fields[2].isNotEmpty() || fields[0] == "keys") have.insert(identityOf(fields));
-            have.insert((fields[0] + "\t" + fields[1] + "\tfiles\t" + fields[8]).toLowerCase());
+            have.insert(filesIdentityOf(fields));
         }
         int noisesAdded = 0, noisesThere = 0;
         for (const auto& text : *addedSounds)
@@ -1281,7 +1287,7 @@ void MainComponent::mergeConfiguration(juce::var added, const juce::File& addedF
             fields.set(8, filesHere(fields[8]));
             fields.set(9, filesHere(fields[9]));
             const auto identity = identityOf(fields);
-            const auto byFiles = (fields[0] + "\t" + fields[1] + "\tfiles\t" + fields[8]).toLowerCase();
+            const auto byFiles = filesIdentityOf(fields);
             if (((fields[2].isNotEmpty() || fields[0] == "keys") && have.count(identity) > 0) || have.count(byFiles) > 0) { ++noisesThere; continue; }
             have.insert(identity);
             have.insert(byFiles);

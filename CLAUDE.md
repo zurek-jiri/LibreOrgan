@@ -9023,6 +9023,46 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   0 files; kerneltest 0. Tools: %TEMP%\leens\dry_stats.py / dry_stats2.py <files.csv> (what a dry run would write,
   by cause and by limit). NOT run: his real tree (HIS to run), the command-line switches with this build, Linux /
   macOS (not compiled).
+  0.9.202 (23 Dec 2026, his Leens import: "proč zvuk tremulantu se přidá právě na pedálový, ale ne na ostatní? ...
+  mohl by přiřadit další hluky jiným tremulantům?" -> "hluk nikdy nesmí hrát dvakrát přes sebe. Takže jen jednou.
+  Pokud by bylo víc hluků tremulantu v directory k dispozici, mohly by eventuelně se náhodně rozmístit na různé
+  divize. Udělej opravu, dej na gitHub"): THE CAUSE - two rules that did not know of each other: the TREMULANT of a
+  definition that shakes several divisions sits on the first manual (0.9.150, ownerOf), its RUNNING NOISE went to
+  the first division of ours among `t.divisionIds` (0.9.127; a std::set by the definition's division id = usually
+  the pedal), and the engine starts "tremulantRun" by the division whose tremulant is switched - the general
+  tremulant ran in silence. NOW: (1) HauptwerkOdf::plan, the block "0.9.202 THE NOISE OF A RUNNING TREMULANT" after
+  the recorded tremulants (`seatOfTremulant` = ownerOf, `recordedDivisionsOf` = shaken): a tremulant whose covered
+  divisions of ours (t.divisionIds mapped + the divisions with its recordings + where the noise was) are >= 2 gets
+  its noise on EVERY one of them (seat first: ownerOf, else the first manual), `PlanNoise::tremulantId / machine`
+  ("t<id>-<hash of organ + name>"), one division = as before (no machine). FURTHER RECORDINGS: when every
+  perspective's noise is ONE file of the same numbered name ("tremulant_noise_1.wav"), the files beside it with the
+  same stem and another number count when they exist in EVERY perspective's folder, have a loop
+  (SamplerEngine::fileHasLoop) and a release of the same name where the first has one (8 at most); the seat keeps
+  the definition's own, the others get first the further ones each once, then all again, shuffled by a
+  juce::Random seeded from organ + tremulant (the same at every import). Note "Tremulant noise: ...". (2) The
+  model's sound line has a 12th field = the machine (field 11 "abs" is emptied, no longer removed, when a field
+  stands behind it; every other line is byte for byte as before); noiseSpecs: tremulantRun's NoiseSpec::group =
+  field 12, else "file:<first file>" (the same recording on two divisions' tremulants = one machine in older and
+  hand-made files too). (3) ENGINE playNoise: `isMachineNoise` / `sameMachineElsewhere` (same group, another ref) /
+  `sameMachineSounds` / `pruneNoiseVoices` / `endHeldNoise` (the old "off" body): ON does not start while another
+  ref of the machine sounds (trim > 0); OFF with another ref still wanted (trim > 0) leaves what sounds; the LAST
+  off ends every sounding sound of the machine; refreshHeldNoiseGains mutes the later one when a row switched off
+  is switched on while another plays. (4) changeNoiseUnit keeps the machine when a tremulant row is moved; the
+  merge's "same files = there already" rule counts the division for tremulantRun. RUN: crafted Rural configs
+  (%TEMP%\t0202\craft.py <Rural json> <out> machine|file; Leens' two noise files by absolute path):
+  machine on divisions 0 / 1 / 2 through on / on / off / off in two rounds: polyphony 1 throughout, "not started -
+  its machine sounds already", "off - its machine goes on", the release at the last off; same file on 0 and 1
+  without a mark: once; a DIFFERENT file without a mark on division 2 = its own noise (two recordings without a
+  mark cannot be told from two real tremulants). hw_compare3 0.9.201 -> new over 38 definitions: 35 identical;
+  Arnstadt (BW, Pedal, OW), Stralsund St. Marien Demo (Positif, Recit) and Leens Surround (Hoofdwerk noise_1, Pedal
+  noise_2, Rugwerk noise_2) differ in tremulantRun lines and the note alone. Leens imported by the hook (Direct
+  alone): 15 sounds with "t16-...", units tremulant|0..2 with their volumes, I. on -> noise_1, P. / II. on and off
+  around it: one voice, ended with the last. Kerneltest 0. NOT run: by ear, a real mouse, the Noises window
+  pictured with the three rows, a row moved by the Division box, a merge, a noise row switched off and on while
+  two tremulants run (the mute rule), an import from a RAR (fileHasLoop reads disk files: further recordings in an
+  archive are most likely not taken), the folder reading (untouched: its tremulant noise still goes to one
+  division), self-test, Linux / macOS. An organ imported before keeps its noise where it was (the user repairs his
+  Leens by hand).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

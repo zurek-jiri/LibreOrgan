@@ -12,6 +12,28 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.202] - 2026-12-23
+
+### Fixed
+- **The noise of a general tremulant sat on the wrong tremulant.** A tremulant of a Hauptwerk definition that
+  shakes several divisions is put on the first manual it shakes, but its running noise went to the first division
+  of the definition's list - usually the pedal - so the general tremulant ran in silence and the pedal's own made
+  the noise (Leens). The noise now goes where the tremulant is.
+
+### Added
+- **Every tremulant that the machine shakes carries its noise, and it sounds once.** The tremulants of the other
+  divisions the definition's tremulant shakes get the noise too (a row each in the Noises window, with its own
+  volume). It is one machine: the noise starts with the first of those tremulants that runs and ends when the last
+  of them stops - never twice over itself. The same holds for one recording put on two divisions' tremulants by
+  hand, and in older files.
+- **Further recordings of the noise are dealt among the divisions.** Recordings that lie beside the one the
+  definition names, under the same name with another number (`tremulant_noise_2.wav` beside `tremulant_noise_1.wav`,
+  in every perspective's folder, looped, with their release), go to the other divisions' tremulants at random, so
+  that they do not all sound alike. The tremulant's own division keeps the definition's recording.
+
+An organ imported before keeps its noise where it was until its definition is read again (or the row's division
+is changed in the Noises window).
+
 ## [0.9.201] - 2026-12-22
 
 ### Changed

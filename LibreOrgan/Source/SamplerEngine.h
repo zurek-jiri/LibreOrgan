@@ -1898,7 +1898,9 @@ public:
     //   "tremulant"     on | off     ref = the division: its drawknob;  "tremulantRun" held: while it runs
     //   "button"        on | off | held   ref = its name: a button of its own (blower, calcant, rossignol ...)
     // "held" loops while its trigger is on and ends with its release file; "on" / "off" are whole one-shots.
-    // group: what ties the perspectives of ONE free drawknob noise together (its file name).
+    // group: what ties the perspectives of ONE free drawknob noise together (its file name). For "tremulantRun" the
+    // MACHINE (0.9.202): the sounds of one group on several divisions' tremulants are one machine - it sounds once,
+    // begun by the first of those tremulants that runs and ended when the last of them stops.
     // The stops', transmissions' and tremulants' switches make their noises by themselves (setStopEnabled ...);
     // the keys, the couplers and the buttons are told by the caller. Nothing sounds until setNoisesArmed(true)
     // (a load, a registration applied at a load: no clicks).
