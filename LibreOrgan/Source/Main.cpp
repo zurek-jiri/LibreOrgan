@@ -13,6 +13,7 @@
 #include "UIScale.h"
 #include "EngineSelfTest.h"
 #include "StopNames.h"
+#include "StopKinds.h"
 #include "PluginHost.h"
 #include "CardCheck.h"
 
@@ -177,7 +178,8 @@ public:
             // their speed (also kerneltest.txt beside the settings): the CI runs
             // it on every platform - Apple silicon included, where the NEON kernel
             // cannot be tried by hand here.
-            const auto report = SamplerEngine::runKernelSelfCheck() + "\n" + StopNames::selfCheck();   // the name rule too (0.8.200)
+            const auto report = SamplerEngine::runKernelSelfCheck() + "\n" + StopNames::selfCheck()   // the name rule too (0.8.200)
+                + "\n" + StopKinds::selfCheck();   // 0.9.205: the kinds of stops by their names
             juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("LibreOrgan").getChildFile("kerneltest.txt").replaceWithText(report);
             std::fputs(report.toRawUTF8(), stdout);
             std::fflush(stdout);

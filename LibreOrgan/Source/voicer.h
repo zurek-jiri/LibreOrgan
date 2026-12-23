@@ -676,6 +676,15 @@ public:
     // 0.9.27 (the user: "grid upside down"): the division's rows reversed - the items of the last row come
     // first, the columns stay; the state is saved through stateChanged.
     void flipDivisionUpsideDown(int manual);
+    // 0.9.205 "Stop order" (the user: the grid laid out by the usual standards): the division's buttons sorted by
+    // what they are (StopKinds.h) and by their footage - the flues from the lowest to the highest, then the mixtures
+    // and the cornet, then the reeds; from the bottom row upwards (fluesAtBottom) or from the top row downwards.
+    // With two or more columns the principal chorus, its mixtures and the chorus reeds stand in the left part, the
+    // rest in the right one. The cells before it are kept (one step back: restoreGridBeforeOrdering).
+    void arrangeDivisionByKind(int manual, bool fluesAtBottom);
+    bool hasGridBeforeOrdering(int manual) const { return gridBeforeOrdering.count(manual) != 0; }
+    void restoreGridBeforeOrdering(int manual);
+    std::map<int, std::map<juce::String, std::pair<int, int>>> gridBeforeOrdering;
     // Stop folders (Stop List): the stops indented under this master (same division).
     std::vector<Stop*> groupChildren(const Stop* master) const;
     struct NestedRow { Stop* stop; int level; int parent; };   // 0.9.150: level 1 a child, 2 a recording with a tremulant (parent: its child's place, -1 = the button's own)

@@ -12,6 +12,20 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.205] - 2026-12-23
+
+### Added
+- **Stop order.** A division's grid laid out by the kind of stop: the flues from the lowest to the highest, then the
+  mixtures and the cornet, then the reeds (again by size) - from the bottom row upwards (AGO) or from the top row
+  downwards (BDO). With two or more columns the principal chorus (the pyramid), its mixtures and the chorus reeds
+  stand at the left, the other flues, the solo compound stops and the solo reeds at the right; the pedal by the
+  same rule. The kinds are read from the stops' names (German, Dutch, French, English, Italian, Spanish, Czech),
+  the sizes from the footage on the buttons; the buttons of noises keep their place under the stops. A right
+  click on the workspace has one item, *Stop order*, with the two orders, *Upside down* and, after an ordering,
+  *As it was before the ordering*; the Stop List's button is *Stop Order* with the same choices for every division.
+  Names lie now and then: a stop put wrong is dragged where it belongs, and the activity log says what each
+  button was taken for.
+
 ## [0.9.204] - 2026-12-23
 
 ### Fixed

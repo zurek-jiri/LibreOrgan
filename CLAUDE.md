@@ -9141,6 +9141,51 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   threads (noises loading and a recording read in place are waited for by flags in ~MainComponent; the memory count
   of a merge touches the engine only in its first line; the engine's own threads are waited for in ~SamplerEngine).
   The two crash files of 23 Dec in his CrashLogs (145511, 153639) are from my test runs.
+  v0.9.204 RELEASED (pushed on his word "github": CI green on all five at the first attempt, five archives, Intel mac
+  "late symbols: 0"; v0.9.203's run was cancelled by the newer tag - no release of it).
+  0.9.205 (23 Dec 2026 evening, his wish: the grid laid out "podle obvyklých standardů, především AGO (zdola nahoru
+  napřed labiály od nejnižších po nejvyšší, pak mixtury a kornet) a nad nimi jazyky ... nebo BDO, to jest naopak,
+  shora dolů"; "principálový sbor (pyramida) spíš do levého sloupce, ostatní do pravého, plénové jazyky (trumpety)
+  taky doleva"; my proposal taken whole: "udělej rovnou. Vše souhlasí ... nanejvýš někde budou chyby, které časem
+  opravíme", pedal by the same rule, and "jedno tlačítko stop order - a objevily by se tři možnosti"; LOCAL commit,
+  NOT pushed - his word): `Source/StopKinds.h` (header-only, no jucer entry): `Kind` principal / flute / string /
+  celeste / chorusMixture / soloCompound / chorusReed / soloReed / toy; `wordsOf(name)` = the name's words, letters
+  alone, folded by CODE (never the C library); a list word may stand inside ONE word of the name, never across two;
+  `kindOf(names, footageSemitones, pedal)` in this order: toy words, celestes (whole word "umana" = Voce umana,
+  before the reeds), solo reeds (+ regal, whole words humana / anglais / horn), Fagott / Basson (16' and lower =
+  chorus, above = solo), chorus reeds (tuba not tubal, clarin after clarinet), the PEDAL Cornet of 4' and higher
+  without a rank numeral = chorus reed, chorus mixtures, solo compounds, then flues: a flute word (flot flut flet
+  fluit gedac bourdon kryt quintad nachthorn nasard terz rohr roer ...; default of an unknown name) vetoes the
+  principal words (principal prestant montre diapason octav octaaf doublet choral flautado decima ...; a plain
+  Quint at a quint's footage), then strings; `goesLeft`, `stage` (flues 0, chorus mixtures 1, solo compounds 2,
+  reeds 3, toys 4), `selfCheck()` (62 names; appended to --kerneltest: a MISMATCH fails the CI).
+  `Voicer::arrangeDivisionByKind(manual, fluesAtBottom)`: the division's VISIBLE top-level buttons (stops, stop
+  folders with something under them, transmissions by their own caption; a folder whose name says nothing and has
+  two rows = solo compound); footage = a footage typed in the alias, else displayedFootageSemitones (+ a
+  transmission's shift; a folder: its lowest row); sorted by (stage, footage low first, principal before flute
+  before string before celeste / chorus before solo reed, caption); columns = placementColumnsSeen: one column =
+  one sequence; two or three = the left part (goesLeft) in ONE column, the rest in the others; four and more = the
+  left half; a part over several columns is filled row by row; both parts start in the same row (the bottom one for
+  AGO: row = height - 1 - r); the buttons of noises and empty stop folders are moved under the stops with a free row
+  as they stood; `gridBeforeOrdering[manual]` = the cells before (one step back: `restoreGridBeforeOrdering`,
+  cleared at loadState); the log line names every button's kind ("Prestant 8' = principal chorus; ...") - READ IT
+  when he reports a stop put wrong, then add the word to StopKinds.h and a case to its selfCheck. MENU: right
+  click on the workspace > "Stop order" > "Flues at the bottom, reeds on top (AGO)" / "Flues on top, reeds at the
+  bottom (BDO)" / "Upside down (the rows reversed)" / "As it was before the ordering" (after one). STOP LIST: the
+  button "Stop Grid Upside Down" is "Stop Order" with a popup of the same three; AGO / BDO there act on the GRID of
+  EVERY division at once (refused with a line while the table has unapplied changes), then the table is opened
+  anew (it opens in the grid's order); Upside down = the table's rows as before. Hook ORGAN_TEST_FLIP="<division
+  or all>|<seconds>|ago" / "|bdo" / "|back" (no third field = upside down). WHAT THE FIRST RUN SHOWED (Leens copy,
+  three columns a division, pictured): the left part spread over two of three columns in proportion read as rows,
+  not as a pyramid -> one column; "Roerquint 5 1/3'" was taken for the chorus -> "rohr" / "roer" veto. Final
+  pictures F:\temp\stop_order_0.9.205\Leens_AGO.png, Leens_BDO.png: P. left Prestant 8, Octaaf 4, Mixtuur, Bazuin
+  16, Trompet 8, Cornet 2 (the pedal reed); I. left Prestant 8, Octaaf 4, Quint 2 2/3, Octaaf 2, Mixtuur, Trompet 8,
+  right Quintadeen 16, Roerfluit 8, Speelfluit 4, Vox humana 8; II. left Prestant 4, Octaaf 2, Quint 1 1/3, Scherp,
+  right Fluit dous 8, Holpijp 4, Nasard, Sexquialter, Dulciaan 8; noise buttons under the stops. NOT run: the
+  right-click menu and the Stop List's popup by a real mouse (a popup of a background process dismisses itself),
+  "As it was before", one / two / four columns, a division with transmissions or stop folders on its grid, any
+  other organ than Leens, Linux / macOS. Reed words also live in computeTuning440's `reedName` (0.9.169: a reed is
+  never a celeste) - NOT merged with StopKinds (the tuning code was left untouched).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

@@ -3037,11 +3037,19 @@ MainComponent::MainComponent()
         const auto spec = juce::String::fromUTF8(env);
         const int division = spec.upToFirstOccurrenceOf("|", false, false).getIntValue();
         const int seconds = juce::jmax(1, spec.fromFirstOccurrenceOf("|", false, false).getIntValue());
+        // 0.9.205: "<division or all>|<seconds>|ago" / "|bdo" / "|back" = the Stop order items of the same menu.
+        const juce::String what = juce::StringArray::fromTokens(spec, "|", "")[2];
+        const bool everyDivision = spec.startsWithIgnoreCase("all");
         juce::Component::SafePointer<MainComponent> safeThis(this);
-        juce::Timer::callAfterDelay(seconds * 1000, [safeThis, division]
+        juce::Timer::callAfterDelay(seconds * 1000, [safeThis, division, what, everyDivision]
         {
             if (safeThis == nullptr || safeThis->voicer == nullptr) return;
-            safeThis->voicer->flipDivisionUpsideDown(division);
+            for (int manual = everyDivision ? 0 : division; manual <= (everyDivision ? safeThis->manualCount : division); ++manual)
+            {
+                if (what == "ago" || what == "bdo") safeThis->voicer->arrangeDivisionByKind(manual, what == "ago");
+                else if (what == "back") safeThis->voicer->restoreGridBeforeOrdering(manual);
+                else safeThis->voicer->flipDivisionUpsideDown(manual);
+            }
             safeThis->saveSettings();
         });
     }
@@ -29105,8 +29113,10 @@ void MainComponent::showStopBuildingDialog(int)
                 [this] { removeEmptyStops(); });
             // 0.9.27 (the user): the rows of every division in the opposite order - the last stop first; a stop
             // folder keeps its children under it. Applied with "Apply and reload", which asks whether the grid follows.
-            setup(upsideDownButton, "Stop Grid Upside Down", "Reverses the order of the rows within every division (the last stop first; "
-                "a stop folder keeps its children). Applied with \"Apply and reload\", which asks whether the grid follows the new order.", [this]
+            // 0.9.205 (the user: one button "Stop order" with its choices): the two orders by the kind of stop lay the
+            // GRID out at once (Voicer::arrangeDivisionByKind - the same function as the grid's own menu; the table
+            // opens anew in the grid's order); "Upside down" reverses the table's rows as before.
+            const auto upsideDown = [this]
             {
                 commitEditors();
                 int flipped = 0;
@@ -29131,6 +29141,38 @@ void MainComponent::showStopBuildingDialog(int)
                 updateApplyState();
                 info.setText(flipped > 0 ? "The rows of " + juce::String(flipped) + " division(s) are in the opposite order now - applied with \"Apply and reload\" (it asks whether the grid follows)."
                     : juce::String("Nothing to reverse: no division has two rows."), juce::dontSendNotification);
+            };
+            setup(upsideDownButton, "Stop Order", "The order of the stops of every division. By the kind of stop, on the grid at once: the flues from the "
+                "lowest to the highest, then the mixtures and the cornet, then the reeds - from the bottom row upwards (AGO) or from the top row downwards (BDO); "
+                "the principal chorus, its mixtures and the chorus reeds at the left. Or upside down: the table's rows reversed, applied with \"Apply and reload\".",
+                [this, upsideDown]
+            {
+                juce::PopupMenu menu;
+                menu.addItem(1, "Flues at the bottom, reeds on top (AGO)");
+                menu.addItem(2, "Flues on top, reeds at the bottom (BDO)");
+                menu.addItem(3, "Upside down (the rows reversed)");
+                juce::Component::SafePointer<StopListDialog> safeThis(this);
+                menu.showMenuAsync(menuOptionsAtMouse(this), [safeThis, upsideDown](int result)
+                {
+                    if (safeThis == nullptr || result == 0) return;
+                    if (result == 3) { upsideDown(); return; }
+                    safeThis->commitEditors();
+                    if (safeThis->hasUnappliedChanges())
+                    {
+                        safeThis->info.setText("The table has changes that are not applied: \"Apply and reload\" first, then order the stops.", juce::dontSendNotification);
+                        return;
+                    }
+                    MainComponent& o = safeThis->owner;
+                    const bool fluesAtBottom = result == 1;
+                    juce::MessageManager::callAsync([&o, fluesAtBottom]
+                    {
+                        if (o.voicer == nullptr) return;
+                        for (int manual = 0; manual <= o.manualCount; ++manual) o.voicer->arrangeDivisionByKind(manual, fluesAtBottom);
+                        o.saveSettings();
+                        o.stopBuildWindow.reset();      // the table shows the grid's order: it opens anew
+                        o.showStopBuildingDialog(0);
+                    });
+                });
             });
             setup(aliasesButton, "Aliases from folders", "Every stop without an alias gets the bare name of its sample folder as its "
                 "alias: no parent folders (\"TA - fletna\" becomes \"Fletna\"), no perspective prefix, the footage with its foot mark. "

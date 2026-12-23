@@ -1,4 +1,5 @@
 #include "voicer.h"
+#include "StopKinds.h"
 #include "CrashHandler.h"
 #include "UIScale.h"
 
@@ -3700,7 +3701,14 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
                     const bool active = voicer.isArrangeModeActive();
                     juce::PopupMenu menu;
                     menu.addItem(1, active ? "Leave arrange mode" : "Enter arrange mode (drag stops between cells and divisions)");
-                    menu.addItem(3, "Grid upside down (the rows of this division reversed)");   // 0.9.27
+                    // 0.9.205 (the user: one item "Stop order" with its choices, as "Add stop" has its list): the
+                    // division's buttons laid out by what they are, or turned upside down (0.9.27).
+                    juce::PopupMenu order;
+                    order.addItem(4, "Flues at the bottom, reeds on top (AGO)");
+                    order.addItem(5, "Flues on top, reeds at the bottom (BDO)");
+                    order.addItem(3, "Upside down (the rows reversed)");
+                    if (voicer.hasGridBeforeOrdering(manual)) { order.addSeparator(); order.addItem(6, "As it was before the ordering"); }
+                    menu.addSubMenu("Stop order", order);
                     menu.addSeparator();
                     menu.addItem(2, "Manual: Arranging the grid");
                     Voicer* v = &voicer;
@@ -3710,6 +3718,9 @@ bool Voicer::layoutScreen(int screen, juce::Component& container, juce::Viewport
                             if (result == 1) { if (active) v->exitArrangeMode(); else v->enterArrangeMode(manual); }
                             else if (result == 2 && v->manualRequest) v->manualRequest("Arranging the grid");
                             else if (result == 3) v->flipDivisionUpsideDown(manual);
+                            else if (result == 4) v->arrangeDivisionByKind(manual, true);
+                            else if (result == 5) v->arrangeDivisionByKind(manual, false);
+                            else if (result == 6) v->restoreGridBeforeOrdering(manual);
                         });
                     return;
                 }
@@ -4620,6 +4631,137 @@ void Voicer::flipDivisionUpsideDown(int manual)
     if (stateChanged) stateChanged();
 }
 
+void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
+{
+    struct Item { juce::String key, caption; StopKinds::Kind kind; int footage; };
+    std::vector<Item> items;
+    struct Other { juce::String key; int column, row; bool placed; };
+    std::vector<Other> others;   // the buttons of noises and empty stop folders: under the stops, as they stood
+    auto& cells = stopCells[manual];
+    auto footageOf = [this](Stop* stop, int transmission)
+    {
+        int semitones = 0;
+        if (transmission >= 0 && transmission < (int)stop->transmissions.size())
+        {
+            const auto& t = stop->transmissions[(size_t)transmission];
+            if (t.alias.isNotEmpty() && SamplerEngine::footageFromName(t.alias, semitones)) return semitones;   // a footage typed in the alias is the button's
+            return SamplerEngine::displayedFootageSemitones(stop) + t.shift;
+        }
+        if (stop->alias.isNotEmpty() && SamplerEngine::footageFromName(stop->alias, semitones)) return semitones;
+        if (stop->container)
+        {
+            bool any = false;
+            for (auto* child : groupChildren(stop))
+            {
+                const int own = SamplerEngine::displayedFootageSemitones(child);
+                semitones = any ? juce::jmin(semitones, own) : own;
+                any = true;
+            }
+            if (!any && !SamplerEngine::footageFromName(stop->name, semitones)) semitones = 0;
+            return semitones;
+        }
+        return SamplerEngine::displayedFootageSemitones(stop);
+    };
+    for (auto* row : stopRows)
+    {
+        if (row == nullptr || !row->isVisible() || row->divisionIndex() != manual) continue;
+        Stop* stop = row->getStop();
+        if (stop == nullptr) continue;
+        if (auto* t = row->transmission())
+        {
+            if (t->groupMaster.isNotEmpty()) continue;   // nested in a stop folder
+            const int index = row->getTransmissionIndex();
+            const int footage = footageOf(stop, index);
+            items.push_back({ transmissionKey(stop, index), row->caption(),
+                StopKinds::kindOf(row->caption() + " " + t->alias + " " + stop->alias + " " + stop->name, footage, manual == 0), footage });
+            continue;
+        }
+        if (stop->groupMaster.isNotEmpty()) continue;
+        if (stop->container && (stop->noiseButton != 0 || (groupChildren(stop).empty() && groupChildTransmissions(stop).empty())))
+        {
+            const auto cell = cells.find(stop->name);
+            others.push_back({ stop->name, cell != cells.end() ? cell->second.first : 0, cell != cells.end() ? cell->second.second : 0, cell != cells.end() });
+            continue;
+        }
+        const int footage = footageOf(stop, -1);
+        juce::String names = row->caption() + " " + stop->alias + " " + stop->name + " " + stop->folder.getFileName();
+        auto kind = StopKinds::kindOf(names, footage, manual == 0);
+        // A stop folder whose own name says nothing is what its first row is ("Stop folder" over the ranks of a Cornet).
+        if (stop->container && kind == StopKinds::flute)
+            if (const auto children = groupChildren(stop); children.size() >= 2)
+                kind = StopKinds::soloCompound;
+        items.push_back({ stop->name, row->caption(), kind, footage });
+    }
+    if (items.size() < 2) return;
+    gridBeforeOrdering[manual] = cells;   // one step back
+    int columns = manual >= 0 && manual < SamplerEngine::maxManuals ? placementColumnsSeen[manual] : 0;
+    if (columns <= 0) { for (const auto& [key, cell] : cells) columns = juce::jmax(columns, cell.first + 1); }
+    columns = juce::jmax(1, columns);
+    auto tie = [](StopKinds::Kind kind) { return kind == StopKinds::flute || kind == StopKinds::soloReed ? 1 : kind == StopKinds::string ? 2 : kind == StopKinds::celeste ? 3 : 0; };
+    auto before = [&tie](const Item& a, const Item& b)
+    {
+        const int stageA = StopKinds::stage(a.kind), stageB = StopKinds::stage(b.kind);
+        if (stageA != stageB) return stageA < stageB;
+        if (a.footage != b.footage) return a.footage < b.footage;   // the lowest first
+        if (tie(a.kind) != tie(b.kind)) return tie(a.kind) < tie(b.kind);
+        return a.caption.compareNatural(b.caption) < 0;
+    };
+    std::vector<Item> left, right;
+    for (const auto& item : items) (columns >= 2 && StopKinds::goesLeft(item.kind) ? left : right).push_back(item);
+    std::stable_sort(left.begin(), left.end(), before);
+    std::stable_sort(right.begin(), right.end(), before);
+    // The pyramid stands in ONE column at the left (the user: "spíš do levého sloupce"; spread over two of three
+    // columns it read as rows, not as a chorus), in the left half from four columns on; a part over several
+    // columns is filled row by row.
+    int leftColumns = 0;
+    if (!left.empty())
+        leftColumns = right.empty() ? columns : columns >= 4 ? columns / 2 : 1;
+    const int rightColumns = columns - leftColumns;
+    auto rowsOf = [](size_t count, int over) { return over <= 0 ? 0 : ((int)count + over - 1) / over; };
+    const int height = juce::jmax(rowsOf(left.size(), leftColumns), rowsOf(right.size(), rightColumns));
+    auto place = [&](const std::vector<Item>& part, int firstColumn, int over)
+    {
+        for (size_t i = 0; i < part.size(); ++i)
+        {
+            const int row = (int)i / over;
+            cells[part[i].key] = { firstColumn + (int)i % over, fluesAtBottom ? height - 1 - row : row };
+        }
+    };
+    if (leftColumns > 0) place(left, 0, leftColumns);
+    if (rightColumns > 0) place(right, leftColumns, rightColumns);
+    // What is no stop keeps its place among its like, under the stops with a free row between.
+    if (!others.empty())
+    {
+        int firstRow = std::numeric_limits<int>::max(), next = 0;
+        for (const auto& other : others) if (other.placed) firstRow = juce::jmin(firstRow, other.row);
+        int lastUsed = height;
+        for (const auto& other : others)
+            if (other.placed) { cells[other.key] = { other.column, height + 1 + (other.row - firstRow) }; lastUsed = juce::jmax(lastUsed, height + 1 + (other.row - firstRow)); }
+        for (const auto& other : others)
+            if (!other.placed) { cells[other.key] = { next % columns, lastUsed + 1 + next / columns }; ++next; }
+    }
+    firstColumnCheckPending.erase(manual);
+    juce::StringArray told;
+    for (const auto* part : { &left, &right })
+        for (const auto& item : *part) told.add(item.caption + " = " + StopKinds::nameOf(item.kind));
+    CrashHandler::note("Grid of division " + juce::String(manual) + " ordered, the flues at the " + (fluesAtBottom ? "bottom" : "top") + ": "
+        + juce::String((int)left.size()) + " button(s) over " + juce::String(leftColumns) + " column(s) at the left, " + juce::String((int)right.size()) + " over "
+        + juce::String(rightColumns) + " at the right, " + juce::String(height) + " row(s) - " + told.joinIntoString("; "));
+    if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport);
+    if (stateChanged) stateChanged();
+}
+
+void Voicer::restoreGridBeforeOrdering(int manual)
+{
+    const auto kept = gridBeforeOrdering.find(manual);
+    if (kept == gridBeforeOrdering.end()) return;
+    stopCells[manual] = kept->second;
+    gridBeforeOrdering.erase(kept);
+    CrashHandler::note("Grid of division " + juce::String(manual) + ": as it was before the ordering");
+    if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport);
+    if (stateChanged) stateChanged();
+}
+
 void Voicer::freeCellClicked(int manual, int column, int row, juce::Point<int> screenPosition)
 {
     if (!arrangeMode) return;
@@ -5371,6 +5513,7 @@ void Voicer::loadState(const juce::File& file)
     if (auto* gridObj = parsed.getProperty("stopGrid", juce::var()).getDynamicObject())
     {
         stopCells.clear();
+        gridBeforeOrdering.clear();   // 0.9.205: the step back of "Stop order" belongs to the organ it was made in
         savedGridColumns.clear();
         firstColumnCheckPending.clear();
         if (auto* columnsObj = parsed.getProperty("stopGridColumns", juce::var()).getDynamicObject())   // 0.9.4
