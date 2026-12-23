@@ -12,6 +12,13 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.207] - 2026-12-23
+
+### Changed
+- **Stop order:** where a string stands in for a missing principal, a Viola, Gamba, Violon or Cello comes before a
+  Salicional or another soft string. With parts of very different lengths a Nasard may stand at the left where
+  the chorus has no Quinte 2 2/3', and an Oboe where the division has no chorus reed.
+
 ## [0.9.206] - 2026-12-23
 
 ### Changed

@@ -4633,7 +4633,7 @@ void Voicer::flipDivisionUpsideDown(int manual)
 
 void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
 {
-    struct Item { juce::String key, caption; StopKinds::Kind kind; int footage; };
+    struct Item { juce::String key, caption; StopKinds::Kind kind; int footage; bool strong = false, oboe = false; };   // strong: a Viola, a Gamba (no Salicional)
     std::vector<Item> items;
     struct Other { juce::String key; int column, row; bool placed; };
     std::vector<Other> others;   // the buttons of noises and empty stop folders: under the stops, as they stood
@@ -4672,8 +4672,9 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
             if (t->groupMaster.isNotEmpty()) continue;   // nested in a stop folder
             const int index = row->getTransmissionIndex();
             const int footage = footageOf(stop, index);
-            items.push_back({ transmissionKey(stop, index), row->caption(),
-                StopKinds::kindOf(row->caption() + " " + t->alias + " " + stop->alias + " " + stop->name, footage, manual == 0), footage });
+            const juce::String names = row->caption() + " " + t->alias + " " + stop->alias + " " + stop->name;
+            items.push_back({ transmissionKey(stop, index), row->caption(), StopKinds::kindOf(names, footage, manual == 0), footage,
+                StopKinds::strongString(names), StopKinds::oboe(names) });
             continue;
         }
         if (stop->groupMaster.isNotEmpty()) continue;
@@ -4690,20 +4691,24 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
         if (stop->container && kind == StopKinds::flute)
             if (const auto children = groupChildren(stop); children.size() >= 2)
                 kind = StopKinds::soloCompound;
-        items.push_back({ stop->name, row->caption(), kind, footage });
+        items.push_back({ stop->name, row->caption(), kind, footage, StopKinds::strongString(names), StopKinds::oboe(names) });
     }
     if (items.size() < 2) return;
     gridBeforeOrdering[manual] = cells;   // one step back
     int columns = manual >= 0 && manual < SamplerEngine::maxManuals ? placementColumnsSeen[manual] : 0;
     if (columns <= 0) { for (const auto& [key, cell] : cells) columns = juce::jmax(columns, cell.first + 1); }
     columns = juce::jmax(1, columns);
-    auto tie = [](StopKinds::Kind kind) { return kind == StopKinds::flute || kind == StopKinds::soloReed ? 1 : kind == StopKinds::string ? 2 : kind == StopKinds::celeste ? 3 : 0; };
+    // Of one footage: the principal, the flute, the strong string (Viola, Gamba), the soft one (Salicional), the celeste.
+    auto tie = [](const Item& item)
+    {
+        return item.kind == StopKinds::flute || item.kind == StopKinds::soloReed ? 1 : item.kind == StopKinds::string ? (item.strong ? 2 : 3) : item.kind == StopKinds::celeste ? 4 : 0;
+    };
     auto before = [&tie](const Item& a, const Item& b)
     {
         const int stageA = StopKinds::stage(a.kind), stageB = StopKinds::stage(b.kind);
         if (stageA != stageB) return stageA < stageB;
         if (a.footage != b.footage) return a.footage < b.footage;   // the lowest first
-        if (tie(a.kind) != tie(b.kind)) return tie(a.kind) < tie(b.kind);
+        if (tie(a) != tie(b)) return tie(a) < tie(b);
         return a.caption.compareNatural(b.caption) < 0;
     };
     std::vector<Item> left, right;
@@ -4756,6 +4761,24 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
         bool rightLonger = false;
         for (const int footage : { 12, 24, 36 })
             if (veryDifferent(rightLonger) && rightLonger && !principalAt(footage)) takeLeft(footage, true);
+        // 0.9.207 (the user): still very different - a Nasard where the chorus has no Quinte 2 2/3' (1 1/3'), and
+        // an Oboe where the division has no chorus reed.
+        for (const int footage : { 19, 31 })
+            if (veryDifferent(rightLonger) && rightLonger && !principalAt(footage)) takeLeft(footage, true);
+        if (veryDifferent(rightLonger) && rightLonger)
+        {
+            bool chorusReedThere = false;
+            for (const auto& item : left) chorusReedThere = chorusReedThere || item.kind == StopKinds::chorusReed;
+            if (!chorusReedThere)
+                for (size_t i = 0; i < right.size(); ++i)
+                    if (right[i].oboe && right[i].kind == StopKinds::soloReed)
+                    {
+                        substitutes.add(right[i].caption);
+                        left.push_back(right[i]);
+                        right.erase(right.begin() + (long)i);
+                        break;
+                    }
+        }
         if (veryDifferent(rightLonger) && !rightLonger)
         {
             std::vector<Item> stay, reeds;
@@ -4801,7 +4824,7 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
     CrashHandler::note("Grid of division " + juce::String(manual) + " ordered, the flues at the " + (fluesAtBottom ? "bottom" : "top") + ": "
         + juce::String((int)left.size()) + " button(s) over " + juce::String(leftColumns) + " column(s) at the left, " + juce::String((int)right.size()) + " over "
         + juce::String(rightColumns) + " at the right, " + juce::String(height) + " row(s)"
-        + (substitutes.isEmpty() ? juce::String() : "; at the left in the place of a principal that is not there: " + substitutes.joinIntoString(", "))
+        + (substitutes.isEmpty() ? juce::String() : "; at the left in the place of a principal (or a chorus reed) that is not there: " + substitutes.joinIntoString(", "))
         + balanced + " - " + told.joinIntoString("; "));
     if (uiContainer != nullptr && uiViewport != nullptr) rebuildUI(*uiContainer, *uiViewport);
     if (stateChanged) stateChanged();

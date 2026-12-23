@@ -9206,6 +9206,17 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   against 4 rows); II. left Copula maior 8, Prestant 4, Oktave 2, Quinte 1 1/3, Akuta IV; III. left Contra Salic 16,
   Geig. Princip 8, Principal 4, Wald Floete 2, Scharf V | right 8; IV. four chamade reeds left, Great Cornet right.
   Leens (three columns): the pedal's three reeds and I.'s Trompet moved right. Kerneltest 0. NOT run: as 0.9.205.
+  0.9.207 (23 Dec 2026, his next word: "viola (gamba) má mít přednost před salicionalem (a jiným slabým smykem), když se
+  rozhoduje, co půjde doleva místo principálů ... Když je obrovský nepoměr, tak i nasard může jít doleva, pokud tam
+  není quinta 2 2/3. A trumpety vlevo může zastoupit Oboe, hoboj, případně"; LOCAL commit, NOT pushed):
+  `StopKinds::strongString(names)` (gamb viol cello geigen fugara contrabas) and `StopKinds::oboe(names)`; Item
+  fields `strong`, `oboe`; the tie of one footage = principal, flute, strong string, soft string, celeste (so
+  takeLeft, which takes the first of the sorted right part, prefers a Viola to a Salicional; a FLUTE still comes
+  before any string - told him, his log shows the pedal's place went to Subbas 16 and both strings stayed right);
+  with the right part still very much the longer after the 4' / 2' / 1' flutes: a flute at 2 2/3' (then 1 1/3')
+  where the left has no principal Quinte there, then - when the left has no chorus reed - the first Oboe of the
+  right part. RUN: Litomyšl copy = the 0.9.206 result (none of the three rules had a case there: III. is 5 against
+  8 rows, not "very different"); kerneltest 0. THE THREE NEW RULES WERE NOT EXERCISED BY ANY ORGAN - said to him.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

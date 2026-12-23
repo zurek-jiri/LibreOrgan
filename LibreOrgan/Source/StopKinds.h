@@ -148,6 +148,17 @@ namespace StopKinds
         return flute;
     }
 
+    // 0.9.207 (the user): a Viola or a Gamba stands in for a missing principal before a Salicional or another soft string.
+    inline bool strongString(const juce::String& names)
+    {
+        return anyHolds(wordsOf(names), { "gamb", "viol", "cello", "geigen", "fugara", "contrabas", "kontrabas" });
+    }
+    // ... and an Oboe may stand in for the chorus reeds a division has not.
+    inline bool oboe(const juce::String& names)
+    {
+        return anyHolds(wordsOf(names), { "oboe", "hautbois", "hautboy", "hobo" });
+    }
+
     inline bool goesLeft(Kind kind) { return kind == principal || kind == chorusMixture || kind == chorusReed; }
     // The place in the one sequence "flues, compound stops, reeds, toys" (the lowest first within each).
     inline int stage(Kind kind)
