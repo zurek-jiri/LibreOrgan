@@ -42249,6 +42249,8 @@ std::vector<SamplerEngine::NoiseSpec> MainComponent::noiseSpecs(int& unresolved)
     if (sounds == nullptr) return specs;
     const juce::File root = libraryRootOnThisComputer();
     const juce::StringArray loadedPerspectives = loadedPerspectiveNames();
+    std::set<juce::String> tremulantSoundsSeen;
+    int tremulantSoundsTwice = 0;
     for (const auto& text : *sounds)
     {
         juce::StringArray fields;
@@ -42273,9 +42275,16 @@ std::vector<SamplerEngine::NoiseSpec> MainComponent::noiseSpecs(int& unresolved)
         // import names (field 12: one tremulant of the definition on several divisions, with different recordings
         // of it maybe), else the file itself (the same recording on two divisions' tremulants never sounds twice).
         if (spec.kind == "tremulantRun")
+        {
             spec.group = fields.size() > 11 && fields[11].isNotEmpty() ? fields[11] : "file:" + spec.files[0].toLowerCase();
+            // 0.9.203: one tremulant has ONE running noise a perspective - a second sound there (0.9.202 could add
+            // a folder into a row that had it) would play over the first; it is left out.
+            if (!tremulantSoundsSeen.insert((spec.ref + "\t" + spec.perspective).toLowerCase()).second) { ++tremulantSoundsTwice; continue; }
+        }
         specs.push_back(std::move(spec));
     }
+    if (tremulantSoundsTwice > 0)
+        CrashHandler::note("Noises: " + juce::String(tremulantSoundsTwice) + " sound(s) left out - a second running noise of a tremulant in a perspective that has one (it would sound twice)");
     return specs;
 }
 
@@ -42427,6 +42436,8 @@ void MainComponent::noisesTick()
                         else if (parts[1] == "folder") safeThis->setNoiseUnitFolder(parts[2] + (parts.size() > 5 ? "|" + parts[3] : juce::String()), parts[parts.size() - 2], juce::File(parts[parts.size() - 1]));
                         else if (parts[1] == "unfold") { safeThis->noiseUnitsUnfolded.insert(parts[2] + (parts.size() > 3 ? "|" + parts[3] : juce::String())); safeThis->showNoisesWindow(); }
                         else if (parts[1] == "random") safeThis->setNoiseFreeRandom(parts[2].getIntValue() != 0);
+                        else if (parts[1] == "addfolder") safeThis->addNoisesFromFolder(juce::File(parts[2]));   // 0.9.203: "<s>|addfolder|<folder>" = Add folder...
+                        else if (parts[1] == "division") safeThis->changeNoiseUnit(parts[2] + "|" + parts[3], parts[2], parts[4].getIntValue());   // "<s>|division|tremulant|<from>|<to>"
                         // 0.9.134: "<s>|pall|<perspective>|0 or 1" = the perspective's switch of every noise, "<s>|premove|<key or *>|<perspective>" = its files taken out
                         else if (parts[1] == "pall") safeThis->setNoisePerspectiveOnEverywhere(parts[2], parts[parts.size() - 1].getIntValue() != 0);
                         else if (parts[1] == "premove") safeThis->removeNoiseUnitPerspective(parts[2] + (parts.size() > 4 ? "|" + parts[3] : juce::String()), parts[parts.size() - 1]);
@@ -42930,6 +42941,90 @@ juce::String MainComponent::noisePerspectiveOfName(const std::vector<std::pair<j
     return {};
 }
 
+// 0.9.203 (the user's Leens: the folder "03-difMk2h-TremulantNoise" was taken for Direct and "04-distMk2S-..." for
+// Diffuse - "rozpoznávání perspektiv je blbé ... aby se perspektivy nemíchaly"): the word rule above keeps only the
+// LETTERS of every pattern prefix and takes the first line that fits, and the lines hold the prefixes of every organ
+// this computer has seen (Direct: "03-difMk22-" of another one). Now what a name says is weighed:
+//   4000 + length  a prefix the loaded organ's OWN stop folders carry in that perspective (the Stop List tables)
+//   3000 + length  a pattern prefix as it is written (the rule the pipe folders are read by), the longest
+//   2500 + length  a word of the name that IS the perspective's name or its first three letters ("dif", "rea")
+//   2000 + length  a word that is the letters of one of its pattern prefixes
+//   1500 / 1000    a word that begins with the name's first three letters / with a prefix's letters
+// and two perspectives with the same best weight are no answer at all.
+MainComponent::NoisePerspectiveRules MainComponent::noisePerspectiveRules() const
+{
+    NoisePerspectiveRules rules;
+    rules.words = noisePerspectiveWords();
+    const juce::StringArray organ = organPerspectiveNames();
+    std::vector<ManualConfig::StopBuild::Entry> allEntries;
+    for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual)
+    {
+        const auto& build = manualConfigs[(size_t)manual].stopBuild;
+        if (build.active) allEntries.insert(allEntries.end(), build.entries.begin(), build.entries.end());
+    }
+    for (const auto& [label, head] : perspectiveHeadsOfEntries(allEntries))
+        if (head.trim().isNotEmpty()) rules.heads.push_back({ label, head.toLowerCase() });
+    for (const auto& line : engine.getPerspectivePatterns())
+    {
+        const auto parts = juce::StringArray::fromTokens(line, ";", "");
+        if (parts.isEmpty() || parts[0].trim().isEmpty()) continue;
+        if (!organ.isEmpty() && !organ.contains(parts[0].trim(), true)) continue;   // another organ's perspective: its sounds would have no route
+        for (int i = 1; i < parts.size(); ++i)
+            if (const auto prefix = parts[i].trim(); prefix.isNotEmpty() && !SamplerEngine::barePerspectivePrefix(prefix))
+                rules.prefixes.push_back({ parts[0].trim(), prefix.toLowerCase() });
+    }
+    return rules;
+}
+
+juce::String MainComponent::noisePerspectiveByRules(const NoisePerspectiveRules& rules, const juce::String& name, int* score)
+{
+    const auto low = name.toLowerCase();
+    int best = 0;
+    juce::String bestLabel;
+    bool tie = false;
+    auto offer = [&](const juce::String& label, int value)
+    {
+        if (value > best) { best = value; bestLabel = label; tie = false; }
+        else if (value == best && !label.equalsIgnoreCase(bestLabel)) tie = true;
+    };
+    // A prefix stands at the start of the name as it is written; one of letters and digits alone must end there too.
+    auto startsWithPrefix = [&low](const juce::String& prefix)
+    {
+        if (prefix.isEmpty() || !low.startsWith(prefix)) return false;
+        if (!juce::CharacterFunctions::isLetterOrDigit(prefix.getLastCharacter())) return true;
+        return low.length() == prefix.length() || !juce::CharacterFunctions::isLetterOrDigit(low[prefix.length()]);
+    };
+    for (const auto& [label, head] : rules.heads) if (startsWithPrefix(head)) offer(label, 4000 + head.length());
+    for (const auto& [label, prefix] : rules.prefixes) if (startsWithPrefix(prefix)) offer(label, 3000 + prefix.length());
+    juce::StringArray tokens;
+    juce::String token;
+    for (const auto c : low)
+    {
+        if (juce::CharacterFunctions::isLetter(c)) token << c;
+        else { if (token.isNotEmpty()) tokens.add(token); token.clear(); }
+    }
+    if (token.isNotEmpty()) tokens.add(token);
+    // A word that is the perspective's own NAME (or its first three letters: "dif", "rea") says more than the
+    // letters of a prefix some organ once had under that name ("dif" of another organ's "02dif-" under Direct).
+    for (const auto& [label, words] : rules.words)
+    {
+        const juce::String own = label.toLowerCase(), own3 = own.length() >= 3 ? own.substring(0, 3) : juce::String();
+        for (const auto& t : tokens)
+        {
+            if (t == own || (own3.isNotEmpty() && t == own3)) offer(label, 2500 + t.length());
+            else if (own3.isNotEmpty() && t.startsWith(own3)) offer(label, 1500 + own3.length());
+            for (const auto& word : words)
+            {
+                if (word == own || word == own3) continue;
+                if (t == word) offer(label, 2000 + word.length());
+                else if (word.length() >= 3 && t.startsWith(word)) offer(label, 1000 + word.length());
+            }
+        }
+    }
+    if (score != nullptr) *score = tie ? 0 : best;
+    return tie ? juce::String() : bestLabel;
+}
+
 // 0.9.134 (the user's rules): the noises of an organ EITHER copy its perspectives OR have none at all (the old sets:
 // one recording, played through the route "Noises" of its own) - never both. A sound without a perspective in an
 // organ whose noises have them is given one: by the names of its file and folders (the Perspective Patterns), else
@@ -42942,35 +43037,58 @@ void MainComponent::settleNoisePerspectives()
     const bool hadOwnRoute = noisesOwnRoute;
     if (sounds == nullptr) { noisesOwnRoute = false; if (hadOwnRoute) rebuildPerspectiveAudioRoutes(); return; }
     const juce::StringArray organ = organPerspectiveNames();
-    const auto words = noisePerspectiveWords();
+    const auto rules = noisePerspectiveRules();
     auto fieldsOf = [](const juce::var& text) { juce::StringArray fields; fields.addTokens(text.toString(), "\t", ""); return fields; };
+    auto groupOf = [](const juce::StringArray& f) { return f[0] + "|" + f[1] + "|" + f[2] + "|" + f[4] + "|" + f[5]; };
     int named = 0, without = 0, byName = 0, byRest = 0;
     juce::StringArray examples;
-    for (auto& text : *sounds)
+    // 0.9.203: what the names say, weighed (noisePerspectiveByRules) - and never two sounds of one noise in the same
+    // perspective: the perspectives its sisters have are taken, of two that want the same one the surer has it.
+    struct Wish { int index = 0, score = 0; juce::String label, group, firstFile; };
+    std::vector<Wish> wishes;
+    std::map<juce::String, juce::StringArray> takenIn;   // a noise (trigger, division, key) -> the perspectives it has
+    for (int index = 0; index < sounds->size(); ++index)
     {
-        auto fields = fieldsOf(text);
+        const auto fields = fieldsOf(sounds->getReference(index));
         if (fields.size() < 10 || fields[0] == "tremulant") continue;
-        if (fields[3].isEmpty() && !organ.isEmpty())
+        if (fields[3].isNotEmpty()) { takenIn[groupOf(fields)].addIfNotAlreadyThere(fields[3], true); continue; }
+        if (organ.isEmpty()) continue;
+        // The file's own name first ("06-varhSenn.wav"), then its folders from the innermost outwards.
+        const auto folder = fields[8].upToFirstOccurrenceOf("//", false, false);
+        Wish wish;
+        wish.index = index;
+        wish.group = groupOf(fields);
+        wish.firstFile = fields[8].fromFirstOccurrenceOf("//", false, false).upToFirstOccurrenceOf("|", false, false);
+        wish.label = noisePerspectiveByRules(rules, wish.firstFile.upToLastOccurrenceOf(".", false, false), &wish.score);
+        auto parts = juce::StringArray::fromTokens(folder, "/\\", "");
+        for (int i = parts.size() - 1; i >= 0 && wish.label.isEmpty(); --i) wish.label = noisePerspectiveByRules(rules, parts[i], &wish.score);
+        if (wish.label.isNotEmpty()) wishes.push_back(wish);
+    }
+    std::stable_sort(wishes.begin(), wishes.end(), [](const Wish& a, const Wish& b) { return a.score > b.score; });
+    for (const auto& wish : wishes)
+    {
+        auto fields = fieldsOf(sounds->getReference(wish.index));
+        // One sound a perspective by their nature: a keyboard's key, a tremulant's running noise. (A button may
+        // have several folders in one perspective; the free drawknob noises are a pool.)
+        if (fields[0] == "keys" || fields[0] == "tremulantRun")
         {
-            // The file's own name first ("06-varhSenn.wav"), then its folders from the innermost outwards.
-            const auto folder = fields[8].upToFirstOccurrenceOf("//", false, false);
-            const auto firstFile = fields[8].fromFirstOccurrenceOf("//", false, false).upToFirstOccurrenceOf("|", false, false);
-            juce::String label = noisePerspectiveOfName(words, firstFile.upToLastOccurrenceOf(".", false, false));
-            auto parts = juce::StringArray::fromTokens(folder, "/\\", "");
-            for (int i = parts.size() - 1; i >= 0 && label.isEmpty(); --i) label = noisePerspectiveOfName(words, parts[i]);
-            if (label.isNotEmpty())
-            {
-                fields.set(3, label);
-                text = fields.joinIntoString("\t");
-                ++byName;
-                if (examples.size() < 4) examples.add(firstFile + " -> " + label);
-            }
+            auto& taken = takenIn[wish.group];
+            if (taken.contains(wish.label, true)) continue;   // a sister has that perspective: this one takes what is left, below
+            taken.add(wish.label);
         }
+        fields.set(3, wish.label);
+        sounds->set(wish.index, fields.joinIntoString("\t"));
+        ++byName;
+        if (examples.size() < 4) examples.add(wish.firstFile + " -> " + wish.label);
+    }
+    for (const auto& text : *sounds)
+    {
+        const auto fields = fieldsOf(text);
+        if (fields.size() < 10 || fields[0] == "tremulant") continue;
         if (fields[3].isEmpty()) ++without; else ++named;
     }
     if (named > 0 && without > 0 && !organ.isEmpty())
     {
-        auto groupOf = [](const juce::StringArray& f) { return f[0] + "|" + f[1] + "|" + f[2] + "|" + f[4] + "|" + f[5]; };
         std::map<juce::String, juce::StringArray> used;
         for (const auto& text : *sounds)
         {
@@ -43008,11 +43126,11 @@ void MainComponent::settleNoisePerspectives()
     }
 }
 
-juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::String& summary) const
+juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::String& summary, bool undecidedTremulants) const
 {
     const juce::File root = libraryRootOnThisComputer();
-    // The perspectives: label -> the words that name it (its pattern prefixes, the label itself, its first letters).
-    std::vector<std::pair<juce::String, juce::StringArray>> perspectives = noisePerspectiveWords();
+    // The perspectives a name tells (0.9.203: weighed - the organ's own prefixes, the pattern prefixes as written, words).
+    const NoisePerspectiveRules perspectiveRules = noisePerspectiveRules();
     const juce::StringArray organPerspectives = organPerspectiveNames();
     auto lettersOf = [](const juce::String& text)
     {
@@ -43026,15 +43144,7 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
         if (token.isNotEmpty()) tokens.add(token);
         return tokens;
     };
-    auto perspectiveOf = [&](const juce::String& name) -> juce::String
-    {
-        const auto tokens = lettersOf(name);
-        for (const auto& [label, words] : perspectives)
-            for (const auto& token : tokens)
-                for (const auto& word : words)
-                    if (token == word || (word.length() >= 3 && token.startsWith(word))) return label;
-        return {};
-    };
+    auto perspectiveOf = [&](const juce::String& name) -> juce::String { return noisePerspectiveByRules(perspectiveRules, name); };
     auto edgeOf = [&](const juce::String& name) -> juce::String
     {
         const auto low = name.toLowerCase();
@@ -43075,7 +43185,7 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
         }
         return -1;
     };
-    struct Leaf { juce::String kind, edge, perspective, name; int division = -1; juce::Array<juce::File> files; juce::File folder; bool isRelease = false; };
+    struct Leaf { juce::String kind, edge, perspective, name; int division = -1, perspectiveScore = 0; juce::Array<juce::File> files; juce::File folder; bool isRelease = false; };
     std::vector<Leaf> leaves;
     for (const auto& entry : juce::RangedDirectoryIterator(folder, true, "*.wav", juce::File::findFiles))
     {
@@ -43095,7 +43205,16 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
                 const auto edge = edgeOf(part);
                 if (edge == "release") { leaf.isRelease = true; continue; }
                 if (edge.isNotEmpty() && leaf.edge.isEmpty()) leaf.edge = edge;
-                if (const auto perspective = perspectiveOf(part); perspective.isNotEmpty() && leaf.perspective.isEmpty() && kindOf(part).isEmpty()) { leaf.perspective = perspective; if (edge.isEmpty()) continue; }
+                // A folder that names its perspective by a PREFIX and its kind behind it ("02-dirMk22-TremulantNoise",
+                // 0.9.203) tells both; a mere word in a folder that names a kind is no perspective (as before).
+                int perspectiveScore = 0;
+                if (const auto perspective = noisePerspectiveByRules(perspectiveRules, part, &perspectiveScore);
+                    perspective.isNotEmpty() && leaf.perspective.isEmpty() && (kindOf(part).isEmpty() || perspectiveScore >= 3000))
+                {
+                    leaf.perspective = perspective;
+                    leaf.perspectiveScore = perspectiveScore;
+                    if (edge.isEmpty() && kindOf(part).isEmpty()) continue;
+                }
                 if (const auto kind = kindOf(part); kind.isNotEmpty() && leaf.kind.isEmpty()) leaf.kind = kind;
                 if (const int division = divisionOf(part); division >= 0 && leaf.division < 0 && (leaf.kind == "keys" || leaf.kind == "tremulant" || leaf.kind.isEmpty())) leaf.division = division;
                 if (edge.isEmpty() && part != parts[0] && leaf.name.isEmpty() && kindOf(part).isEmpty() && perspectiveOf(part).isEmpty()) leaf.name = part;
@@ -43115,8 +43234,18 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
     if (organPerspectives.size() >= 2)
     {
         std::map<juce::String, std::vector<size_t>> groups;
+        // The folders of ONE noise. A tremulant's are told by their kind and division (their names ARE the
+        // perspectives: "02-dirMk22-TremulantNoise", "03-difMk2h-TremulantNoise" - 0.9.203).
         for (size_t i = 0; i < leaves.size(); ++i)
-            groups[leaves[i].kind + "|" + leaves[i].name.toLowerCase() + "|" + leaves[i].edge + "|" + juce::String(leaves[i].division) + (leaves[i].isRelease ? "|r" : "")].push_back(i);
+            groups[leaves[i].kind + "|" + (leaves[i].kind == "tremulant" ? juce::String() : leaves[i].name.toLowerCase()) + "|" + leaves[i].edge + "|" + juce::String(leaves[i].division) + (leaves[i].isRelease ? "|r" : "")].push_back(i);
+        // 0.9.203: never two folders of one noise in the same perspective - the surer keeps it, the other is asked below.
+        for (const auto& [key, members] : groups)
+            for (const size_t i : members)
+                for (const size_t k : members)
+                    if (i != k && leaves[i].perspective.isNotEmpty() && leaves[i].perspective.equalsIgnoreCase(leaves[k].perspective)
+                        && leaves[i].folder.getParentDirectory() == leaves[k].folder.getParentDirectory()
+                        && (leaves[i].perspectiveScore < leaves[k].perspectiveScore || (leaves[i].perspectiveScore == leaves[k].perspectiveScore && i > k)))
+                    { leaves[i].perspective.clear(); leaves[i].perspectiveScore = 0; }
         for (const auto& [key, members] : groups)
         {
             if ((int)members.size() != organPerspectives.size()) continue;
@@ -43220,7 +43349,9 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
             const juce::String edge = held ? "held" : leaf.edge == "off" ? "off" : "on";
             if (leaf.kind == "tremulant")
             {   // the running noise alone: a tremulant's drawknob click is not wanted (it is in that recording)
-                if (held) addSound("tremulantRun", edge, juce::String(juce::jmax(0, leaf.division)), perspective, juce::jmax(0, leaf.division), 60, files, releaseFiles);
+                // 0.9.203: a folder that names no division - the caller that asks for it is told so (-1) and places the noise
+                const int tremulantDivision = leaf.division < 0 && undecidedTremulants ? -1 : juce::jmax(0, leaf.division);
+                if (held) addSound("tremulantRun", edge, juce::String(tremulantDivision), perspective, tremulantDivision, 60, files, releaseFiles);
             }
             else
             {
@@ -43248,20 +43379,98 @@ juce::var MainComponent::noisesVarFromFolder(const juce::File& folder, juce::Str
 void MainComponent::addNoisesFromFolder(const juce::File& folder)
 {
     juce::String summary;
-    const juce::var noises = noisesVarFromFolder(folder, summary);
+    juce::var noises = noisesVarFromFolder(folder, summary, true);
     if (!noises.isObject()) { queueNotice(juce::AlertWindow::WarningIcon, "Noises", "No noises were found in " + folder.getFullPathName() + " (" + summary + ")."); return; }
-    // 0.9.129: ADDED to the noises the organ has (it replaced them all before): the sounds that are not there yet,
-    // the buttons by their names; the units' settings stay.
+    // 0.9.203 (the user added the folder of Leens' tremulant noise and "nothing happened": it has no division in its
+    // name, went to division 0 and its sounds were put INTO the pedal tremulant's row, which then played the noise
+    // twice): what is added is SEEN. A tremulant's noise that names no division goes to the first division whose
+    // tremulant has no noise yet (the same folder may be added again for the next one - one recording on several
+    // tremulants is one machine and sounds once); a sound whose place in a row is taken (the same trigger, key and
+    // perspective) is not added; the rows that got something are framed in the Noises window, and when nothing was
+    // added the window says why and frames the rows that hold those sounds already.
+    auto fieldsOf = [](const juce::var& text) { juce::StringArray fields; fields.addTokens(text.toString(), "\t", ""); return fields; };
+    auto placeOf = [](const juce::StringArray& f)
+    {
+        // What may sound once: a trigger, its division and key - a free drawknob noise is told by its file besides.
+        return (f[0] + "\t" + f[1] + "\t" + f[2] + "\t" + f[4] + "\t" + f[5] + (f[2].isEmpty() && (f[0] == "stop" || f[0] == "coupler") ? "\t" + f[8] : juce::String())).toLowerCase();
+    };
+    const juce::StringArray organ = organPerspectiveNames();
+    std::set<juce::String> haveUnits, haveTexts;
+    std::map<juce::String, juce::StringArray> havePerspectives;   // a place -> the perspectives it has ("" = one without)
+    if (const auto* have = noisesVar.getProperty("sounds", juce::var()).getArray())
+        for (const auto& text : *have)
+        {
+            const auto fields = fieldsOf(text);
+            if (fields.size() < 10 || fields[0] == "tremulant") continue;
+            haveTexts.insert(text.toString());
+            haveUnits.insert(noiseUnitKey(fields));
+            havePerspectives[placeOf(fields)].addIfNotAlreadyThere(fields[3], true);
+        }
+    std::set<juce::String> rowsNew, rowsGrown, rowsThere;
+    juce::StringArray reasons;
+    juce::Array<juce::var> taken;
+    static const char* const numerals[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+    if (auto* added = noises.getProperty("sounds", juce::var()).getArray())
+    {
+        // The tremulant noise without a division: the first tremulant that has none (of the organ and of this folder).
+        std::set<int> tremulantsTaken;
+        for (const auto& text : *added)
+            if (const auto fields = fieldsOf(text); fields.size() >= 10 && fields[0] == "tremulantRun" && fields[4].getIntValue() >= 0) tremulantsTaken.insert(fields[4].getIntValue());
+        int freeTremulant = -1;
+        for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals && freeTremulant < 0; ++manual)
+            if (haveUnits.count("tremulant|" + juce::String(manual)) == 0 && tremulantsTaken.count(manual) == 0) freeTremulant = manual;
+        int undecided = 0;
+        for (const auto& text : *added)
+        {
+            auto fields = fieldsOf(text);
+            if (fields.size() < 10) continue;
+            if (fields[0] == "tremulantRun" && fields[4].getIntValue() < 0)
+            {
+                ++undecided;
+                if (freeTremulant < 0) continue;
+                fields.set(2, juce::String(freeTremulant));
+                fields.set(4, juce::String(freeTremulant));
+            }
+            const juce::String unit = noiseUnitKey(fields);
+            const auto place = placeOf(fields);
+            const auto& there = havePerspectives[place];
+            const bool placeTaken = haveTexts.count(fields.joinIntoString("\t")) > 0
+                || (fields[3].isNotEmpty() ? there.contains(fields[3], true)
+                                           : (there.contains(juce::String()) || (!there.isEmpty() && (organ.isEmpty() || there.size() >= organ.size()))));
+            if (placeTaken) { rowsThere.insert(unit); continue; }
+            (haveUnits.count(unit) > 0 ? rowsGrown : rowsNew).insert(unit);
+            havePerspectives[place].addIfNotAlreadyThere(fields[3], true);
+            haveTexts.insert(fields.joinIntoString("\t"));
+            taken.add(fields.joinIntoString("\t"));
+        }
+        if (undecided > 0 && freeTremulant < 0)
+        {
+            reasons.add("every tremulant of the organ has its noise (take one out first, or drop the folder on a perspective of a row)");
+            for (int manual = 0; manual <= manualCount; ++manual) rowsThere.insert("tremulant|" + juce::String(manual));
+        }
+        else if (undecided > 0)
+            reasons.add("the tremulant noise names no division: it stands on the tremulant of " + juce::String(numerals[juce::jlimit(0, 7, freeTremulant)]) + " (the first without a noise; change its Division, or add the folder once more for the next tremulant)");
+        *added = taken;
+    }
+    for (const auto& key : rowsNew) { rowsGrown.erase(key); rowsThere.erase(key); }
+    for (const auto& key : rowsGrown) rowsThere.erase(key);
+    if (taken.isEmpty())
+    {
+        const juce::String status = "Nothing was added from " + folder.getFileName() + ": "
+            + (reasons.isEmpty() ? juce::String("its sounds are in the framed row(s) already") : reasons.joinIntoString("; ")) + ".";
+        CrashHandler::note("Noises: " + status + " (" + summary + ")");
+        noteMessage("Noises", status);
+        showNoiseRows(rowsThere, status);
+        return;
+    }
+    // ADDED to the noises the organ has (0.9.129): the buttons by their names; the units' settings stay.
     juce::var merged = noises;
     if (const auto* have = noisesVar.getProperty("sounds", juce::var()).getArray(); have != nullptr && !have->isEmpty())
     {
         merged = noisesVar;
         auto* model = merged.getDynamicObject();
         juce::Array<juce::var> sounds = *have;
-        std::set<juce::String> texts;
-        for (const auto& text : sounds) texts.insert(text.toString());
-        if (const auto* added = noises.getProperty("sounds", juce::var()).getArray())
-            for (const auto& text : *added) if (texts.insert(text.toString()).second) sounds.add(text);
+        for (const auto& text : taken) sounds.add(text);
         juce::DynamicObject::Ptr buttons = new juce::DynamicObject();
         std::set<juce::String> names;
         int index = 0;
@@ -43273,9 +43482,29 @@ void MainComponent::addNoisesFromFolder(const juce::File& folder)
         model->setProperty("sounds", sounds);
         model->setProperty("buttons", juce::var(buttons.get()));
     }
-    setNoisesModel(merged, "read from the folder " + folder.getFullPathName() + " by its names: " + summary);
-    queueNotice(juce::AlertWindow::InfoIcon, "Noises", "Noises read from " + folder.getFullPathName() + " by the names of its folders: " + summary
-        + ". What the names did not tell is put right in the Noises window (Kind, Division, a folder dropped on a perspective).");
+    std::set<juce::String> shown = rowsNew;
+    shown.insert(rowsGrown.begin(), rowsGrown.end());
+    const juce::String status = juce::String(taken.size()) + " sound(s) added from " + folder.getFileName() + " - "
+        + (rowsNew.empty() ? juce::String() : juce::String((int)rowsNew.size()) + " new row(s)")
+        + (!rowsNew.empty() && !rowsGrown.empty() ? ", " : "")
+        + (rowsGrown.empty() ? juce::String() : juce::String((int)rowsGrown.size()) + " row(s) got what they lacked")
+        + " (framed)" + (rowsThere.empty() ? juce::String() : "; what " + juce::String((int)rowsThere.size()) + " other row(s) hold already was left out")
+        + (reasons.isEmpty() ? juce::String() : ". " + reasons.joinIntoString("; ").substring(0, 1).toUpperCase() + reasons.joinIntoString("; ").substring(1)) + ".";
+    setNoisesModel(merged, "read from the folder " + folder.getFullPathName() + " by its names: " + summary + " - " + status);
+    queueNotice(juce::AlertWindow::InfoIcon, "Noises", "Noises read from " + folder.getFullPathName() + " by the names of its folders: " + status
+        + " What the names did not tell is put right in the Noises window (Kind, Division, a folder dropped on a perspective).");
+    showNoiseRows(shown, status);
+}
+
+// 0.9.203: the Noises window opened (or brought forward) with these rows framed for some seconds and a line of
+// what happened under the table - what an added folder made must be seen (the user: "zvuky po přidání folderu se
+// musí nějak objevit v tabulce").
+void MainComponent::showNoiseRows(const std::set<juce::String>& keys, const juce::String& status)
+{
+    noiseRowsShown = keys;
+    noisesWindowStatus = status;
+    noiseRowsShownUntilMs = juce::Time::getMillisecondCounterHiRes() + 9000.0;
+    showNoisesWindow(true);
 }
 
 // 0.9.129: a folder dropped on a perspective of a unit in the Noises window - its files become that perspective of
@@ -44057,6 +44286,9 @@ namespace
             std::set<juce::String> unfolded;
             std::map<juce::String, juce::String> assigned;
             juce::String libraryRoot;
+            std::set<juce::String> shown;                  // 0.9.203: the rows an added folder made or holds already - framed until shownUntilMs
+            double shownUntilMs = 0.0;
+            juce::String status;                           // ... and what happened, under the table
         };
         // The Stop List's measures (its dialog's enum): rows 32, headers 30, the switch 62.
         enum : int { rowHeight = 32, headerHeight = 30, switchWidth = 62, divisionWidth = 74, nameWidth = 240, kindWidth = 116, volumeWidth = 112,
@@ -44095,9 +44327,35 @@ namespace
             for (int i = 0; i <= perspectives.size(); ++i)
                 g.fillRect(perspectiveLeft + i * perspectiveWidth - 8, 6, 2, bottom - 6);
         }
+        // 0.9.203: the rows an added folder made (or that hold its sounds already) are framed for some seconds.
+        void paintOverChildren(juce::Graphics& g) override
+        {
+            if (shown.empty() || juce::Time::getMillisecondCounterHiRes() >= shownUntilMs) return;
+            g.setColour(onColour());
+            for (auto* row : rows)
+                if (shown.count(row->key) > 0)
+                    g.drawRoundedRectangle(juce::Rectangle<float>(4.0f, (float)row->top + 1.0f, (float)getWidth() - 8.0f, (float)rowHeight - 2.0f), 5.0f, 2.0f);
+        }
         // A button's volume is its stop's: moved in the voicing row (or by a combination), it shows here at once.
         void timerCallback() override
         {
+            if (!shown.empty())
+            {
+                if (!scrolledToShown)
+                    if (auto* viewport = findParentComponentOfClass<juce::Viewport>())
+                    {
+                        scrolledToShown = true;
+                        for (auto* row : rows)
+                            if (shown.count(row->key) > 0)
+                            {   // the first framed row into view, unless it is seen already
+                                const auto view = viewport->getViewArea();
+                                if (row->top < view.getY() || row->top + rowHeight > view.getBottom())
+                                    viewport->setViewPosition(viewport->getViewPositionX(), juce::jmax(0, row->top - 2 * rowHeight));
+                                break;
+                            }
+                    }
+                if (juce::Time::getMillisecondCounterHiRes() >= shownUntilMs) { shown.clear(); repaint(); }
+            }
             if (!callbacks.buttonVolume) return;
             for (auto* row : rows)
                 if (row->key.startsWith("button|") && !row->volume.isMouseButtonDown(true))
@@ -44355,10 +44613,22 @@ namespace
                 "A click on a folder unfolds the row. Click: the manual.");
             helpButton.onClick = [this] { if (callbacks.help) callbacks.help(); };
             addAndMakeVisible(helpButton);
+            // 0.9.203: what an added folder made (or why it made nothing), under the controls for as long as the frames show
+            if (options.status.isNotEmpty() && juce::Time::getMillisecondCounterHiRes() < options.shownUntilMs)
+            {
+                shown = options.shown;
+                shownUntilMs = options.shownUntilMs;
+                statusLabel.setText(options.status, juce::dontSendNotification);
+                statusLabel.setTooltip(options.status);
+                statusLabel.setColour(juce::Label::textColourId, onColour());
+                statusLabel.setFont(juce::FontOptions(14.0f));
+                statusLabel.setMinimumHorizontalScale(1.0f);
+                addAndMakeVisible(statusLabel);
+            }
             int height = headerHeight + 8;
             for (auto* row : rows) height += rowHeight + (row->unfolded ? row->detailsHeight + 6 + (row->hasOneShot ? 28 : 0) + ((row->assignBoxes.size() + 1) / 2) * 28 : 0);
             if (rows.isEmpty()) height += rowHeight;
-            setSize(juce::jmax(1220, columnsLeft() + perspectives.size() * perspectiveWidth + 24), height + 58);
+            setSize(juce::jmax(1220, columnsLeft() + perspectives.size() * perspectiveWidth + 24), height + 58 + (statusLabel.getText().isNotEmpty() ? 44 : 0));
             startTimerHz(4);
         }
         ~NoiseUnitsContent() override { stopTimer(); }
@@ -44424,6 +44694,7 @@ namespace
             randomBox.setBounds(left + 644, y, 350, 28);
             helpButton.setBounds(getWidth() - 12 - 36, y - 1, 36, 30);
             addFolderButton.setBounds(getWidth() - 12 - 36 - 8 - 120, y - 1, 120, 30);
+            if (statusLabel.getText().isNotEmpty()) statusLabel.setBounds(left, y + 34, getWidth() - 2 * left, 40);   // two lines at the most
         }
         // A folder dropped from the file manager: on a perspective cell of a row = that perspective of the unit;
         // anywhere else = read as new noises.
@@ -44454,6 +44725,10 @@ namespace
         juce::ToggleButton masterBox, followBox, randomBox;
         juce::Slider masterVolume;
         juce::TextButton addFolderButton, helpButton;
+        juce::Label statusLabel;
+        std::set<juce::String> shown;
+        double shownUntilMs = 0.0;
+        bool scrolledToShown = false;
         int perspectiveLeft = 0;
     };
 }
@@ -44485,6 +44760,12 @@ void MainComponent::showNoisesWindow(bool bringToFront)
     options.unfolded = noiseUnitsUnfolded;
     options.assigned = noiseAssignments();
     options.libraryRoot = libraryRootOnThisComputer().getFullPathName();
+    if (juce::Time::getMillisecondCounterHiRes() < noiseRowsShownUntilMs)
+    {
+        options.shown = noiseRowsShown;
+        options.shownUntilMs = noiseRowsShownUntilMs;
+        options.status = noisesWindowStatus;
+    }
     NoiseUnitsContent::Callbacks callbacks;
     callbacks.buttonVolume = [safeThis](const juce::String& key) -> double
     {

@@ -3020,18 +3020,24 @@ static const char* const kManualText_part14 =
     "not tell is put right in [The Noises window](#the-noises-window). Drawknob\n"
     "noises are given to the buttons at random.\n"
     "\n"
+    "What was added is framed in the Noises window, with a line under the table\n"
+    "that says what happened - also when nothing was added, and why. A tremulant's\n"
+    "noise whose folder names no division goes to the first tremulant that has\n"
+    "none; add the folder again for the next tremulant (one recording on several\n"
+    "tremulants sounds once).\n"
+    "\n"
     "### Noises of this organ\n"
     "\n"
     "*Remove* takes every noise out of the configuration. The files stay on the\n"
     "disk.\n"
+    ;
+static const char* const kManualText_part15 =
     "\n"
     "# 9. Messages, the activity log, reporting a problem, licences\n"
     "\n"
     "## 9.1 Messages\n"
     "\n"
     "What the program has to tell after an action - a tree found, folders\n"
-    ;
-static const char* const kManualText_part15 =
     "replaced, what a merge did, what the load left out - no longer interrupts\n"
     "you with a box: the texts are collected quietly under **Messages** in the\n"
     "*About & licences...* window (the entry above the manual), and a button\n"
@@ -3226,14 +3232,14 @@ static const char* const kManualText_part15 =
     "lengths (around A4) are 1.5 times the organ's usual or more gets the voicing's\n"
     "[Release crossfade](#release-crossfade) multiplier. Tremmed ranks and the noise\n"
     "ranks (blower, action) are left out; combinations, wind, displays are ignored.\n"
+    ;
+static const char* const kManualText_part16 =
     "Encrypted sets (.hbw/.hbx) refuse the import.\n"
     "\n"
     "Names: a row is named after its stop folder as it stands on disk, with the\n"
     "definition's perspective prefix cut off (\"Re_Principal32\" becomes\n"
     "\"Principal32\" when \"Re_\" is the Rear prefix; a division mark like \"Ped_\"\n"
     "stays); the Hauptwerk stop name becomes the alias, without its footage (the\n"
-    ;
-static const char* const kManualText_part16 =
     "caption's footage is the sounding one). A configuration whose rows an older\n"
     "import named with the prefix is renamed the same way when it loads, every\n"
     "reference along (voicing, grid, combinations, crescendo, MIDI); a note in\n"
@@ -3428,14 +3434,14 @@ static const char* const kManualText_part16 =
     "gets one back at once. The polyphony measurement judges a driver that hands\n"
     "its blocks over in bursts (ReaRoute behind a program on the Windows sound\n"
     "system) by the cycle of the bursts, heard in its two idle seconds. The kernels: AVX2 (eight frames a step), SSE2 and NEON (four), scalar;\n"
+    ;
+static const char* const kManualText_part17 =
     "the self-test (`--kerneltest`) checks every kernel against the scalar code and\n"
     "prints its speed.\n"
     "\n"
     "## 10.12 RAR archives: how they are read\n"
     "\n"
     "The program keeps its own index of every archive you choose (a walk of the\n"
-    ;
-static const char* const kManualText_part17 =
     "headers, cached under `ArchiveIndex` in the settings folder, keyed by the\n"
     "first volume's size and date; a minute for 18 000 headers on a hard disk,\n"
     "seconds on an SSD): the files with their volumes and pieces. A stored file\n"
@@ -3630,14 +3636,14 @@ static const char* const kManualText_part17 =
     "  (`ORGAN_RETUNE_LAYER_CENTS`). Without the switch every layer keeps its own\n"
     "  tuning.\n"
     "- **The report.** `retune.txt` begins with the number of files that are\n"
+    ;
+static const char* const kManualText_part18 =
     "  written and why; then every stop on a line of its own and under it only the\n"
     "  pipes something is done with, what is done on the same line. The long lists\n"
     "  are in `details.txt`, every measured figure in `files.csv`.\n"
     "- **Without a majority** (two perspectives that differ, or two against two)\n"
     "  the report says so on the pipe's line and which place was taken - read\n"
     "  these in the dry run.\n"
-    ;
-static const char* const kManualText_part18 =
     "- Recordings with a tremulant are left as they are.\n"
     "\n"
     ;

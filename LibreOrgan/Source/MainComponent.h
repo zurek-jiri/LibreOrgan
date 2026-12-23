@@ -296,13 +296,28 @@ private:
     // 0.9.150, temporary: the recorded tremulants of the organ's Hauptwerk definition into the LOADED organ.
     void addTremulantsFromDefinition(const juce::File& odfFile);
     void addTremulantsOfPlan(std::shared_ptr<HauptwerkOdf> odf, std::shared_ptr<HauptwerkOdf::Plan> plan, const juce::File& odfFile);
-    juce::var noisesVarFromFolder(const juce::File& folder, juce::String& summary) const;
+    // undecidedTremulants (0.9.203): a tremulant's noise whose folder names no division gets division -1 - the caller places it.
+    juce::var noisesVarFromFolder(const juce::File& folder, juce::String& summary, bool undecidedTremulants = false) const;
     void addNoisesFromFolder(const juce::File& folder);
+    // 0.9.203: what an added folder made is SHOWN in the Noises window - the rows framed for some seconds, a line that says what happened.
+    std::set<juce::String> noiseRowsShown;
+    double noiseRowsShownUntilMs = 0.0;
+    juce::String noisesWindowStatus;
+    void showNoiseRows(const std::set<juce::String>& keys, const juce::String& status);
     void showNoisesWindow(bool bringToFront = true);   // false: its content rebuilt where it stands (another dialog changed it - the user stays in that one)
     void refreshNoisesWindow();                         // the open window rebuilt; in front only when the user works in it
     juce::StringArray organPerspectiveNames() const;
     std::vector<std::pair<juce::String, juce::StringArray>> noisePerspectiveWords() const;
     static juce::String noisePerspectiveOfName(const std::vector<std::pair<juce::String, juce::StringArray>>& perspectives, const juce::String& name);
+    // 0.9.203: the perspective a noise's folder or file names - the prefixes the loaded organ's own stop folders carry first,
+    // then the pattern prefixes as they are written (the longest), then words; two perspectives equally near = none.
+    struct NoisePerspectiveRules
+    {
+        std::vector<std::pair<juce::String, juce::String>> heads, prefixes;   // label, the prefix in lower case
+        std::vector<std::pair<juce::String, juce::StringArray>> words;
+    };
+    NoisePerspectiveRules noisePerspectiveRules() const;
+    static juce::String noisePerspectiveByRules(const NoisePerspectiveRules& rules, const juce::String& name, int* score = nullptr);
     void settleNoisePerspectives();
     juce::StringArray loadedPerspectiveNames() const;   // 0.9.134: the perspectives that have a route now
     mutable int noiseSoundsOfUnloadedPerspectives = 0;

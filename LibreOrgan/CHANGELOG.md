@@ -12,6 +12,24 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.203] - 2026-12-23
+
+### Fixed
+- **Adding a folder of noises showed nothing.** A tremulant's noise whose folder names no division went to
+  division 0 and its sounds were put into the pedal tremulant's row, which then played the noise twice; no row
+  appeared. Now such a noise goes to the first tremulant that has none (the same folder may be added again for the
+  next one - one recording on several tremulants sounds once), a sound whose place in a row is taken is not added,
+  the rows that got something are framed in the Noises window, and a line under the table says what happened -
+  also when nothing was added, and why.
+- **The perspectives of a noise folder were mixed up.** Reading a folder kept only the letters of every
+  perspective prefix and took the first pattern line that fitted, and the lines hold the prefixes of every organ
+  the computer has seen: `03-difMk2h-...` was taken for Direct, `04-distMk2S-...` for Diffuse. Now the prefixes
+  the loaded organ's own stop folders carry decide first, then the pattern prefixes as they are written (the
+  longest), then words; two perspectives equally near are no answer, and two folders of one noise never get the
+  same perspective.
+- One tremulant never plays two running noises in one perspective (a file saved with such a row is put right at
+  the load).
+
 ## [0.9.202] - 2026-12-23
 
 ### Fixed

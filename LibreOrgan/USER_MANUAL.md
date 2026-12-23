@@ -2988,6 +2988,12 @@ named after its folder) and the division. It is a guess; what the names did
 not tell is put right in [The Noises window](#the-noises-window). Drawknob
 noises are given to the buttons at random.
 
+What was added is framed in the Noises window, with a line under the table
+that says what happened - also when nothing was added, and why. A tremulant's
+noise whose folder names no division goes to the first tremulant that has
+none; add the folder again for the next tremulant (one recording on several
+tremulants sounds once).
+
 ### Noises of this organ
 
 *Remove* takes every noise out of the configuration. The files stay on the

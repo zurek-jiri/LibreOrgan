@@ -9062,7 +9062,54 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   two tremulants run (the mute rule), an import from a RAR (fileHasLoop reads disk files: further recordings in an
   archive are most likely not taken), the folder reading (untouched: its tremulant noise still goes to one
   division), self-test, Linux / macOS. An organ imported before keeps its noise where it was (the user repairs his
-  Leens by hand).
+  Leens by hand). v0.9.202 RELEASED (CI green on all five, five archives; Intel mac "late symbols" not checked).
+  0.9.203 (23 Dec 2026, the same afternoon; he would not import Leens again and tried Noises > Add folder with
+  ruchy\TremulantNoise: "Nejde to! Po přidání Add noise se nic nestane"; then "rozpoznávání perspektiv je blbé. Musí
+  být lepší, aby se perspektivy nemíchaly ... zvuky po přidání folderu se musí nějak objevit v tabulce"; my proposal
+  taken: "ano, udělej. dej na gitHub"). WHAT HAD HAPPENED (his log + settings): the folder names no division -> the
+  noise went to division 0 -> its 5 sounds were put INTO the existing row "tremulant|0" (no new row; the pedal's
+  tremulant then had two sounds a perspective = the noise twice), and their perspectives were wrong: the folder
+  reading kept only the LETTERS of every pattern prefix and took the first line that fitted - his lines hold every
+  organ's prefixes (Direct: "03-difMk22-", "02dif-"; Diffuse: "04-distMk2H-") - "03-difMk2h-..." -> Direct,
+  "04-distMk2S-..." -> Diffuse. NOW: (1) `NoisePerspectiveRules` {heads, prefixes, words} + `noisePerspectiveRules()`
+  + static `noisePerspectiveByRules(rules, name, &score)`: 4000 + length a prefix the loaded organ's OWN stop folders
+  carry (perspectiveHeadsOfEntries over the active tables), 3000 + length a pattern prefix AS WRITTEN (only the
+  organ's perspectives; a prefix of letters / digits alone must end at a word's end), 2500 a word that is the
+  perspective's name or its first three letters, 2000 the letters of one of its pattern prefixes, 1500 / 1000 a word
+  that begins with those; two labels with the same best weight = no answer. Used by noisesVarFromFolder (a folder
+  that names a KIND may give the perspective only by a prefix, score >= 3000: "02-dirMk22-TremulantNoise";
+  `Leaf::perspectiveScore`; sibling folders of one noise never share a perspective - the lower score is cleared; a
+  tremulant's folders are ONE noise for that and for the elimination, whatever their names) and by
+  settleNoisePerspectives (wishes sorted by score; for "keys" and "tremulantRun" a perspective a sister has is not
+  taken again - a button may have several folders a perspective, the free drawknob noises are a pool). (2)
+  `noisesVarFromFolder(folder, summary, undecidedTremulants)`: with the flag a tremulant noise without a division is
+  told as division -1; `addNoisesFromFolder`: it goes to the FIRST division whose tremulant has no row (the same
+  folder may be added again for the next one; all taken -> nothing, said); a sound whose PLACE is taken (kind, edge,
+  ref, division, key [+ the file for a free drawknob noise] and its perspective - a '' one when the place has every
+  perspective of the organ) is not added; `showNoiseRows(keys, status)` -> the Noises window opened / brought forward
+  with those rows framed (orange, 9 s; `Options::shown / shownUntilMs / status`, paintOverChildren, the first framed
+  row scrolled into view by the 4 Hz timer) and `statusLabel` under the controls: "N sound(s) added from X - 1 new
+  row(s) (framed). The tremulant noise names no division: it stands on the tremulant of I. ..." or "Nothing was
+  added from X: every tremulant of the organ has its noise ..." / "its sounds are in the framed row(s) already"
+  (also to the log and the Messages). (3) noiseSpecs: a second tremulantRun sound of the same ref and perspective is
+  left out (logged) - a file saved with the doubled row plays once. Hook acts ORGAN_TEST_NOISE_UNITS
+  "<s>|addfolder|<folder>" and "<s>|division|tremulant|<from>|<to>" (the acts' seconds run ~37 s later than
+  ORGAN_TEST_CLICK_AT's on a Leens load). RUN (a copy of his Leens file with the pedal's Direct doubled on purpose,
+  Direct alone loaded): "1 sound(s) left out - a second running noise"; add -> new row "Tremulant Manual 1", 5
+  perspectives x 2 files in the RIGHT columns (pictured: 03-difMk2h under Diffuse, 04-distMk2S under Distant), add
+  again -> "Tremulant Manual 2", a third time -> "Nothing was added ...: every tremulant of the organ has its noise",
+  the three rows framed; frame + status line pictured. REGRESSION CHECK of the folder reading: 003135\ruchy (Stralsund
+  Demo imported by the hook, ORGAN_TEST_NOISE_FOLDER) by 0.9.202 and the new build: 1872 sounds both; the only
+  difference tahla\dif -> Diffuse (0.9.202 said Direct: the old fault; my FIRST build left it unanswered - the tie of
+  "dif" between Diffuse's own three letters and another organ's prefix letters under Direct - hence the 2500 rule).
+  Kerneltest 0. LESSON: ORGAN_TEST_QUIT during a load CRASHED the 0.9.202 exe once (crash-20261223-145511: access
+  violation on a worker thread right after "Loading cancelled by the user" at the quit; the new build quit in the
+  same situation without one) = quitting in the middle of a load is not safe - NOT looked into; a test of a big
+  organ takes its Seconds from a WARM load or waits for "Compiling the Stop List: done". NOT run: a real mouse (Add
+  folder..., a folder dropped on the window, the Division box of the new row), the perspectives of other sets' noise
+  folders (Stralsund alone compared), setNoiseUnitFolder (untouched), an organ without perspectives, Linux / macOS.
+  His own Leens file is as it was (13:48, five sounds on the pedal): with 0.9.203 he moves the pedal row to I. or
+  adds the folder twice.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
