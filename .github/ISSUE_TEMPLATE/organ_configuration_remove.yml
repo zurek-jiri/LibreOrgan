@@ -50,6 +50,7 @@ body:
         - "kdousov-casparides-organ"
         - "kiedrich-kirchner-organ"
         - "krzeszow-engler-organ"
+        - "leens-hinsz-organ"
         - "stralsund-st-jakobi-kr-wegscheider"
         - "yokota-centennial-g-silbermann"
     validations:
