@@ -9217,6 +9217,13 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   where the left has no principal Quinte there, then - when the left has no chorus reed - the first Oboe of the
   right part. RUN: Litomyšl copy = the 0.9.206 result (none of the three rules had a case there: III. is 5 against
   8 rows, not "very different"); kerneltest 0. THE THREE NEW RULES WERE NOT EXERCISED BY ANY ORGAN - said to him.
+  0.9.208 (23 Dec 2026, his answer: "ano 8 proti 5 je veliký nepoměr! tam mohl jít nasard a oboe doleva. jinak
+  správně!"; LOCAL commit, NOT pushed): `veryDifferent` = the longer part at least THREE rows longer and 2 x longer
+  >= 3 x shorter - 1 (8:5 yes, 7:5 no, 10:7 yes, 12:9 no); the Nasard and the Oboe are both decided by ONE look
+  after the 4' / 2' / 1' flutes (`stillVeryDifferent`), each taken while the left is the shorter (`leftShorter`).
+  RUN on the Litomyšl copy: III. = left Contra Salic 16, Geig. Princip 8, Principal 4, Nazard 2 2/3, Wald Floete 2,
+  Scharf V, Oboe 8 (7) | right Lieb. Gedckt 8, Aeoline 8, Voix celeste 8, Gemshorn 4, Terz, Vox Humana 8 (6); the
+  other divisions and Leens as in 0.9.206; kerneltest 0. The strong-before-soft string rule has still met no case.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

@@ -12,6 +12,12 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.208] - 2026-12-23
+
+### Changed
+- **Stop order:** parts of 8 against 5 rows count as very different (three rows and about one and a half times);
+  the Nasard and the Oboe may then both stand at the left.
+
 ## [0.9.207] - 2026-12-23
 
 ### Changed

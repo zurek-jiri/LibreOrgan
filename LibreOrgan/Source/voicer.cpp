@@ -4748,7 +4748,13 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
         const int leftCols = leftColumnsNow();
         const int l = rowsOf(left.size(), leftCols), r = rowsOf(right.size(), columns - leftCols);
         rightLonger = r > l;
-        return 2 * juce::jmax(l, r) > 3 * juce::jmin(l, r) + 2;
+        // 0.9.208 (the user: "8 proti 5 je veliký nepoměr"): three rows and about one and a half times (7 against 5 is none).
+        return juce::jmax(l, r) - juce::jmin(l, r) >= 3 && 2 * juce::jmax(l, r) >= 3 * juce::jmin(l, r) - 1;
+    };
+    auto leftShorter = [&]
+    {
+        const int leftCols = leftColumnsNow();
+        return rowsOf(left.size(), leftCols) < rowsOf(right.size(), columns - leftCols);
     };
     juce::String balanced;
     if (columns >= 2)
@@ -4763,9 +4769,12 @@ void Voicer::arrangeDivisionByKind(int manual, bool fluesAtBottom)
             if (veryDifferent(rightLonger) && rightLonger && !principalAt(footage)) takeLeft(footage, true);
         // 0.9.207 (the user): still very different - a Nasard where the chorus has no Quinte 2 2/3' (1 1/3'), and
         // an Oboe where the division has no chorus reed.
+        // Both may go when the parts are still very different after the flutes above (the user on Litomyšl's III.,
+        // 5 against 8: "tam mohl jít nasard a oboe doleva") - each while the left is the shorter.
+        const bool stillVeryDifferent = veryDifferent(rightLonger) && rightLonger;
         for (const int footage : { 19, 31 })
-            if (veryDifferent(rightLonger) && rightLonger && !principalAt(footage)) takeLeft(footage, true);
-        if (veryDifferent(rightLonger) && rightLonger)
+            if (stillVeryDifferent && leftShorter() && !principalAt(footage)) takeLeft(footage, true);
+        if (stillVeryDifferent && leftShorter())
         {
             bool chorusReedThere = false;
             for (const auto& item : left) chorusReedThere = chorusReedThere || item.kind == StopKinds::chorusReed;
