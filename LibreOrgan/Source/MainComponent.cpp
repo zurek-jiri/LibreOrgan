@@ -91,6 +91,47 @@ namespace
         std::shared_ptr<Function> function;
     };
 
+    // 0.9.204 A JOB'S THREAD ENDS BEFORE THE JOB'S OWN DATA GOES (the crash of 23 Dec 2026: the program was quit while
+    // an organ loaded - StartupFolderLoader::run read `jobs[index].folder` of a vector already destroyed, an access
+    // violation in juce::String). A job is a juce::ThreadWithProgressWindow with data of its own; when it is
+    // destroyed the DERIVED part goes first - its vectors, strings, functions - and only then JUCE's base destructor
+    // stops the thread (and KILLS it after its timeout). So every job of ours stops its thread itself, in its own
+    // destructor's first line, waiting as long as it takes; and at the end of the program every job that still
+    // runs is told to stop and waited for before anything it may use is closed.
+    struct JobThreads
+    {
+        static std::set<juce::Thread*>& all() { static std::set<juce::Thread*> jobs; return jobs; }
+        static std::mutex& lock() { static std::mutex mutex; return mutex; }
+        // A member of every job: the job is known while it lives.
+        struct Known
+        {
+            explicit Known(juce::Thread& t) : thread(t) { const std::lock_guard<std::mutex> guard(lock()); all().insert(&thread); }
+            ~Known() { const std::lock_guard<std::mutex> guard(lock()); all().erase(&thread); }
+            juce::Thread& thread;
+        };
+        static void endBeforeItsDataGoes(juce::Thread& thread)
+        {
+            if (!thread.isThreadRunning()) return;
+            thread.signalThreadShouldExit();
+            thread.stopThread(-1);   // never JUCE's timed stop: that one kills the thread in the middle of its work
+        }
+        // The program ends. False (and their names) when a job did not end within the time.
+        static bool endAllForQuit(int timeoutMs, juce::String& stillRunning)
+        {
+            std::vector<juce::Thread*> jobs;
+            { const std::lock_guard<std::mutex> guard(lock()); jobs.assign(all().begin(), all().end()); }
+            for (auto* job : jobs) job->signalThreadShouldExit();
+            const double deadline = juce::Time::getMillisecondCounterHiRes() + (double)timeoutMs;
+            bool ended = true;
+            for (auto* job : jobs)
+            {
+                const int left = juce::jmax(1, juce::roundToInt(deadline - juce::Time::getMillisecondCounterHiRes()));
+                if (job->isThreadRunning() && !job->waitForThreadToExit(left)) { ended = false; stillRunning << (stillRunning.isEmpty() ? "" : ", ") << job->getThreadName(); }
+            }
+            return ended;
+        }
+    };
+
     // A popup menu at the mouse that takes its interface size from 'scaleFrom'
     // (a component of a scaled window; without it the menu would be unscaled,
     // with the component alone it would open below the whole component).
@@ -4113,6 +4154,23 @@ MainComponent::~MainComponent()
     midiMonitorWindow.reset();
     midiPanelWindow.reset();
     midiListWindow.reset();
+    // 0.9.204 (the program quit while an organ loaded and crashed: the loader's thread went on reading while the
+    // loader's own data and, later, this window's were destroyed): every job that still runs - a load, a search for
+    // the sample folders, a definition being read, an archive being indexed or unpacked, a retune - is told to stop
+    // and WAITED FOR here, before anything is closed. A load stops at its next stop folder.
+    bool jobsLeftRunning = false;
+    {
+        const bool loading = activeFolderLoader != nullptr && activeFolderLoader->isThreadRunning();
+        if (loading) engine.cancelLoading();
+        const double started = juce::Time::getMillisecondCounterHiRes();
+        juce::String stillRunning;
+        jobsLeftRunning = !JobThreads::endAllForQuit(180000, stillRunning);
+        const int waited = juce::roundToInt(juce::Time::getMillisecondCounterHiRes() - started);
+        if (jobsLeftRunning) CrashHandler::note("Quit: a job did not end within 180 s (" + stillRunning + ") - the program ends without tidying up after it");
+        else if (loading || waited > 200) CrashHandler::note("Quit: " + juce::String(loading ? "the load in progress was stopped" : "the job in progress was ended") + " and waited for (" + juce::String(waited) + " ms)");
+        if (!jobsLeftRunning) { activeFolderLoader.reset(); activeMerger.reset(); }
+        OrganCatalogContent::stopLooksForALoad();   // the catalog's look for the samples reads the lists of locations: it ends at its next organ
+    }
     for (int i = 0; i < 1200 && noisesLoading.load(); ++i) juce::Thread::sleep(50);   // 0.9.127: the noises' loading thread uses the engine
     for (int i = 0; i < 1200 && recordingLoadsRunning.load() > 0; ++i) juce::Thread::sleep(50);   // 0.9.150: so does a recording's samples being read in place
     if (deviceListListener != nullptr)
@@ -4167,6 +4225,9 @@ MainComponent::~MainComponent()
         voicer->saveState(voicerStateFile);
     saveMemories();
     saveSettingsNow();
+    // 0.9.204: a job that would not end still works on what would be destroyed next - the cards are closed and the
+    // settings saved; the process ends here and the system takes the rest.
+    if (jobsLeftRunning) std::_Exit(0);
 }
 
 void MainComponent::prepareToPlay(int /*samplesPerBlockExpected*/, double sampleRate)
@@ -15435,6 +15496,8 @@ public:
     {
         setStatusMessage("Initializing...");
     }
+    ~MergerThread() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+    JobThreads::Known known { *this };
 
     void run() override
     {
@@ -18589,6 +18652,8 @@ void MainComponent::importHauptwerkOdf(const juce::File& odfFile, bool mergeInto
     {
         ParseJob(const juce::File& f, SamplerEngine& e, juce::Component* over)
             : juce::ThreadWithProgressWindow("Reading " + f.getFileName(), true, true, 10000, "Cancel", over), file(f), engine(e) {}
+        ~ParseJob() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         void run() override
         {
             setStatusMessage("Reading the Hauptwerk organ definition...");
@@ -19554,6 +19619,8 @@ void MainComponent::startRetune(bool write)
             : juce::ThreadWithProgressWindow(juce::String(o.perspectives ? "Perspectives of every pipe to one pitch" : "Retuning the sample folders")
                     + (o.write ? "" : " - dry run, no file is touched"), true, true, 60000, "Cancel", over),
               engine(e), plan(std::move(p)), options(std::move(o)) {}
+        ~Job() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         void run() override
         {
             setStatusMessage("Reading the files ...");
@@ -20888,6 +20955,8 @@ void MainComponent::resolveAndApplyPortableConfiguration(juce::var configuration
         {
             show("Searching for the sample folders ...", "Looking at the disks ...");
         }
+        ~SearchJob() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         // Always three SHORT lines (the 0.8.181 rule: the AlertWindow balances the line lengths of the whole
         // text, a long line or a padding line made the others wrap and the window flicker); the third line
         // counts the trees found.
@@ -21881,6 +21950,8 @@ public:
     {
         setStatusMessage("Scanning folders...");
     }
+    ~DivisionFolderLoader() override { engine.cancelLoading(); JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+    JobThreads::Known known { *this };
     void run() override
     {
         CrashHandler::note((append ? "Adding folder tree to division " : "Loading division ")
@@ -21941,6 +22012,15 @@ public:
     {
         setStatusMessage("Preparing sample folders...");
     }
+    // 0.9.204: destroyed while its thread loads (the program quit in the middle of a load) - the load is told to stop
+    // and the thread waited for BEFORE the jobs, the status lines and the functions below go; run() used them after.
+    ~StartupFolderLoader() override
+    {
+        if (isThreadRunning()) { CrashHandler::note("Loader: let go of while its thread still loads - the load is stopped and waited for"); engine.cancelLoading(); }
+        JobThreads::endBeforeItsDataGoes(*this);
+        engine.setLoadStatusCallback(nullptr);
+    }
+    JobThreads::Known known { *this };
     std::vector<Phase> phases;   // set by the owner before launchThread()
     juce::String progressLine, workLine;   // the two lines of the status (#79)
     // The third line: the reading speed from the disk, every 5 s (0.8.205). Its placeholder is as long as
@@ -23078,6 +23158,8 @@ void MainComponent::startUnpack(const juce::Array<juce::File>& archives, const j
         UnpackJob(const juce::Array<juce::File>& a, const juce::File& d, juce::Component* over)
             : juce::ThreadWithProgressWindow(a.size() == 1 ? "Unpacking " + a.getFirst().getFileName() : "Unpacking " + juce::String(a.size()) + " archives",
                 true, true, 10000, "Cancel", over), archives(a), destination(d) {}
+        ~UnpackJob() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         void run() override
         {
             const int count = archives.size();
@@ -25709,6 +25791,8 @@ void MainComponent::indexArchivesThen(const std::vector<juce::File>& archives, s
     {
         IndexJob(const std::vector<juce::File>& a, juce::Component* over)
             : juce::ThreadWithProgressWindow("Reading the archives", false, true, 10000, "Cancel", over), archives(a) {}
+        ~IndexJob() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         void run() override
         {
             // 0.9.125 (the user: "když je reading the archives, nelze udělat CANCEL! Musí se dát udělat"):
@@ -26449,6 +26533,8 @@ void MainComponent::gateTreeJoinsThen(std::vector<std::unique_ptr<TreeJoinPlan>>
     {
         GateJob(std::shared_ptr<std::vector<std::unique_ptr<TreeJoinPlan>>> p, size_t total, juce::Component* over)
             : juce::ThreadWithProgressWindow("Comparing the tuning of the new folders with the loaded stops", true, false, 10000, {}, over), plans(std::move(p)), count(total) {}
+        ~GateJob() override { JobThreads::endBeforeItsDataGoes(*this); }   // 0.9.204
+        JobThreads::Known known { *this };
         void run() override
         {
             size_t done = 0;

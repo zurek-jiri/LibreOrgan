@@ -12,6 +12,18 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.204] - 2026-12-23
+
+### Fixed
+- **The program could crash when it was quit while an organ loaded.** The loading job's own data (its list of
+  folder trees, its status lines) was destroyed first and its thread stopped only afterwards - the thread went on
+  reading what was gone (an access violation; it could also happen at a shutdown of the computer or Cmd+Q on a
+  Mac in the middle of a load). Now a quit first tells every job that still runs to stop - a load, the search for
+  the sample folders, a definition being read, an archive being indexed or unpacked, a retune - and waits for it
+  before anything is closed; a load stops at its next stop folder. Every such job also ends its thread before its
+  own data goes, wherever it is let go of; none is killed in the middle of its work any more (the timed stop of
+  10-60 s did that). The samples of a load stopped by the quit are left to the system, like the loaded organ's.
+
 ## [0.9.203] - 2026-12-23
 
 ### Fixed

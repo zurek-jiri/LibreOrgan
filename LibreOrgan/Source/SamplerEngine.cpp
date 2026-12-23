@@ -9674,6 +9674,11 @@ SamplerEngine::~SamplerEngine()
         CrashHandler::note("Quit: the samples of " + juce::String(stops.size() + removedStops.size()) + " stop(s) are left to the system - nothing is freed one by one");
     stops.clearQuick(false);
     removedStops.clearQuick(false);
+    // 0.9.204: the same for a load that was stopped by the quit before its commit - its stops are not freed one by one either.
+    {
+        const std::lock_guard<std::mutex> lk(impl->pendingMutex);
+        for (auto& pending : impl->pendingDivisions) if (pending != nullptr) pending->stops.clearQuick(false);
+    }
     impl.reset();
 }
 

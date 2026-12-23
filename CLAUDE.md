@@ -9110,6 +9110,37 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   folders (Stralsund alone compared), setNoiseUnitFolder (untouched), an organ without perspectives, Linux / macOS.
   His own Leens file is as it was (13:48, five sounds on the pedal): with 0.9.203 he moves the pedal row to I. or
   adds the folder twice.
+  0.9.204 (23 Dec 2026, his order on that crash: "najdi chybu spadnutí programu během načítání a oprav ji. V programu
+  nesmí být žádný nebezpečný bug!"; LOCAL commit, NOT pushed - he did not say GitHub for this one): REPRODUCED with
+  the current build (a copy of his Leens file, Direct alone, ORGAN_TEST_QUIT at 10 s = in the middle of the load: 1
+  crash in 5 quits between 10 and 20 s) and the stack NAMED: juce::String::lastIndexOfChar <- StartupFolderLoader::run
+  (MainComponent.cpp, `jobs[index].folder.getFileName()` right after engine.loadManualFolder returned) <- the thread's
+  entry. THE CAUSE: a job is a juce::ThreadWithProgressWindow with data of its own; when it is destroyed (here:
+  ~MainComponent's member `activeFolderLoader`, the program quit by ORGAN_TEST_QUIT - in real use a shutdown of the
+  computer, Cmd+Q, "Shut down PC") the DERIVED part goes first - jobs, status lines, std::functions - and only then
+  JUCE's base destructor calls stopThread(timeout) (which KILLS the thread after 10-60 s); the thread, still inside
+  the load, read the destroyed vector. In the code since the loader exists; every job class had it. NOW: `JobThreads`
+  (anonymous namespace at the top of MainComponent.cpp): `Known` (a member of every job: a registry of the jobs
+  alive), `endBeforeItsDataGoes(thread)` = signalThreadShouldExit + stopThread(-1) in the FIRST line of every job's
+  destructor (MergerThread, ParseJob, the retune's Job, SearchJob, DivisionFolderLoader, StartupFolderLoader [+
+  engine.cancelLoading, the load status callback cleared], UnpackJob, IndexJob, GateJob), `endAllForQuit(timeout,
+  names)`; ~MainComponent, right after the MIDI hardware's "not ready": engine.cancelLoading() when a load runs,
+  every job told to stop and waited for (180 s at most; log "Quit: the load in progress was stopped and waited for
+  (N ms)"), activeFolderLoader / activeMerger reset there, the catalog's look threads stopped
+  (OrganCatalogContent::stopLooksForALoad); a job that would not end -> the cards are closed, the settings saved
+  and the destructor ends with std::_Exit(0) (nothing is destroyed under a live thread). ~SamplerEngine leaves the
+  stops of an uncommitted load (pendingDivisions) to the system like the loaded organ's (0.9.160). RULES: a class
+  derived from juce::Thread / ThreadWithProgressWindow that has members its run() uses ENDS ITS THREAD IN ITS OWN
+  DESTRUCTOR (JobThreads::endBeforeItsDataGoes + a `JobThreads::Known known { *this };` member) - never rely on the
+  base destructor, never a timed stopThread; and a named stack comes from reproducing with the CURRENT build (the
+  PDB of an older exe is overwritten by the next build: the 0.9.202 crash file had addresses alone). RUN: 12 quits
+  between 8 and 18 s of the same load: 0 crash files, "stopped and waited for (55-361 ms)" each; a whole load + a
+  normal quit; kerneltest 0. NOT run: a quit during the search for the sample folders, a definition's parse, an
+  archive index, an unpack, the retune, the stop merger (the same two lines in each, none exercised); the
+  180 s / _Exit path; a real shutdown of Windows; Linux / macOS (not compiled). Left as it is, read: the detached
+  threads (noises loading and a recording read in place are waited for by flags in ~MainComponent; the memory count
+  of a merge touches the engine only in its first line; the engine's own threads are waited for in ~SamplerEngine).
+  The two crash files of 23 Dec in his CrashLogs (145511, 153639) are from my test runs.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
