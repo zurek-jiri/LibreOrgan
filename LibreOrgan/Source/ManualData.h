@@ -1328,12 +1328,12 @@ static const char* const kManualText_part6 =
     "perspective again, a perspective's module goes to its default and every route\n"
     "of it follows it again (the fx button turns grey). *Set for all perspectives*\n"
     "in a module's header of a perspective's dialog copies that module to every\n"
-    "other perspective - never to the auxiliary.\n"
+    "other perspective, the noises' own too - never to the auxiliary.\n"
     "\n"
     "### LINKED\n"
     "\n"
-    "A route's modules follow the **perspective** while their *LINKED* button is\n"
-    "orange: the sliders show the perspective's values and are locked - set the\n"
+    "A route's modules (all but the [Volume](#volume)) follow the **perspective**\n"
+    "while their *LINKED* button is orange: the sliders show the perspective's values and are locked - set the\n"
     "perspective once and every division plays it. Press *LINKED* and it goes\n"
     "grey: the values are the route's own from now on; press it again and the\n"
     "perspective's come back. New routes are born linked. The perspective's dialog\n"
@@ -1367,9 +1367,20 @@ static const char* const kManualText_part6 =
     "\n"
     "### Volume\n"
     "\n"
-    "The route's level, -30 to +6 dB; the far left is silence (the perspective\n"
-    "off, its voices saved). *Division volume* above it is the level of the whole\n"
-    "division, every perspective of it - a division's own, never a perspective's.\n"
+    "Three volumes add up, and none of them is ever copied over another:\n"
+    "\n"
+    "- **Division volume** - the level of the whole division: every perspective\n"
+    "  of it, its auxiliary and its noises. The balance of the divisions belongs\n"
+    "  here; a Hauptwerk organ definition's levels of the divisions are put here.\n"
+    "- **Volume** of a perspective, -30 to +6 dB (the far left is silence): every\n"
+    "  division of the perspective moves together, their balance stays.\n"
+    "- **Own volume** of a division in one perspective (a route's dialog), 0 dB by\n"
+    "  default: on top of the two above, for the rare division that needs another\n"
+    "  level in one perspective alone. It has no LINKED button; *Reset* puts it\n"
+    "  back to 0 dB.\n"
+    "\n"
+    "*Set for all perspectives* gives the perspective's Volume to the others; the\n"
+    "divisions' own volumes stay.\n"
     "\n"
     "### Channel separation\n"
     "\n"
@@ -1403,6 +1414,8 @@ static const char* const kManualText_part6 =
     "with. **One rate for every device**: the samples are loaded at 48 kHz, so\n"
     "give every device 48 kHz and the same buffer size; a device at another rate\n"
     "gets its pipes resampled on the way, at a small cost and a step below the\n"
+    ;
+static const char* const kManualText_part7 =
     "quality of the resampling on load.\n"
     "\n"
     "### Plug-ins in the chain\n"
@@ -1414,8 +1427,6 @@ static const char* const kManualText_part6 =
     "and *Equalizer*. A plug-in belongs to the **perspective**: it works on every\n"
     "route of it, an instance for each, all with the one setting you make.\n"
     "\n"
-    ;
-static const char* const kManualText_part7 =
     "Its card has the **ON / OFF** switch (OFF, the sound passes untouched and the\n"
     "setting is kept), *Open editor* - the plug-in's own window, always a window\n"
     "of its own - and *Remove*; the line under them says on how many routes it\n"
@@ -1605,6 +1616,8 @@ static const char* const kManualText_part7 =
     "bass couplers and **Unison Off**. Ticked couplers appear on the division's\n"
     "coupler rail in the main window, shown like stops (\"II/I 16'\" = division II\n"
     "pulled over keyboard I at 16'); they are registration (combinations,\n"
+    ;
+static const char* const kManualText_part8 =
     "crescendo, MIDI). **Unison Off** silences the division's own pitch; its\n"
     "couplers still work. **Kammerton** (\"I Kammerton\") makes a keyboard play its own\n"
     "division two semitones lower as well - the chamber pitch some organs offer\n"
@@ -1616,8 +1629,6 @@ static const char* const kManualText_part7 =
     "The coupler grid under the division header is a cell grid like the stop\n"
     "grid: every button the same size, each keeps its cell, free cells stay free.\n"
     "Right-click the grid for its menu (*Enter arrange mode*, *Couplers...*, the\n"
-    ;
-static const char* const kManualText_part8 =
     "manual), or hold a coupler three seconds: the free cells appear dashed (a\n"
     "spare row too), drag a coupler into a free cell or onto another coupler to\n"
     "swap the two; a click outside ends the arranging.\n"
@@ -1807,6 +1818,8 @@ static const char* const kManualText_part8 =
     "next place; a click on a waiting place skips it. On the card: *In a row*\n"
     "with - and + (counted by columns: *In a column*), the arrow counts by rows\n"
     "or by columns, *+ Learn more*; pull the card's right edge, bottom edge or\n"
+    ;
+static const char* const kManualText_part9 =
     "corner and its switches are laid out to that shape; the red cross of a\n"
     "switch removes it, the cross in a heading the\n"
     "card; a switch is dragged to another place or card, or onto the free console,\n"
@@ -1818,8 +1831,6 @@ static const char* const kManualText_part8 =
     "  the shape), then move them one after another; the card's edges and corner\n"
     "  are pulled the same way. Each shows its message and follows your hand at once;\n"
     "  click one to say what it moves: the crescendo, a swell, the master, a\n"
-    ;
-static const char* const kManualText_part9 =
     "  slider of the top row, a division's volume, tremulant or wind - or\n"
     "  nothing. *Inverse* is for a pedal that sends its highest value when\n"
     "  closed. A card is drawn as knobs or as faders (the heading's box).\n"
@@ -2009,6 +2020,8 @@ static const char* const kManualText_part9 =
     "  whole periods, loudness matched, the release's decay laid out to the\n"
     "  source's duration. The attack still speaks at the resampled speed.\n"
     "- **Pitch shift + time stretch**: the same copy, the attack (downwards) and\n"
+    ;
+static const char* const kManualText_part10 =
     "  the release stretched back towards the source's duration. Large shifts\n"
     "  downwards can fray the attack: lower the attack stretch or use the plain\n"
     "  pitch shift for such a stop.\n"
@@ -2020,8 +2033,6 @@ static const char* const kManualText_part9 =
     "the build (a dark track filling orange). The settings of the methods are\n"
     "their own options in [Filled pipes](#7-filled-pipes) of the reference; the per-stop\n"
     "*Formants* is in the voicing row.\n"
-    ;
-static const char* const kManualText_part10 =
     "\n"
     "## 7.3 The cache\n"
     "\n"
@@ -2211,6 +2222,8 @@ static const char* const kManualText_part10 =
     "\n"
     "### Sustain fade-out on key release\n"
     "\n"
+    ;
+static const char* const kManualText_part11 =
     "How long the sounding pipe fades when its key goes up and the release takes\n"
     "over (default 110 ms). Set for the sounding c1; pipes below it get 1.25 times\n"
     "as much per octave (138 ms on the small c, 172 on the C of an 8' rank, 215\n"
@@ -2222,8 +2235,6 @@ static const char* const kManualText_part10 =
     "the fade-out. The two together shape the join between the note and its\n"
     "release.\n"
     "\n"
-    ;
-static const char* const kManualText_part11 =
     "### Release sample volume\n"
     "\n"
     "All release samples, -20 to +10 dB (default 0); \"-inf\" silences them.\n"
@@ -2413,6 +2424,8 @@ static const char* const kManualText_part11 =
     "pitch lies further than this from its pipe's attack is not believed: it is\n"
     "tuned like the attack.\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "### Release tuned to its attack by\n"
     "\n"
     "Where the smpl chunks of a release and of the attack that sounded disagree,\n"
@@ -2424,8 +2437,6 @@ static const char* const kManualText_part11 =
     "the change. Travels with the organ.\n"
     "\n"
     "### Pipe detune\n"
-    ;
-static const char* const kManualText_part12 =
     "\n"
     "The share of every pipe's detune that is played (0-400 %, 100 % = as it is):\n"
     "the scatter recorded in its sample around the tuning of its rank, and the\n"
@@ -2615,6 +2626,8 @@ static const char* const kManualText_part12 =
     "### Combinations hold the noise buttons\n"
     "\n"
     "On by default: the buttons of noises (zimbelstern, birds, bell) are stored\n"
+    ;
+static const char* const kManualText_part13 =
     "and switched like stops. Off: a combination leaves them alone. The blower is\n"
     "never part of a combination ([How a combination works](#how-a-combination-works)).\n"
     "\n"
@@ -2626,8 +2639,6 @@ static const char* const kManualText_part12 =
     "\n"
     "On by default. Off: a combination leaves the tremulants alone.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Combinations hold the voicing of the stops\n"
     "\n"
     "Off by default: a combination switches on and off, as on an organ. On: it\n"
@@ -2817,6 +2828,8 @@ static const char* const kManualText_part13 =
     "### Stops and sample folders\n"
     "\n"
     "The folder trees of this division and *Stop building...*, which opens the\n"
+    ;
+static const char* const kManualText_part14 =
     "Stop List.\n"
     "\n"
     "### Shown in window\n"
@@ -2828,8 +2841,6 @@ static const char* const kManualText_part13 =
     "\n"
     "The division's own name beside its numeral (\"I. Hauptwerk\"); empty = the\n"
     "numeral alone. The same field stands beside the numeral in the Divisions\n"
-    ;
-static const char* const kManualText_part14 =
     "dialog, and a double-click on the name in the division header edits it.\n"
     "\n"
     "### MIDI keyboard device\n"
@@ -3019,6 +3030,8 @@ static const char* const kManualText_part14 =
     "The level of all noises against the pipes (-30 to +12 dB), on top of the level\n"
     "the definition gives each of them. Travels with the organ.\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "### Key noises follow the couplers\n"
     "\n"
     "Off (default): a key's noise is heard once, on the keyboard that is played.\n"
@@ -3030,8 +3043,6 @@ static const char* const kManualText_part14 =
     "does.\n"
     "\n"
     "### Noises of a folder\n"
-    ;
-static const char* const kManualText_part15 =
     "\n"
     "Without a definition: reads a folder of noises by the names of its folders -\n"
     "the perspective, the moment (atk / rel, on / off, down / up, pull / push), the\n"
@@ -3221,6 +3232,8 @@ static const char* const kManualText_part15 =
     "pipes, their pitch, footage, tuning and loops come from the folders. What\n"
     "follows is how that arrangement is read.\n"
     "\n"
+    ;
+static const char* const kManualText_part16 =
     "What the definition gives: the keyboards in their order (the pedal first)\n"
     "with their key ranges - a division of ours is a keyboard, and every Hauptwerk\n"
     "division a keyboard's keys reach through the definition's switches joins it\n"
@@ -3232,8 +3245,6 @@ static const char* const kManualText_part15 =
     "folder prefixes learned into the patterns); the compass of every stop from\n"
     "its own rows (keys outside switched off in the voicing, no fills); the\n"
     "per-pipe levels, split in three - the median of a division's perspective\n"
-    ;
-static const char* const kManualText_part16 =
     "becomes the route volume, the median of the rest the stop volume, the\n"
     "remainder the per-key voicing; the tremulant rate (the middle of its range);\n"
     "the couplers the definition has that exist in our catalog, and only those\n"
@@ -3423,6 +3434,8 @@ static const char* const kManualText_part16 =
     "per device callback on the driver's buffer, on the route's own channels only.\n"
     "The log line names the route, the stage and the lanes that rendered without a\n"
     "scratch buffer; the counters reset after a render gap, a device start or a\n"
+    ;
+static const char* const kManualText_part17 =
     "mute. It costs a few microseconds per period; a 15-route organ at idle pays\n"
     "about 7 % of a 512-sample period for it.\n"
     "\n"
@@ -3434,8 +3447,6 @@ static const char* const kManualText_part16 =
     "merges their scratch buffers and mixes. The IR convolution of a route runs as\n"
     "a pool task posted by the last route of its group and joined by the first\n"
     "route of the next block, so it takes render time but never piles up on the\n"
-    ;
-static const char* const kManualText_part17 =
     "audio thread. The workers wake ahead of every period (the cadence is known)\n"
     "and the device thread takes no more voices at the tail of a job when the\n"
     "lanes still at work would finish them sooner. The workers and the control\n"
@@ -3625,6 +3636,8 @@ static const char* const kManualText_part17 =
     "  cut out of the held tone by a steep band-pass 1.2 semitones wide that\n"
     "  shifts no phase, and each is measured by its period (the band compared with\n"
     "  itself many periods later). The harmonics taken are the ones the program\n"
+    ;
+static const char* const kManualText_part18 =
     "  finds sounding: from\n"
     "  the lowest harmonic of the pipe's pitch that really sounds upwards, up to\n"
     "  eight steady ones; their mean is the result, a harmonic beside which\n"
@@ -3636,8 +3649,6 @@ static const char* const kManualText_part17 =
     "  the resynthesised files) by itself. A deep pipe measured by its fundamental\n"
     "  alone is moved only when it stands off by more than that can tell.\n"
     "- **The limit** is a quarter of a cent\n"
-    ;
-static const char* const kManualText_part18 =
     "  (`ORGAN_RETUNE_PERSPECTIVE_CENTS=<cents>` in the environment for another).\n"
     "- **The smpl chunk by the sound.** Where the chunk of a pipe stands a quarter\n"
     "  of a cent or more from its sound (`ORGAN_RETUNE_CHUNK_CENTS`), it is set by the\n"

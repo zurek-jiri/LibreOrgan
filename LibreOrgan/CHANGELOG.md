@@ -12,6 +12,27 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.211] - 2026-12-23
+
+### Fixed
+- **The perspective's Volume flattened the divisions.** An organ made from a Hauptwerk organ definition carried the
+  level of every division in every perspective as that route's volume, all marked LINKED; the first touch of the
+  perspective's Volume (or *Set for all perspectives*, or *Reset*) then gave every division the pedal's value and
+  the balance of the divisions was gone. Now three volumes add up and none is copied over another:
+  **Division volume** (the balance of the divisions; every perspective, the auxiliary and the noises of the
+  division), the **perspective's Volume** (every division of it together) and a division's **own volume** in one
+  perspective (0 dB by default, relative to the perspective's; no LINKED button). The import puts the definition's
+  division levels into Division volume, what a perspective has in common into its Volume, and only the rest into
+  the own volume. A file of an older version is converted when it is loaded - every division plays in every
+  perspective exactly what it played; its auxiliary and noises' own routes follow the division's volume from now on.
+  Files written by this version stay readable by the older ones.
+- *Set for all perspectives* reaches the noises' own perspective too (the auxiliary alone is left out).
+- A route marked LINKED whose channel separation or equalizer differs from its perspective's is set apart at the
+  load instead of being overwritten at the perspective's next change.
+
+### Added
+- `--hauptwerk` prints the definition's level of every division in every perspective.
+
 ## [0.9.210] - 2026-12-23
 
 ### Added

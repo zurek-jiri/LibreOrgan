@@ -536,12 +536,14 @@ private:
                 owner.setRouteEffectLinked(manual, perspective, m, h->linkedButton.getToggleState());
                 refresh();
             };
-        h->linkedButton.setVisible(manual >= 0 && !divisionVolume);
+        // 0.9.211: no LINKED for the Volume - a division's own volume in a perspective is RELATIVE to the perspective's
+        // (0 dB = it plays at the perspective's volume), so there is nothing the perspective's slider could overwrite.
+        h->linkedButton.setVisible(manual >= 0 && !divisionVolume && m != Module::Volume);
         h->addChildComponent(h->linkedButton);
         h->onButton.setVisible(!divisionVolume);
         if (!divisionVolume) setupSwitch(h->onButton, m, moduleName + " (card)");
         h->addChildComponent(h->onButton);
-        h->openButton.setVisible(manual < 0);
+        h->openButton.setVisible(manual < 0 && m != Module::Volume);
         h->openButton.getProperties().set("manualChapter", "LINKED");
         h->openButton.onClick = [this, m]
         {
@@ -578,6 +580,8 @@ private:
         h->addChildComponent(h->allButton);
         // 0.9.90: Reset - a route's module LINKED again (the division volume: 0 dB), a perspective's module to its default.
         h->resetButton.setTooltip(divisionVolume ? "The division volume back to 0 dB"
+            : m == Module::Volume ? (manual >= 0 ? "This division's own volume in this perspective back to 0 dB - it plays at the perspective's volume"
+                                                 : "The perspective's volume back to 0 dB (the divisions' own volumes stay)")
             : manual >= 0 ? "This module LINKED to the perspective again (the route's own values are dropped)" : "This module to its default; every route of the perspective follows it again");
         h->resetButton.getProperties().set("manualChapter", "Effects");
         h->resetButton.getProperties().set("testName", "Reset " + moduleName);
@@ -702,7 +706,7 @@ private:
             auto* p = new DivisionVolumePanel();
             panels.add(p); divisionPanel = p;
             p->header = makeHeader(*p, "Division volume", Module::Volume, true);
-            p->header->info.setText("the level of the whole division (every perspective of it) - a division's own, never a perspective's", juce::dontSendNotification);
+            p->header->info.setText("the level of the whole division in every perspective, its auxiliary and its noises - the balance of the divisions is set here", juce::dontSendNotification);
             p->label.setText("Division volume", juce::dontSendNotification);
             p->addAndMakeVisible(p->label);
             setupSlider(p->slider, owner, -60.0, 12.0, 0.1, " dB", 0.0, "slider:division:" + juce::String(manual) + ":volume", "Volume");
@@ -721,16 +725,33 @@ private:
             auto* p = new VolumePanel();
             panels.add(p); volumePanel = p;
             p->header = makeHeader(*p, "Volume", Module::Volume, false);
-            p->label.setText("Volume", juce::dontSendNotification);
+            // 0.9.211 THE THREE VOLUMES: Division volume (above) + the perspective's Volume + this division's OWN volume
+            // in the perspective, which is relative (0 dB = exactly the perspective's volume). They add up; none of
+            // them is ever copied over another.
+            p->label.setText(manual >= 0 ? "Own volume" : "Volume", juce::dontSendNotification);
             p->addAndMakeVisible(p->label);
-            setupSlider(p->slider, owner, -31.0, 6.0, 0.1, " dB", 0.0, midiTarget("volume"), "Volume");
-            p->slider.textFromValueFunction = [](double value) { return value < -30.5 ? juce::String("-inf") : juce::String(value, 1); };
-            p->slider.setTooltip("The level of this " + juce::String(manual >= 0 ? "route" : "perspective") + " (-30 to +6 dB; the far left is silence). Right-click: MIDI learn.");
+            if (manual >= 0)
+            {
+                setupSlider(p->slider, owner, -24.0, 12.0, 0.1, " dB", 0.0, midiTarget("volume"), "Volume");
+                p->slider.setTooltip("This division's own volume in this perspective, on top of the perspective's Volume and of the Division volume "
+                    "(-24 to +12 dB). At 0 dB the division plays at the perspective's volume. The balance of the divisions belongs to Division volume.");
+            }
+            else
+            {
+                setupSlider(p->slider, owner, -31.0, 6.0, 0.1, " dB", 0.0, midiTarget("volume"), "Volume");
+                p->slider.textFromValueFunction = [](double value) { return value < -30.5 ? juce::String("-inf") : juce::String(value, 1); };
+                p->slider.setTooltip("The level of this perspective (-30 to +6 dB; the far left is silence): every division of it moves together, "
+                    "the balance of the divisions (Division volume) stays. Right-click: MIDI learn.");
+            }
             p->slider.onValueChange = [this]
             {
                 auto db = (float)volumePanel->slider.getValue();
-                if (db > -31.0f && db < -30.0f) { db = db < -30.5f ? -31.0f : -30.0f; volumePanel->slider.setValue(db, juce::dontSendNotification); }
-                if (manual >= 0) routeConfig().volumeDb = db; else perspectiveConfig().volumeDb = db;
+                if (manual >= 0) routeConfig().volumeDb = db;
+                else
+                {
+                    if (db > -31.0f && db < -30.0f) { db = db < -30.5f ? -31.0f : -30.0f; volumePanel->slider.setValue(db, juce::dontSendNotification); }
+                    perspectiveConfig().volumeDb = db;
+                }
                 changed(Module::Volume);
             };
             p->addAndMakeVisible(p->slider);
@@ -1164,7 +1185,33 @@ private:
         if (divisionPanel != nullptr && !divisionPanel->slider.isMouseButtonDown())
             divisionPanel->slider.setValue(owner.manualConfigs[(size_t)manual].divisionVolumeDb, juce::dontSendNotification);
         if (!volumePanel->slider.isMouseButtonDown()) volumePanel->slider.setValue(volumeDb(), juce::dontSendNotification);
-        lockFor(Module::Volume, volumePanel->header, { &volumePanel->slider });
+        {   // 0.9.211: the Volume has no LINKED - its header says what the three volumes add up to
+            auto* h = volumePanel->header;
+            showSwitch(h->onButton, Module::Volume);
+            auto dB = [](float value) { return value < -30.5f ? juce::String("silent") : (value >= 0.0f ? "+" : "") + juce::String(value, 1) + " dB"; };
+            juce::String text;
+            if (manual >= 0)
+                text = "on top of the perspective's volume (" + dB(perspectiveConfig().volumeDb) + ") and the Division volume ("
+                    + dB(owner.manualConfigs[(size_t)manual].divisionVolumeDb) + ")";
+            else
+            {
+                static const juce::String names[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+                juce::StringArray own;
+                for (int m = 0; m <= owner.manualCount && m < SamplerEngine::maxManuals; ++m)
+                    for (const auto& name : owner.engine.getPerspectivesForManual(m))
+                        if (name.equalsIgnoreCase(perspective))
+                        {
+                            const auto& routes = owner.manualConfigs[(size_t)m].perspectiveAudio;
+                            const auto found = routes.find(MainComponent::perspectiveRouteKey(m, name));
+                            if (found != routes.end() && std::abs(found->second.volumeDb) >= 0.05f) own.add(names[juce::jlimit(0, 7, m)] + " " + dB(found->second.volumeDb));
+                        }
+                text = own.isEmpty() ? juce::String("moves every division together") : "moves every division; own: " + own.joinIntoString(", ");
+                h->info.setTooltip("The perspective's volume moves every division of it together - the balance of the divisions (Division volume) stays."
+                    + (own.isEmpty() ? juce::String() : " Divisions with a volume of their own in this perspective: " + own.joinIntoString(", ") + "."));
+            }
+            if (h->info.getText() != text) h->info.setText(text, juce::dontSendNotification);
+            volumePanel->slider.setEnabled(true);
+        }
         if (!separationPanel->slider.isMouseButtonDown()) separationPanel->slider.setValue(separation() * 100.0, juce::dontSendNotification);
         lockFor(Module::Separation, separationPanel->header, { &separationPanel->slider });
         refreshEqRows();

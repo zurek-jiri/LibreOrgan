@@ -263,7 +263,8 @@ private:
     bool isNoiseButtonName(const juce::String& name) const;       // one of the noises' buttons (the Stop List marks its row "Noise")
     juce::DynamicObject* noiseUnitObject(const juce::String& key, bool create);
     float noiseUnitGain(const juce::String& key, const juce::String& perspective) const;
-    int setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told);   // 0.9.197
+    int setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told,
+                                     const std::map<int, float>& divisionDb = {});   // 0.9.197; 0.9.211: a noise outside every route of the definition still passes its division's volume
     void applyNoiseGains();
     void noiseButtonVolumesCheck();
     double noiseButtonVolumesSeen = -1.0;
@@ -807,6 +808,21 @@ private:
     static void copyEffectModule(const PerspectiveEffects& p, ManualConfig::PerspectiveAudioConfig& c, EffectModule m);
     static bool effectModuleAgrees(const PerspectiveEffects& p, const ManualConfig::PerspectiveAudioConfig& c, EffectModule m);
     static const char* effectModuleName(EffectModule m);
+    // 0.9.211 THE THREE VOLUMES. What a division plays in a perspective = Division volume (the divisions' balance,
+    // every perspective, the auxiliary and the noises of the division too) + the perspective's Volume (every
+    // division of it together) + the route's OWN volume, which is RELATIVE to its perspective (0 dB by default):
+    // PerspectiveAudioConfig::volumeDb holds that relative value from this version on, and its linkedVolume flag
+    // stays true for good - nothing is copied over anything, so nothing can flatten the divisions.
+    float routeVolumeForEngine(int manual, const juce::String& perspective) const;   // the perspective's + the route's own; under -90 = silent
+    struct VolumeSplit
+    {
+        std::map<int, float> division;                               // per division: its level (the middle one of its perspectives)
+        std::map<std::string, float> perspective;                    // per perspective (lower case): what is common to its divisions beyond that
+        std::map<std::pair<int, std::string>, float> own;            // the rest, per route (nought when under 0.05 dB)
+    };
+    static VolumeSplit splitRouteVolumes(const std::map<std::pair<int, std::string>, float>& levels);
+    juce::String volumeSplitText(const VolumeSplit& split) const;
+    void applyAllRouteVolumes();                                     // every route's volume told to the engine anew
     void showEffectsDialog(const juce::String& perspective, int manual);                        // manual -1 = the perspective's own dialog
     std::unique_ptr<juce::DialogWindow> effectsWindow;                                         // one at a time (modeless)
     // 0.9.90 (the user: "all fx must be switchable off = everything default; right-click reset, and a reset button in the

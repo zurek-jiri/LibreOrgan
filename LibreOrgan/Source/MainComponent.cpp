@@ -2915,6 +2915,34 @@ MainComponent::MainComponent()
                         : parts[3] == "distribution" ? EffectModule::Distribution : EffectModule::Ir;
                     o.setEffectModuleForAllPerspectives(parts[2], module);
                 }
+                else if (act == "volume")   // 0.9.211 "<s>|volume|<division or -1 = the perspective>|<perspective>|<dB>": the Volume as its slider of the Effects dialog sets it
+                {
+                    const int manual = parts[2].getIntValue();
+                    const float db = parts[4].getFloatValue();
+                    if (manual < 0) { o.effectsOfPerspective(parts[3]).volumeDb = db; o.perspectiveEffectChanged(parts[3], EffectModule::Volume); }
+                    else if (manual < SamplerEngine::maxManuals)
+                    {
+                        o.manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, parts[3])].volumeDb = db;
+                        o.applyRouteEffect(manual, parts[3], EffectModule::Volume);
+                        o.saveSettings();
+                    }
+                }
+                else if (act == "volumes")   // 0.9.211 "<s>|volumes|0": the three volumes of every route and what the engine gets for it
+                {
+                    static const juce::String divisionNames[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+                    juce::StringArray lines;
+                    for (int manual = 0; manual <= o.manualCount && manual < SamplerEngine::maxManuals; ++manual)
+                        for (const auto& perspective : o.engine.getPerspectivesForManual(manual))
+                        {
+                            const auto& routes = o.manualConfigs[(size_t)manual].perspectiveAudio;
+                            const auto found = routes.find(perspectiveRouteKey(manual, perspective));
+                            lines.add(divisionNames[juce::jlimit(0, 7, manual)] + " " + perspective + ": division " + juce::String(o.manualConfigs[(size_t)manual].divisionVolumeDb, 2)
+                                + " + perspective " + juce::String(o.effectsOfPerspective(perspective).volumeDb, 2) + " + own " + juce::String(found != routes.end() ? found->second.volumeDb : 0.0f, 2)
+                                + " -> route " + juce::String(o.routeVolumeForEngine(manual, perspective), 2) + ", in all "
+                                + juce::String(o.manualConfigs[(size_t)manual].divisionVolumeDb + o.routeVolumeForEngine(manual, perspective), 2) + " dB");
+                        }
+                    CrashHandler::note("ORGAN_TEST_TREMMED volumes: " + lines.joinIntoString(" | "));
+                }
                 else if (act == "dist")   // 0.9.177 "<s>|dist|<division or -1 = the perspective>|<perspective>|<mode 0 by key, 1 by key and stop, 2 by speaker load>|<1 on, 0 off>": the Pipe distribution as its panel sets it
                 {
                     const int manual = parts[2].getIntValue();
@@ -5916,7 +5944,7 @@ void MainComponent::closeHiddenRoutes()
                     entry = ManualConfig::PerspectiveAudioConfig();
                     entry.audioDeviceStateXml = deviceState;
                     engine.setPerspectiveOutputChannels(manual, perspective, entry.outputChannels);
-                    engine.setPerspectiveVolumeDb(manual, perspective, entry.volumeDb);
+                    engine.setPerspectiveVolumeDb(manual, perspective, routeVolumeForEngine(manual, perspective));
                     engine.setPerspectiveChannelSeparation(manual, perspective, entry.channelSeparation);
                     applyPerspectiveReverb(manual, perspective);
                 }
@@ -6068,7 +6096,7 @@ void MainComponent::buildPerspectiveAudioRoute(int manual, const juce::String& p
             installAudioTypeInterceptor(*route->selector, manual, perspective);
             route->selector->addMouseListener(this, true);
             engine.setPerspectiveOutputChannels(manual, perspective, config.outputChannels);
-            engine.setPerspectiveVolumeDb(manual, perspective, config.volumeDb);
+            engine.setPerspectiveVolumeDb(manual, perspective, routeVolumeForEngine(manual, perspective));
             engine.setPerspectiveChannelSeparation(manual, perspective, config.channelSeparation);
             perspectiveAudioRoutes[key] = std::move(route);
             applyPerspectiveReverb(manual, perspective);
@@ -6252,9 +6280,8 @@ void MainComponent::applyEffectsToAllPerspectives(int sourceManual, const juce::
             target.reverbIrPath = source.reverbIrPath;
             target.reverbWet = source.reverbWet;
             target.reverbTone = source.reverbTone;
-            target.volumeDb = source.volumeDb;
-            target.channelSeparation = source.channelSeparation;
-            engine.setPerspectiveVolumeDb(manual, perspective, target.volumeDb);
+            target.channelSeparation = source.channelSeparation;   // 0.9.211: never the volume - a route's own is relative to its perspective's
+            engine.setPerspectiveVolumeDb(manual, perspective, routeVolumeForEngine(manual, perspective));
             engine.setPerspectiveChannelSeparation(manual, perspective, target.channelSeparation);
             applyPerspectiveReverb(manual, perspective);
         }
@@ -7283,16 +7310,95 @@ void MainComponent::copyEffectModule(const PerspectiveEffects& p, ManualConfig::
     effectSwitchOf(c.on, m) = effectSwitchOf(const_cast<ManualConfig::EffectSwitches&>(p.on), m);
     switch (m)
     {
-        case EffectModule::Volume: c.volumeDb = p.volumeDb; break;
+        case EffectModule::Volume: break;   // 0.9.211: the route's own volume is relative to its perspective's - nothing of the perspective is ever copied over it
         case EffectModule::Separation: c.channelSeparation = p.channelSeparation; break;
         case EffectModule::Eq: c.eq = p.eq; break;
         case EffectModule::Distribution: c.distribution = p.distribution; break;
         default: c.reverbIrPath = p.reverbIrPath; c.reverbWet = p.reverbWet; c.reverbTone = p.reverbTone; break;
     }
 }
+
+// 0.9.211 THE THREE VOLUMES (see the header). What the engine gets for a route: its perspective's volume plus its own
+// relative one. The bottom of the perspective's slider (-31 dB) and of the route's own (under -90 dB) is silence.
+float MainComponent::routeVolumeForEngine(int manual, const juce::String& perspective) const
+{
+    if (manual < 0 || manual >= SamplerEngine::maxManuals) return 0.0f;
+    float ofPerspective = 0.0f, own = 0.0f;
+    if (const auto found = perspectiveEffects.find(perspective.toLowerCase().toStdString()); found != perspectiveEffects.end()) ofPerspective = found->second.volumeDb;
+    const auto& routes = manualConfigs[(size_t)manual].perspectiveAudio;
+    if (const auto found = routes.find(perspectiveRouteKey(manual, perspective)); found != routes.end()) own = found->second.volumeDb;
+    if (ofPerspective < -30.5f || own < -90.0f) return -200.0f;
+    return ofPerspective + own;
+}
+
+void MainComponent::applyAllRouteVolumes()
+{
+    for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
+        for (const auto& entry : manualConfigs[(size_t)manual].perspectiveAudio)
+        {
+            const auto name = juce::String(entry.first).fromFirstOccurrenceOf("|", false, false);
+            if (name.isNotEmpty()) engine.setPerspectiveVolumeDb(manual, name, routeVolumeForEngine(manual, name));
+        }
+}
+
+// The levels of the routes (division x perspective) told apart: a division's level = the middle one of its
+// perspectives; a perspective's = the middle of what its divisions have beyond that; the rest is the route's own.
+// The same arithmetic for a definition's levels at an import and for a file of an older version at its load.
+MainComponent::VolumeSplit MainComponent::splitRouteVolumes(const std::map<std::pair<int, std::string>, float>& levels)
+{
+    auto middleOf = [](std::vector<float> values)
+    {
+        if (values.empty()) return 0.0f;
+        std::sort(values.begin(), values.end());
+        return values.size() % 2 == 1 ? values[values.size() / 2] : 0.5f * (values[values.size() / 2 - 1] + values[values.size() / 2]);
+    };
+    VolumeSplit split;
+    std::map<int, std::vector<float>> ofDivision;
+    for (const auto& [key, db] : levels) ofDivision[key.first].push_back(db);
+    for (const auto& [division, values] : ofDivision) split.division[division] = middleOf(values);
+    std::map<std::string, std::vector<float>> ofPerspective;
+    for (const auto& [key, db] : levels) ofPerspective[key.second];
+    // Division volume holds the BALANCE of the divisions alone (the user: "relativní hlasitost divizí napříč
+    // perspektivami"): their levels against the middle division's, which stays at 0 dB; the level they have in
+    // common is the perspective's. Else an organ recorded 6 dB hot would get +6 dB on every division - and on its
+    // auxiliary and its noises, which pass the Division volume too.
+    {
+        std::vector<float> all;
+        for (const auto& [division, db] : split.division) all.push_back(db);
+        std::sort(all.begin(), all.end());
+        const float common = all.empty() ? 0.0f : all[all.size() / 2];
+        for (auto& [division, db] : split.division) db -= common;
+    }
+    for (auto& [division, db] : split.division) db = std::abs(db) < 0.05f ? 0.0f : juce::jlimit(-60.0f, 12.0f, db);
+    for (const auto& [key, db] : levels) ofPerspective[key.second].push_back(db - split.division[key.first]);
+    for (const auto& [name, values] : ofPerspective)
+    {
+        const float middle = middleOf(values);
+        split.perspective[name] = std::abs(middle) < 0.05f ? 0.0f : middle;
+    }
+    for (const auto& [key, db] : levels)
+    {
+        const float rest = db - split.division[key.first] - split.perspective[key.second];
+        split.own[key] = std::abs(rest) < 0.05f ? 0.0f : rest;
+    }
+    return split;
+}
+
+juce::String MainComponent::volumeSplitText(const VolumeSplit& split) const
+{
+    static const juce::String divisionNames[8]{ "P.", "I.", "II.", "III.", "IV.", "V.", "VI.", "VII." };
+    auto dB = [](float value) { return (value >= 0.0f ? "+" : "") + juce::String(value, 1); };
+    juce::StringArray divisions, perspectives, own;
+    for (const auto& [division, db] : split.division) divisions.add(divisionNames[juce::jlimit(0, 7, division)] + " " + dB(db));
+    for (const auto& [name, db] : split.perspective) perspectives.add(juce::String(name) + " " + dB(db));
+    for (const auto& [key, db] : split.own)
+        if (std::abs(db) >= 0.05f) own.add(divisionNames[juce::jlimit(0, 7, key.first)] + " " + juce::String(key.second) + " " + dB(db));
+    return "Division volume " + divisions.joinIntoString(", ") + " dB; perspectives " + perspectives.joinIntoString(", ") + " dB; "
+        + (own.isEmpty() ? juce::String("no route with a volume of its own") : "own volume of " + own.joinIntoString(", ") + " dB");
+}
 // 0.9.150 (the user: "nemáme ve Fx tlačítko set for all perspectives u jednotlivých modulů ... auxiliary by set for all
 // nemělo zasáhnout nikdy"): one module of a perspective - its values and its ON / OFF - copied to every other
-// perspective of the organ (never the auxiliary, never the noises' own route); each of them hands it on to its linked
+// perspective of the organ, the noises' own too (never the auxiliary); each of them hands it on to its linked
 // routes as if it had been set there. Returns the perspectives it was set for.
 juce::StringArray MainComponent::setEffectModuleForAllPerspectives(const juce::String& perspective, EffectModule module)
 {
@@ -7300,8 +7406,8 @@ juce::StringArray MainComponent::setEffectModuleForAllPerspectives(const juce::S
     juce::StringArray names;
     for (int manual = 0; manual <= juce::jmin(manualCount, SamplerEngine::maxManuals - 1); ++manual)
         for (const auto& name : engine.getPerspectivesForManual(manual))
-            if (!name.equalsIgnoreCase(perspective) && !name.equalsIgnoreCase(SamplerEngine::auxiliaryPerspectiveName())
-                && !name.equalsIgnoreCase(SamplerEngine::noisesPerspectiveName())) names.addIfNotAlreadyThere(name, true);
+            if (!name.equalsIgnoreCase(perspective) && !name.equalsIgnoreCase(SamplerEngine::auxiliaryPerspectiveName()))
+                names.addIfNotAlreadyThere(name, true);   // 0.9.211: the noises' own perspective takes it too (the user: the auxiliary alone is left out)
     for (const auto& name : names)
     {
         auto& target = effectsOfPerspective(name);
@@ -7328,7 +7434,7 @@ bool MainComponent::effectModuleAgrees(const PerspectiveEffects& p, const Manual
     if (effectSwitchOf(const_cast<ManualConfig::EffectSwitches&>(p.on), m) != effectSwitchOf(const_cast<ManualConfig::EffectSwitches&>(c.on), m)) return false;
     switch (m)
     {
-        case EffectModule::Volume: return std::abs(p.volumeDb - c.volumeDb) < 0.01f;
+        case EffectModule::Volume: return true;   // 0.9.211: a route's own volume is relative - it never "differs" from its perspective's
         case EffectModule::Separation: return std::abs(p.channelSeparation - c.channelSeparation) < 0.001f;
         case EffectModule::Eq: return p.eq == c.eq;
         case EffectModule::Distribution: return p.distribution == c.distribution;
@@ -7368,7 +7474,7 @@ void MainComponent::applyRouteEffect(int manual, const juce::String& perspective
     const auto& c = found->second;
     switch (module)
     {
-        case EffectModule::Volume: engine.setPerspectiveVolumeDb(manual, perspective, c.volumeDb); break;
+        case EffectModule::Volume: engine.setPerspectiveVolumeDb(manual, perspective, routeVolumeForEngine(manual, perspective)); break;
         case EffectModule::Separation: engine.setPerspectiveChannelSeparation(manual, perspective, c.channelSeparation); break;
         case EffectModule::Eq: engine.setPerspectiveEq(manual, perspective, c.eq); break;
         case EffectModule::Distribution: break;   // 0.9.177: its mode goes with the switches below
@@ -7386,6 +7492,12 @@ void MainComponent::perspectiveEffectChanged(const juce::String& perspective, Ef
         {
             if (!name.equalsIgnoreCase(perspective)) continue;
             auto& c = manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, name)];
+            if (module == EffectModule::Volume)
+            {   // 0.9.211: the perspective's volume moves every division of it together; each keeps its own relative volume
+                if (!effectModuleAgrees(p, c, module)) copyEffectModule(p, c, module);   // the ON / OFF switch alone
+                applyRouteEffect(manual, name, module);
+                continue;
+            }
             if (!linkedFlagOf(c, module)) continue;
             if (effectModuleAgrees(p, c, module)) continue;
             copyEffectModule(p, c, module);
@@ -7409,6 +7521,7 @@ void MainComponent::setRouteEffectLinked(int manual, const juce::String& perspec
 {
     if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
     auto& c = manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, perspective)];
+    if (module == EffectModule::Volume) return;   // 0.9.211: no LINKED for the volume - the route's own is relative to its perspective's
     bool& flag = linkedFlagOf(c, module);
     if (flag == linked) return;
     flag = linked;
@@ -7427,6 +7540,7 @@ void MainComponent::unlinkRouteEffect(int manual, const juce::String& perspectiv
     if (manual < 0 || manual >= SamplerEngine::maxManuals) return;
     const auto found = manualConfigs[(size_t)manual].perspectiveAudio.find(perspectiveRouteKey(manual, perspective));
     if (found == manualConfigs[(size_t)manual].perspectiveAudio.end()) return;
+    if (module == EffectModule::Volume) return;   // 0.9.211
     bool& flag = linkedFlagOf(found->second, module);
     if (!flag) return;
     flag = false;
@@ -7437,6 +7551,17 @@ void MainComponent::resetEffectModule(const juce::String& perspective, int manua
 {
     if (manual >= 0)
     {
+        if (module == EffectModule::Volume)
+        {   // 0.9.211: the route's own volume back to nought - it plays at its perspective's volume
+            if (manual >= SamplerEngine::maxManuals) return;
+            auto& c = manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, perspective)];
+            c.volumeDb = 0.0f;
+            c.on.volume = effectsOfPerspective(perspective).on.volume;
+            applyRouteEffect(manual, perspective, module);
+            CrashHandler::note("Effects: Volume of " + effectsDivisionName(manual) + " " + perspective + " reset - no volume of its own, it plays at its perspective's");
+            saveSettings();
+            return;
+        }
         // The route's module follows the perspective again (its own values are dropped).
         setRouteEffectLinked(manual, perspective, module, true);
         return;
@@ -10326,8 +10451,12 @@ juce::var MainComponent::routingToVar()
             if (found != config.perspectiveAudio.end())
             {
                 const auto& c = found->second;
-                effectsIntoObject(*item, c.volumeDb, c.channelSeparation, c.reverbIrPath, c.reverbWet, c.reverbTone, eqToVar(c.eq));
-                item->setProperty("linkedVolume", c.linkedVolume); item->setProperty("linkedSeparation", c.linkedSeparation);
+                // 0.9.211: "volumeDb" = what the route plays (as before), "volumeTrimDb" = its own volume against its perspective's
+                const auto ofPerspective = perspectiveEffects.find(perspective.toLowerCase().toStdString());
+                effectsIntoObject(*item, c.volumeDb < -90.0f ? -31.0f : (ofPerspective != perspectiveEffects.end() ? ofPerspective->second.volumeDb : 0.0f) + c.volumeDb,
+                                  c.channelSeparation, c.reverbIrPath, c.reverbWet, c.reverbTone, eqToVar(c.eq));
+                item->setProperty("volumeTrimDb", c.volumeDb);
+                item->setProperty("linkedVolume", std::abs(c.volumeDb) < 0.05f); item->setProperty("linkedSeparation", c.linkedSeparation);
                 item->setProperty("linkedEq", c.linkedEq); item->setProperty("linkedIr", c.linkedIr);
                 item->setProperty("distribution", c.distribution); item->setProperty("linkedDistribution", c.linkedDistribution);   // 0.9.177
                 item->setProperty("effectsOff", effectsOffText(c.on));
@@ -10419,6 +10548,11 @@ void MainComponent::applyRouting(const juce::var& data, bool withEffects, const 
                 effectsFromVar(*entry, c.volumeDb, c.channelSeparation, c.reverbIrPath, c.reverbWet, c.reverbTone);
                 c.eq = eqFromVar(entry->getProperty("eq", juce::var()));
                 c.linkedVolume = (bool)entry->getProperty("linkedVolume", true); c.linkedSeparation = (bool)entry->getProperty("linkedSeparation", true);
+                // 0.9.211: the route's own volume against its perspective's. A routing file of this version names it;
+                // an older one names what the route played - kept apart (linkedVolume false) until the perspectives'
+                // volumes of the file are read below, then taken against them.
+                if (entry->hasProperty("volumeTrimDb")) { c.volumeDb = (float)(double)entry->getProperty("volumeTrimDb", 0.0); c.linkedVolume = true; }
+                else if (c.linkedVolume) c.volumeDb = 0.0f;
                 c.linkedEq = (bool)entry->getProperty("linkedEq", true); c.linkedIr = (bool)entry->getProperty("linkedIr", true);
                 c.distribution = juce::jlimit(0, 2, (int)entry->getProperty("distribution", 0));
                 c.linkedDistribution = (bool)entry->getProperty("linkedDistribution", true);
@@ -10445,6 +10579,14 @@ void MainComponent::applyRouting(const juce::var& data, bool withEffects, const 
                 p.distribution = juce::jlimit(0, 2, (int)item.getProperty("distribution", 0));   // 0.9.177
                 p.on.distribution = !(bool)item.getProperty("distributionOff", false);
             }
+        for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)   // 0.9.211: an older routing file's "what the route played" (see above)
+            for (auto& route : manualConfigs[(size_t)manual].perspectiveAudio)
+                if (!route.second.linkedVolume)
+                {
+                    const auto found = perspectiveEffects.find(juce::String(route.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString());
+                    route.second.volumeDb = route.second.volumeDb < -30.5f ? -120.0f : route.second.volumeDb - (found != perspectiveEffects.end() ? found->second.volumeDb : 0.0f);
+                    route.second.linkedVolume = true;
+                }
         for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual)
             for (const auto& perspective : engine.getPerspectivesForManual(manual))
                 for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir, EffectModule::Distribution })
@@ -19410,17 +19552,69 @@ void MainComponent::applyHauptwerkVoicing(std::shared_ptr<HauptwerkOdf> odf, con
                 ++voicedStops;
             }
         }
-        // The route volumes, into the division's audio settings (saved with the configuration).
-        for (const auto& [key, db] : routeDb)
+        // 0.9.211 THE THREE VOLUMES (the user: "division volume se musí právě importovat z Hauptwerk ODF"): the levels
+        // of the definition (routeDb: what every division must play in every perspective) are told apart - a
+        // division's level goes to its DIVISION VOLUME, what a perspective has in common beyond that to the
+        // perspective's volume, and only the rest (most often nothing) stays the route's own volume. Until this
+        // version everything went into the route alone, and the perspective's slider then flattened the divisions.
+        // A definition MERGED into a loaded organ leaves the Division volumes as they are: its routes play their
+        // levels through the perspective's volume (a perspective new to the organ) and their own.
         {
-            const auto& [manual, perspective] = key;
-            if (manual < 0 || manual >= SamplerEngine::maxManuals) continue;
-            manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, perspective)].volumeDb = db;
-            engine.setPerspectiveVolumeDb(manual, perspective, db);
-            routeVolumesSet.add((manual == 0 ? juce::String("P.") : romanNumeral(manual) + ".") + " / " + perspective + " " + juce::String(db, 1) + " dB");
+            std::map<std::pair<int, std::string>, float> levels;
+            for (const auto& [key, db] : routeDb)
+                if (key.first >= 0 && key.first < SamplerEngine::maxManuals) levels[{ key.first, key.second.toLowerCase().toStdString() }] = db;
+            const bool merged = !saveIntoPackage;
+            VolumeSplit split;
+            if (!merged)
+            {
+                split = splitRouteVolumes(levels);
+                for (const auto& [division, db] : split.division)
+                {
+                    manualConfigs[(size_t)division].divisionVolumeDb = juce::jlimit(-60.0f, 12.0f, db);
+                    engine.setManualDivisionGain(division, juce::Decibels::decibelsToGain(manualConfigs[(size_t)division].divisionVolumeDb));
+                }
+                for (const auto& [name, db] : split.perspective) effectsOfPerspective(juce::String(name)).volumeDb = db;
+            }
+            else
+            {
+                std::map<std::string, std::vector<float>> beyond;   // per perspective: its divisions' levels beyond their Division volume
+                for (const auto& [key, db] : levels)
+                {
+                    split.division[key.first] = manualConfigs[(size_t)key.first].divisionVolumeDb;
+                    beyond[key.second].push_back(db - split.division[key.first]);
+                }
+                for (auto& [name, values] : beyond)
+                {
+                    bool newToTheOrgan = true;   // every route of this perspective is the definition's
+                    for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual)
+                        for (const auto& perspective : engine.getPerspectivesForManual(manual))
+                            if (perspective.toLowerCase().toStdString() == name && levels.count({ manual, name }) == 0) newToTheOrgan = false;
+                    if (newToTheOrgan) effectsOfPerspective(juce::String(name)).volumeDb = medianOf(values);
+                    split.perspective[name] = effectsOfPerspective(juce::String(name)).volumeDb;
+                }
+                for (const auto& [key, db] : levels)
+                {
+                    const float rest = db - split.division[key.first] - split.perspective[key.second];
+                    split.own[key] = std::abs(rest) < 0.05f ? 0.0f : rest;
+                }
+            }
+            for (const auto& [key, db] : routeDb)
+            {
+                const auto& [manual, perspective] = key;
+                if (manual < 0 || manual >= SamplerEngine::maxManuals) continue;
+                auto& route = manualConfigs[(size_t)manual].perspectiveAudio[perspectiveRouteKey(manual, perspective)];
+                route.volumeDb = split.own[{ manual, perspective.toLowerCase().toStdString() }];
+                route.linkedVolume = true;
+            }
+            applyAllRouteVolumes();
+            routeVolumesSet.add(volumeSplitText(split));
         }
-        // 0.9.197: the noises' levels of the definition, against those route volumes (each noise plays through one)
-        if (setNoiseLevelsFromDefinition(routeDb, noiseLevelsSet) > 0)
+        // 0.9.197: the noises' levels of the definition, against what their route plays (each noise plays through one);
+        // 0.9.211: a noise that plays through no route of the definition (the noises' own perspective) still passes
+        // its division's volume.
+        std::map<int, float> divisionDbNow;
+        for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual) divisionDbNow[manual] = manualConfigs[(size_t)manual].divisionVolumeDb;
+        if (setNoiseLevelsFromDefinition(routeDb, noiseLevelsSet, divisionDbNow) > 0)
             CrashHandler::note("Hauptwerk import: the noises' levels of the definition set as each noise's volume per perspective (less its route's volume) - " + noiseLevelsSet);
     }
     // The compass of every stop (0.8.128): the keys the definition's StopRank
@@ -32420,10 +32614,120 @@ void MainComponent::loadSettings()
                 if (!present)
                 {
                     const auto& p = perspectiveEffects[lower];
-                    for (const auto module : { EffectModule::Volume, EffectModule::Separation, EffectModule::Eq, EffectModule::Ir })
+                    for (const auto module : { EffectModule::Separation, EffectModule::Eq, EffectModule::Ir })
                         if (linkedFlagOf(c, module) && !effectModuleAgrees(p, c, module)) { linkedFlagOf(c, module) = false; ++unlinked; }
                 }
             }
+        // 0.9.211: a route marked LINKED whose separation or equalizer differs from its perspective's is set apart
+        // whatever the file's block says (a block that did not name the perspective left such routes linked, and the
+        // first touch of the perspective's control then overwrote them).
+        if (present)
+            for (int i = 0; i < SamplerEngine::maxManuals; ++i)
+                for (auto& entry : manualConfigs[(size_t)i].perspectiveAudio)
+                {
+                    const auto found = perspectiveEffects.find(juce::String(entry.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString());
+                    if (found == perspectiveEffects.end()) continue;
+                    for (const auto module : { EffectModule::Separation, EffectModule::Eq })
+                        if (linkedFlagOf(entry.second, module) && !effectModuleAgrees(found->second, entry.second, module)) { linkedFlagOf(entry.second, module) = false; ++unlinked; }
+                }
+        // 0.9.211 THE THREE VOLUMES. A file of this version carries "volumeTrimDb" on its routes (the route's own
+        // volume against its perspective's). A file of an older version carries what each route PLAYS in "volumeDb":
+        // where the divisions of a perspective differ there, those levels are told apart - the divisions' balance
+        // into Division volume, what a perspective has in common into its volume, the rest stays the route's own -
+        // so that every division in every perspective plays exactly what it played. The auxiliary and the noises'
+        // own routes keep their value against their perspective's and follow their division's volume from now on.
+        {
+            std::map<std::pair<int, std::string>, float> ownInFile;
+            if (const auto* divisions = parsed.getProperty("manualKeyboards", juce::var()).getArray())
+                for (int i = 0; i < divisions->size() && i < SamplerEngine::maxManuals; ++i)
+                    if (const auto* routes = divisions->getReference(i).getProperty("perspectiveAudio", juce::var()).getArray())
+                        for (const auto& route : *routes)
+                            if (route.isObject() && route.hasProperty("volumeTrimDb"))
+                            {
+                                auto name = route.getProperty("name", "default").toString();
+                                if (name.equalsIgnoreCase("misc.")) name = "default";
+                                ownInFile[{ i, name.toLowerCase().toStdString() }] = (float)(double)route.getProperty("volumeTrimDb", 0.0);
+                            }
+            auto special = [](const juce::String& name)
+            {
+                return name.equalsIgnoreCase(SamplerEngine::auxiliaryPerspectiveName()) || name.equalsIgnoreCase(SamplerEngine::noisesPerspectiveName());
+            };
+            if (!ownInFile.empty())
+            {
+                // a perspective the block does not name was given its first route's "volumeDb" above - that is what
+                // the route PLAYS; the perspective's own volume is that less the route's own
+                std::set<std::string> named;
+                if (present)
+                    for (const auto& item : *block.getArray())
+                        if (item.isObject()) named.insert(item.getProperty("name", "default").toString().toLowerCase().toStdString());
+                std::set<std::string> settled;
+                for (int i = 0; i < SamplerEngine::maxManuals; ++i)
+                    for (const auto& entry : manualConfigs[(size_t)i].perspectiveAudio)
+                    {
+                        const auto lower = juce::String(entry.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString();
+                        const auto found = ownInFile.find({ i, lower });
+                        if (found == ownInFile.end() || named.count(lower) != 0 || settled.count(lower) != 0 || entry.second.volumeDb < -30.5f) continue;
+                        perspectiveEffects[lower].volumeDb = entry.second.volumeDb - found->second;
+                        settled.insert(lower);
+                    }
+                for (int i = 0; i < SamplerEngine::maxManuals; ++i)
+                    for (auto& entry : manualConfigs[(size_t)i].perspectiveAudio)
+                    {
+                        const auto lower = juce::String(entry.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString();
+                        const auto found = ownInFile.find({ i, lower });
+                        if (found != ownInFile.end()) { entry.second.volumeDb = found->second; continue; }
+                        // a route without the key among routes that have it (an older organ merged into this one):
+                        // what it played, against its perspective's volume
+                        const auto ofPerspective = perspectiveEffects.find(lower);
+                        const float own = entry.second.volumeDb < -30.5f ? -120.0f
+                            : entry.second.volumeDb - (ofPerspective != perspectiveEffects.end() ? ofPerspective->second.volumeDb : 0.0f);
+                        entry.second.volumeDb = std::abs(own) < 0.05f ? 0.0f : own;
+                    }
+            }
+            else
+            {
+                std::map<std::pair<int, std::string>, float> played;   // the ordinary routes of the divisions in use
+                for (int i = 0; i <= manualCount && i < SamplerEngine::maxManuals; ++i)
+                    for (const auto& entry : manualConfigs[(size_t)i].perspectiveAudio)
+                    {
+                        const auto name = juce::String(entry.first).fromFirstOccurrenceOf("|", false, false);
+                        if (name.isNotEmpty() && !special(name) && entry.second.volumeDb >= -30.5f)   // a route at the bottom of its slider was silent: it stays so
+                            played[{ i, name.toLowerCase().toStdString() }] = entry.second.volumeDb;
+                    }
+                bool balance = false;   // do the divisions of any perspective differ?
+                for (const auto& [key, db] : played)
+                    for (const auto& [other, otherDb] : played)
+                        if (other.second == key.second && std::abs(otherDb - db) > 0.05f) balance = true;
+                VolumeSplit split;
+                if (balance)
+                {
+                    split = splitRouteVolumes(played);
+                    for (const auto& [division, db] : split.division)
+                    {
+                        auto& config = manualConfigs[(size_t)division];
+                        config.divisionVolumeDb = juce::jlimit(-60.0f, 12.0f, config.divisionVolumeDb + db);
+                        engine.setManualDivisionGain(division, juce::Decibels::decibelsToGain(config.divisionVolumeDb));
+                    }
+                    for (const auto& [name, db] : split.perspective) perspectiveEffects[name].volumeDb = db;
+                    CrashHandler::note("Volumes of a file of an older version told apart (every division plays in every perspective what it played): "
+                        + volumeSplitText(split) + ". The auxiliary and the noises follow their division's volume.");
+                }
+                for (int i = 0; i < SamplerEngine::maxManuals; ++i)
+                    for (auto& entry : manualConfigs[(size_t)i].perspectiveAudio)
+                    {
+                        const auto lower = juce::String(entry.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString();
+                        const auto found = perspectiveEffects.find(lower);
+                        const float ofPerspective = found != perspectiveEffects.end() ? found->second.volumeDb : 0.0f;
+                        float own = entry.second.volumeDb - ofPerspective;   // what it played, against its perspective's
+                        if (entry.second.volumeDb < -30.5f) own = -120.0f;   // silent
+                        else if (const auto told = split.own.find({ i, lower }); told != split.own.end()) own = told->second;
+                        entry.second.volumeDb = std::abs(own) < 0.05f ? 0.0f : own;
+                    }
+            }
+            for (int i = 0; i < SamplerEngine::maxManuals; ++i)
+                for (auto& entry : manualConfigs[(size_t)i].perspectiveAudio) entry.second.linkedVolume = true;
+            applyAllRouteVolumes();
+        }
         // The perspective's IR path as the file names it may not exist here while a linked route's was resolved
         // (the portable load resolves the routes' paths): take the resolved one.
         for (auto& [lower, p] : perspectiveEffects)
@@ -33247,7 +33551,14 @@ void MainComponent::saveSettingsNow()
                         manualConfigs[(size_t)configManual].perspectiveAudio[entry.first].audioDeviceStateXml = xmlText;
                     }
             routeObject->setProperty("audioDeviceStateXml", xmlText);
-            routeObject->setProperty("volumeDb", entry.second.volumeDb);
+            {   // 0.9.211: "volumeTrimDb" = the route's own volume against its perspective's (what this version reads);
+                // "volumeDb" + "linkedVolume" = what the route plays, as the versions before read it
+                const auto found = perspectiveEffects.find(juce::String(entry.first).fromFirstOccurrenceOf("|", false, false).toLowerCase().toStdString());
+                const float ofPerspective = found != perspectiveEffects.end() ? found->second.volumeDb : 0.0f;
+                const float own = entry.second.volumeDb;
+                routeObject->setProperty("volumeTrimDb", own);
+                routeObject->setProperty("volumeDb", own < -90.0f || ofPerspective < -30.5f ? -31.0f : ofPerspective + own);
+            }
             routeObject->setProperty("channelSeparation", entry.second.channelSeparation);
             routeObject->setProperty("reverbIr", entry.second.reverbIrPath);
             routeObject->setProperty("reverbWet", entry.second.reverbWet);
@@ -33258,7 +33569,7 @@ void MainComponent::saveSettingsNow()
             routeObject->setProperty("reverbDecayPercent", entry.second.reverbTone.decayPercent);
             routeObject->setProperty("reverbFadePercent", entry.second.reverbTone.fadePercent);
             routeObject->setProperty("eq", eqToVar(entry.second.eq));   // 0.9.89
-            routeObject->setProperty("linkedVolume", entry.second.linkedVolume);
+            routeObject->setProperty("linkedVolume", std::abs(entry.second.volumeDb) < 0.05f);   // for the versions before 0.9.211
             routeObject->setProperty("linkedSeparation", entry.second.linkedSeparation);
             routeObject->setProperty("linkedEq", entry.second.linkedEq);
             routeObject->setProperty("linkedIr", entry.second.linkedIr);
@@ -36879,9 +37190,10 @@ bool MainComponent::applyMidiSliderValue(const juce::String& target, float norma
         float db = (float)(-31.0 + normalized * 37.0);
         if (db > -31.0f && db < -30.0f) db = db < -30.5f ? -31.0f : -30.0f;
         const auto key = perspectiveRouteKey(manual, perspective);
-        manualConfigs[(size_t)manual].perspectiveAudio[key].volumeDb = db;
-        engine.setPerspectiveVolumeDb(manual, perspective, db);
-        unlinkRouteEffect(manual, perspective, EffectModule::Volume);   // 0.9.89
+        // 0.9.211: the learned control still sets what the route plays (-31 = silent .. +6 dB); kept as the route's own
+        // volume against its perspective's.
+        manualConfigs[(size_t)manual].perspectiveAudio[key].volumeDb = db < -30.5f ? -120.0f : db - effectsOfPerspective(perspective).volumeDb;
+        engine.setPerspectiveVolumeDb(manual, perspective, routeVolumeForEngine(manual, perspective));
         saveSettings();
         return true;
     }
@@ -37333,6 +37645,7 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
                     outputs = old.outputChannels;
             }
             engine.setPerspectiveOutputChannels(manual, perspective, std::move(outputs));
+            effectsOfPerspective(perspective).volumeDb = 0.0f;   // 0.9.211: the reset's "every volume at 0 dB" is the perspective's too
             engine.setPerspectiveVolumeDb(manual, perspective, 0.0f);
         }
         engine.setManualRandomTuningAllowed(manual, true);
@@ -42184,7 +42497,8 @@ juce::var MainComponent::noisesVarFromPlan(const HauptwerkOdf::Plan& plan, const
 // the definition less the route's volume; the middle value over the sounds of one noise (a unit of the Noises
 // window) in one perspective becomes that perspective's volume of the noise - the bar of the Noises window - and
 // what is left stays with the sound. Only the sounds marked "abs" (fresh from a definition) are taken, each once.
-int MainComponent::setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told)
+int MainComponent::setNoiseLevelsFromDefinition(const std::map<std::pair<int, juce::String>, float>& routeDb, juce::String& told,
+                                                const std::map<int, float>& divisionDb)
 {
     auto* model = noisesVar.getDynamicObject();
     if (model == nullptr) return 0;
@@ -42219,7 +42533,12 @@ int MainComponent::setNoiseLevelsFromDefinition(const std::map<std::pair<int, ju
         if (division < 0 && fields[0] == "button")
             if (const auto found = divisionOfButton.find(fields[2].trim().toLowerCase()); found != divisionOfButton.end()) division = found->second;
         float route = 0.0f;
-        routeOf(division, fields[3], route);
+        if (!routeOf(division, fields[3], route) && !divisionDb.empty())
+        {   // 0.9.211: no route of the definition carries it - it still passes its division's volume (a noise without
+            // a division: the divisions' mean)
+            if (const auto found = divisionDb.find(division); found != divisionDb.end()) route = found->second;
+            else { float sum = 0.0f; for (const auto& [d, db] : divisionDb) sum += db; route = sum / (float)divisionDb.size(); }
+        }
         groups[{ noiseUnitKey(fields), fields[3] }].push_back({ i, (double)fields[6].getFloatValue() - (double)route });
     }
     if (groups.empty()) return 0;

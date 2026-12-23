@@ -9260,6 +9260,85 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   (the self-test's temperament mode takes the class mean out: +13.33 / -6.67 c against equal temperament at 100 %).
   Kerneltest 0; the Editor row pictured. NOT run: the random part's scaling by a measurement (code: one factor),
   a real organ by ear, several perspectives, a celeste, the adoption fix by a run, Linux / macOS.
+  23 Dec 2026 night, FX VOLUME FLATTENS THE DIVISIONS (the user: "po změně volume v fx se teprve celková hlasitost ustálí ...
+  Hlasitost perspektivy nesmí hýbat jen pedálem, musí hýbat vším, ale relativně ... máme přece Division Volume, která je
+  právě určená k tomu, aby umožnila zapsat relativní hlasitost divizí napříč perspektivami"; CAUSE FOUND, A DESIGN GIVEN,
+  NOTHING CODED - his go wanted; v0.9.210 pushed and tagged, its CI run was still queued). THE CAUSE (his log 19:59-20:05 +
+  the .bak): the Hauptwerk import writes a ROUTE volume per (division, perspective) (0.8.126) with every route LINKED and an
+  EMPTY "perspectiveEffects": [] block; loadSettings (~32366-32438) takes a perspective the block does not name from its
+  FIRST route (the pedal's) and runs "set apart where the values differ" only when the block is ABSENT (`if (!present)`);
+  the LINKED sync of rebuildPerspectiveAudioRoutes is not on the load's path (audioRouteSteps). The organ plays right (the
+  routes keep their own values) until the perspective's Volume is touched (or Set for all perspectives / Reset):
+  perspectiveEffectChanged copies the perspective's value into every linked route = every division at the pedal's level;
+  a save writes it. Litomysl: P -5.85 / I -10.5 / II -14.0 / III -12.3 / IV -1.7 became -5.85 everywhere at 20:04, saved
+  20:05. RESTORED on his order by %TEMP%\t0210\restore_lito.py (route volumes from the .bak, I-IV linkedVolume false; the
+  file as saved in F:\temp\litomysl_restore). SCAN (%TEMP%\t0210\scan_volumes.py <LibreOrgans folder>, read-only; its "AT
+  RISK" is too wide - only files whose LINKED routes differ among themselves are): Beziers Puget Surround, Brasov Surround,
+  Caen St. Etienne, Chapelet, "Fleiter, Billerbeck, 8 chan.", Kiedrich x 2, Leens x 2; none flattened against its .bak.
+  The published copies in libreorgans/ were NOT scanned. ALSO: `setEffectModuleForAllPerspectives` (MainComponent.cpp 7297)
+  skips "Noises" - MY addition of 0.9.150, he had said the auxiliary alone; hence "noises se nic nenastavilo" and its dark
+  fx button. THE DESIGN PROPOSED: route level = Division volume (the divisions' balance, every perspective) + the
+  perspective's Volume (all its divisions together) + the route's own TRIM (0 by default, an exception); nothing is copied
+  over anything, no LINKED on Volume (the other modules keep it; a route that differs from its perspective is never left
+  LINKED at a load); import: the pipe-level matrix split into division part / perspective part / rest; older files
+  converted at the load with the SAME sound (auxiliary and Noises routes compensated when a division's part moves into
+  Division volume; noise levels counted against the sum); "Set for all perspectives" reaches Noises, never the auxiliary.
+  LESSON: a load rule is tested with a file as the IMPORT writes it (an empty block), not only with files without the key.
+  HIS RULE (the same night): a scan of configurations ALWAYS covers the PUBLISHED ones too (`git fetch`, `git archive
+  --format=zip -o <fresh folder>\libreorgans.zip origin/main libreorgans`, %TEMP%\t0210\scan_published.py <that zip>).
+  PUBLISHED, 34 organs: the trap (LINKED routes of a perspective differ) in kiedrich-kirchner-organ (3 perspectives),
+  leens-hinsz-organ [direct], cembalo-ruckers-model; every division of a perspective EQUAL and not 0 (>= 3 linked
+  divisions) in 25 perspectives of 11 organs - arnstadt, chemnitz, este, hradec-kralove in ALL their perspectives;
+  equality alone proves nothing (Leens' -3 / -3 / -3 and +6 came so from a fresh import) - only the definition's own
+  levels tell a flattened file from a true one: NOT checked. He also said: Division volume is what the IMPORT must
+  write (today applyHauptwerkVoicing writes route volumes alone, ~19414), and no limit on any sum of the three volumes.
+  0.9.211 (23 Dec 2026 night, his orders: "division volume se musí právě importovat z Hauptwerk ODF", "proč by něco mělo
+  platit pro součet", "samozřejmě že to musí působit i na auxiliary i na noises", "publikované konfigy znova všecky
+  publikoval ... report log, kde se co změnilo, nebo kde je co podezřelé"; LOCAL commit of the sources, NOT pushed, no
+  tag - his word; the PUBLISHED CONFIGURATIONS were pushed: commit 0ba6742 on main). THE THREE VOLUMES:
+  `PerspectiveAudioConfig::volumeDb` is from now on the route's OWN volume, RELATIVE to its perspective's (0 = plays at
+  the perspective's volume; under -90 = silent), `linkedVolume` is always true in memory; `routeVolumeForEngine(manual,
+  perspective)` = perspective + own (-200 = silent; the engine's setPerspectiveVolumeDb no longer clamps -30..+6: under
+  -90 silent, else as given) - EVERY call of engine.setPerspectiveVolumeDb goes through it (`applyAllRouteVolumes`);
+  copyEffectModule(Volume) copies the ON / OFF switch alone, effectModuleAgrees(Volume) = true, perspectiveEffectChanged
+  (Volume) applies to EVERY route of the perspective, setRouteEffectLinked / unlinkRouteEffect ignore Volume,
+  resetEffectModule(route, Volume) = own 0. `VolumeSplit splitRouteVolumes(levels)` (static; the SAME arithmetic in
+  %TEMP%\t0210\convert_published.py): a division's level = the middle one of its perspectives, less the MIDDLE
+  DIVISION's (sorted[n / 2] stays at 0 dB) = Division volume = the BALANCE alone (his word "relativní"; an absolute
+  split read "Leens: divisions -3, organist +9" and gave a hot organ +6 dB on auxiliary and noises); a perspective's
+  volume = the middle of what its divisions have beyond that; the rest (>= 0.05 dB) = the route's own. USED BY: the
+  import (applyHauptwerkVoicing: fresh import = whole split into divisionVolumeDb / perspectiveEffects / own; a MERGED
+  definition (`!saveIntoPackage`) leaves Division volume, a perspective new to the organ gets its volume, the rest own;
+  setNoiseLevelsFromDefinition(routeDb, told, divisionDb) - a noise outside every route of the definition is counted
+  against its division's volume) and by loadSettings for a file WITHOUT "volumeTrimDb" on any route, only when the
+  divisions of some perspective differ (log "Volumes of a file of an older version told apart ..."); the auxiliary and
+  the noises' own routes keep their value against their perspective's and FOLLOW the Division volume (his order - their
+  level changes by the division's balance). FILE FORMAT: route "volumeTrimDb" = own; "volumeDb" = what the route plays
+  (perspective + own) and "linkedVolume" = own is 0 - what the versions before read (verified: 0.9.210 loads a
+  converted file with the same volumes, no trap); a route without the key among routes with it (a merged older organ)
+  = its "volumeDb" less its perspective's; routing files the same. ALSO: a LINKED route whose separation / equalizer
+  differs from its perspective's is set apart at every load; "Set for all perspectives" reaches Noises (never the
+  auxiliary); Effects dialog: no LINKED on Volume, a route's slider "Own volume" -24..+12, header texts say what adds
+  up; GLOBAL RESET zeroes the perspectives' volumes too; `--hauptwerk` prints "level division N [perspective]: x dB"
+  (equal to what an import wrote on every intact organ, Billerbeck III within 0.2 dB). Hook acts ORGAN_TEST_TREMMED
+  "<s>|volume|<division or -1>|<perspective>|<dB>" and "<s>|volumes|0". RUN: Litomysl old copy (P. +4.7, I. 0, II. -3.5,
+  III. -1.8, IV. +8.8, default -10.5; perspective to -12 moves all, own +2 on I alone, fxall reaches Noises, saved and
+  loaded again without a second conversion), Kiedrich old copy and a fresh import of "Kiedrich Original" (both: P. +1.4,
+  I. 0, II. -8.5; diffuse +2.5, direct +3.5, rear +3.5; own P diffuse +1.0, P direct -2.4, I direct +0.7 = the
+  definition's totals), the dialog pictured (route + perspective), kerneltest 0. NOT run: a merge of a definition,
+  a routing file, the MIDI-learned route volume, GLOBAL RESET, the self-test, by ear, Linux / macOS (not compiled).
+  PUBLISHED (tools in %TEMP%\t0210: pub_odf_map.py, odf_packages.py [definitions by package numbers], dump_definitions.ps1,
+  convert_published.py <libreorgans> <pub_map2.json> <dumps> dry|write with VOLUME_REPORT=<file>, noise_report.py): 23 of
+  34 zips rewritten (json member alone, README member kept), validator 0 refused, originals in
+  F:\temp\published_before_0.9.211\libreorgans_origin_main.zip, report F:\temp\published_volumes_report.txt. Only
+  HRADEC KRALOVE was flattened (-6.0 everywhere; definition P -0.5 / I -4.5 / II -4.0 -> restored around the pedal's
+  -6.0). File differs from the definition by HIS OWN voicing (left): Brasov (all three perspectives), Doesburg dry /
+  rear, Greccio pedal, Yokota direct. AMBIGUOUS, left, told him: Brasov rear (P, I, III, IV linked at +1.0; definition
+  III -2.6, IV -3.7), Doesburg rear (P, III linked +1.0; definition +0.1 / -1.9). Noise volumes he set (untouched):
+  Leens (Organist -6.5..-11), Frankfurt (drawknobs +4.5, couplers +6). 11 organs have no difference between divisions
+  and were left byte for byte. His LOCAL LibreOrgans files are converted at their load; a locally flattened file is
+  NOT restored by the load (no definition there) - not scanned against the definitions. POWERSHELL: a script
+  parameter `$Map` and a local `$map` are ONE variable (the typed parameter turned my object into a string).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

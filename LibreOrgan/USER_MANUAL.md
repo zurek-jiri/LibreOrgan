@@ -1312,12 +1312,12 @@ effects* at the top put things back: a route's module is LINKED to the
 perspective again, a perspective's module goes to its default and every route
 of it follows it again (the fx button turns grey). *Set for all perspectives*
 in a module's header of a perspective's dialog copies that module to every
-other perspective - never to the auxiliary.
+other perspective, the noises' own too - never to the auxiliary.
 
 ### LINKED
 
-A route's modules follow the **perspective** while their *LINKED* button is
-orange: the sliders show the perspective's values and are locked - set the
+A route's modules (all but the [Volume](#volume)) follow the **perspective**
+while their *LINKED* button is orange: the sliders show the perspective's values and are locked - set the
 perspective once and every division plays it. Press *LINKED* and it goes
 grey: the values are the route's own from now on; press it again and the
 perspective's come back. New routes are born linked. The perspective's dialog
@@ -1351,9 +1351,20 @@ switched on.
 
 ### Volume
 
-The route's level, -30 to +6 dB; the far left is silence (the perspective
-off, its voices saved). *Division volume* above it is the level of the whole
-division, every perspective of it - a division's own, never a perspective's.
+Three volumes add up, and none of them is ever copied over another:
+
+- **Division volume** - the level of the whole division: every perspective
+  of it, its auxiliary and its noises. The balance of the divisions belongs
+  here; a Hauptwerk organ definition's levels of the divisions are put here.
+- **Volume** of a perspective, -30 to +6 dB (the far left is silence): every
+  division of the perspective moves together, their balance stays.
+- **Own volume** of a division in one perspective (a route's dialog), 0 dB by
+  default: on top of the two above, for the rare division that needs another
+  level in one perspective alone. It has no LINKED button; *Reset* puts it
+  back to 0 dB.
+
+*Set for all perspectives* gives the perspective's Volume to the others; the
+divisions' own volumes stay.
 
 ### Channel separation
 

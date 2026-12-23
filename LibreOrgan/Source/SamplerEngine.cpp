@@ -11049,7 +11049,9 @@ void SamplerEngine::setPerspectiveVolumeDb(int manualIndex, const juce::String& 
     if (manualIndex < 0 || manualIndex >= maxManuals || perspective.isEmpty()) return;
     const juce::ScopedLock sl(controlLock);
     if (Route* r = impl->ensureRoute(manualIndex, perspective))
-        r->volumeGain.store(db < -30.5f ? 0.0f : juce::Decibels::decibelsToGain(juce::jlimit(-30.0f, 6.0f, db)));
+        // 0.9.211: the caller hands over the perspective's volume plus the route's own (MainComponent::
+        // routeVolumeForEngine, which says -200 for "silent") - no limit of its own on their sum here.
+        r->volumeGain.store(db < -90.0f ? 0.0f : juce::Decibels::decibelsToGain(juce::jlimit(-90.0f, 30.0f, db)));
 }
 
 void SamplerEngine::setPerspectiveChain(int manualIndex, const juce::String& perspective, std::shared_ptr<RouteChain> chain)

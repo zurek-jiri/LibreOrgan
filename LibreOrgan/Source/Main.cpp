@@ -289,6 +289,26 @@ public:
                 }
             }
             for (const auto& p : plan.perspectivePatterns) report << "  perspective pattern: " << p << "\n";
+            {   // 0.9.211: the definition's level of every division in every perspective (the middle one of its pipes'
+                // levels) - what the import tells apart into Division volume, the perspective's volume and the rest
+                std::map<std::pair<int, juce::String>, std::vector<float>> levels;
+                std::function<void(int, const HauptwerkOdf::PlanStop&)> take = [&](int division, const HauptwerkOdf::PlanStop& stop)
+                {
+                    for (const auto& child : stop.children) take(division, child);
+                    for (const int rankId : stop.rankIds)
+                        if (const auto it = odf.ranks.find(rankId); it != odf.ranks.end())
+                            for (const auto& [note, db] : odf.levelsForFolders({ it->second.folder }))
+                                levels[{ division, it->second.perspective.isEmpty() ? juce::String("default") : it->second.perspective }].push_back(db);
+                };
+                for (size_t i = 0; i < plan.divisions.size(); ++i)
+                    for (const auto& stop : plan.divisions[i].stops) take((int)i, stop);
+                for (auto& [key, values] : levels)
+                {
+                    std::sort(values.begin(), values.end());
+                    const float middle = values.size() % 2 == 1 ? values[values.size() / 2] : 0.5f * (values[values.size() / 2 - 1] + values[values.size() / 2]);
+                    report << "  level division " << key.first << " [" << key.second << "]: " << juce::String(middle, 2) << " dB (" << (int)values.size() << " pipes)\n";
+                }
+            }
             if (!plan.crescendo.empty())
             {
                 report << "  crescendo: " << (int)plan.crescendo.size() << " stage(s)\n";
