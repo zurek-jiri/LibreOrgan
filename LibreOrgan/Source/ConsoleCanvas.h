@@ -43,7 +43,7 @@ public:
         button(addValuesButton, "+ Continuous controllers ...", "Pedals, rollers, faders, knobs: a card of one or several. Say how many, then move them one after another; a click on one says what it moves.", [this] { askControllers(); });
         button(addDisplayButton, "+ Display", "A new display of the chosen custom device (click a device at the left first).", [this] { addDisplay({ -1, -1 }); });
         button(addSignalButton, "+ Signal", "A relay or a lamp without a button - the amplifiers, \"recording\" ... - of the chosen custom device.", [this] { addSignal({ -1, -1 }); });
-        button(addKeyboardButton, "+ Keyboard", "A physical keyboard of the console: press its lowest key, then its highest. Then tick the divisions it plays - as many as wanted.", [this]
+        button(addKeyboardButton, "+ Keyboard", "A physical keyboard of the console: press its lowest key, then its highest. Then click \"plays\" on its card and choose the divisions - as many as wanted.", [this]
         {
             stopLearning();
             const int k = host().addKeyboard();
@@ -525,12 +525,11 @@ private:
             if (p.readyHex.trim().isNotEmpty() || p.readyX >= 0) { Card c; c.kind = signal; c.panel = pi; c.index = -1; c.bounds.setSize(236, 112); cards.push_back(c); }
             for (int i = 0; i < (int) p.signals.size(); ++i) { Card c; c.kind = signal; c.panel = pi; c.index = i; c.bounds.setSize(236, 112); cards.push_back(c); }
         }
-        const int divisions = juce::jmin(SamplerEngine::maxManuals, owner.manualCount + 1);
         for (int k = 0; k < (int) h.keyboards.size(); ++k)
         {
             Card c; c.kind = keyboard; c.index = k;
-            c.bounds.setSize(juce::jmax(340, 70 + divisions * 62 + 8), 114);
-            for (int d = 0; d < divisions; ++d) c.cells.push_back({ 62 + d * 62, 82, 58, 24 });
+            c.bounds.setSize(340, 114);
+            c.cells.push_back({ 8, 82, 324, 24 });   // 0.9.212: one line "plays: P. I. v" (a click: the divisions) - no tick boxes
             cards.push_back(c);
         }
         {
@@ -572,7 +571,7 @@ private:
             juce::Point<int> at(12, 12);
             bool found = false;
             for (int y = 12; y < 8000 && !found; y += 14)
-                for (int x = 12; x + c.bounds.getWidth() < flowWidth && !found; x += 14)
+                for (int x = 12; (x == 12 || x + c.bounds.getWidth() < flowWidth) && !found; x += 14)   // 0.9.212: a card wider than the window is tried at the left edge all the same (such cards all came up at 12, 12 over one another)
                 {
                     const auto r = c.bounds.withPosition(x, y);
                     bool free = true;
@@ -1389,8 +1388,10 @@ private:
                 else ArrangeFrame::freeCell(g, r.toFloat().reduced(1.0f));
                 continue;
             }
-            const auto shown = h.shownAt(p, pos);
+            auto shown = h.shownAt(p, pos);
             const auto& position = p.positions[(size_t) pos];
+            // 0.9.212: a switch that holds nothing itself but operates things shows the first of them
+            if (shown.caption.isEmpty() && shown.line1.isEmpty() && !position.also.isEmpty()) shown.caption = shown.line1 = h.captionOfTarget(position.also[0]);
             const auto zone = MidiPanel::zoneOfRole(position.role);
             const auto zc = zoneColour(zone);
             const bool tinted = functionOfZone(zone) >= 0;
@@ -1418,6 +1419,12 @@ private:
             else if (shown.caption.isEmpty() && shown.line1.isEmpty()) g.drawText(position.isFree() || zone == "none" ? empty : juce::String(), r, juce::Justification::centred);
             else g.drawFittedText(shown.line2.isEmpty() ? shown.line1 : (round && shown.line1 == "Combination" ? juce::String("Comb.") : shown.line1) + "\n" + shown.line2,
                                   r.reduced(round ? 7 : 2, 1), juce::Justification::centred, 2, 0.8f);
+            if (!position.also.isEmpty())   // 0.9.212: it operates further things - how many, in its corner
+            {
+                g.setColour(dark ? juce::Colours::black : onColour());
+                g.setFont(juce::Font(juce::FontOptions(9.5f, juce::Font::bold)));
+                g.drawText("+" + juce::String(position.also.size()), r.reduced(round ? 9 : 3, round ? 6 : 1).removeFromTop(11), juce::Justification::topRight);
+            }
             // what can be taken now: every switch while a custom console is built, a stop on its switch while the stops are placed
             if ((mode == 2 && position.isFree()) || (mode == 1 && c.unit == 0))
             {
@@ -1611,10 +1618,14 @@ private:
             g.drawLine(centre.x, centre.y, centre.x + (radius - 4.0f) * std::cos(angle), centre.y + (radius - 4.0f) * std::sin(angle), 2.0f);
         }
         // what it moves; until that is chosen: its message, and "click"
-        g.setColour(purpose ? juce::Colours::white : onColour());
+        // 0.9.212: while its travel is learned it says so; else the ends of its travel and how many things it moves besides
+        g.setColour(purpose && !v.learningEnds ? juce::Colours::white : onColour());
         g.setFont(juce::Font(juce::FontOptions(10.0f, juce::Font::bold)));
-        g.drawFittedText(purpose ? MidiPanelHost::valueName(v) + (v.inverse ? juce::String(" (inv.)") : juce::String()) + (mode == 1 ? "\n" + v.in.text() : juce::String())
-                                 : v.in.text() + "\nclick to set", r.withTop(r.getBottom() - captionH).reduced(2, 0), juce::Justification::centred, 2, 0.8f);
+        const juce::String more = v.also.empty() ? juce::String() : " +" + juce::String((int) v.also.size());
+        const juce::String second = mode == 1 ? "\n" + v.in.text() : v.hasEnds() ? "\ntravels " + v.endsText() : juce::String();
+        g.drawFittedText(v.learningEnds ? juce::String("move it fully\nboth ways")
+                         : purpose ? MidiPanelHost::valueName(v) + more + (v.inverse ? juce::String(" (inv.)") : juce::String()) + second
+                                   : v.in.text() + "\nclick to set", r.withTop(r.getBottom() - captionH).reduced(2, 0), juce::Justification::centred, 2, 0.8f);
         if (crossed) drawCross(g, crossOf(r));
     }
 
@@ -1684,7 +1695,8 @@ private:
         g.setColour(lit ? juce::Colour(0xff8cff9c) : juce::Colours::lightgrey);
         g.drawText(lit ? "ON" : "off", lamp.toNearestInt().translated(0, 32).withHeight(14), juce::Justification::centred);
         static const std::map<juce::String, juce::String> names{ { "ready", "everything is ready" }, { "recording", "recording" }, { "set", "Set is lit" }, { "clipping", "the output clips" },
-                                                                   { "crescendo", "the crescendo is on" }, { "loading", "the organ is loading" }, { "messages", "a new message waits" } };
+                                                                   { "crescendo", "the crescendo is on" }, { "loading", "the organ is loading" }, { "messages", "a new message waits" },
+                                                                   { "running", "the program runs" }, { "loaded", "an organ is loaded" }, { "error", "an error waits" }, { "none", "(choose)" } };
         const auto named = names.find(when);
         const juce::String rows[3] = { "ON while:  " + (named != names.end() ? named->second : when) + (amplifiers ? juce::String() : juce::String("  v")),
                                        "sends:  " + (on.trim().isEmpty() ? juce::String("(click and type, e.g. note 5 99)") : on),
@@ -1722,30 +1734,55 @@ private:
                  : k.inName + ", channel " + juce::String(k.channel) + ", keys " + juce::String(k.low) + "-" + juce::String(k.high) + (identifier.isEmpty() ? "  (not there now)" : ""),
                    juce::Rectangle<int>(keys.getX(), keys.getBottom() + 2, keys.getWidth(), 16), juce::Justification::centredLeft, true);
         g.setColour(juce::Colours::white); g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
-        g.drawText("plays:", c.bounds.getX() + 8, c.bounds.getY() + 82, 52, 24, juce::Justification::centredLeft);
-        for (int d = 0; d < (int) c.cells.size(); ++d)
+        // 0.9.212 (the user: no tick boxes): ONE line "plays:  P.  I.  v" as a card's "holds" - a click opens the list of the
+        // divisions, each chosen there; the divisions it plays stand in their colours
+        if (c.cells.empty()) return;
+        const auto r = cellRect(c, 0);
+        g.setColour(juce::Colour(0xff263238)); g.fillRoundedRectangle(r.toFloat(), 4.0f);
+        g.setColour(juce::Colour(0xff5a5a5a)); g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 4.0f, 1.0f);
+        g.setColour(juce::Colours::white);
+        g.drawText("plays:", r.withTrimmedLeft(6).withWidth(48), juce::Justification::centredLeft);
+        int x = r.getX() + 56;
+        bool any = false;
+        const juce::Font numeral(juce::FontOptions(13.0f, juce::Font::bold));
+        for (int d = 0; d < juce::jmin(SamplerEngine::maxManuals, owner.manualCount + 1); ++d)
         {
-            const auto r = cellRect(c, d);
-            const bool on = h.keyboardPlays(c.index, d);
+            if (!h.keyboardPlays(c.index, d)) continue;
+            const auto text = MidiPanel::divisionNumeral(d);
+            const int w = juce::roundToInt(juce::GlyphArrangement::getStringWidth(numeral, text)) + 12;
+            const juce::Rectangle<int> chip(x, r.getY() + 3, w, r.getHeight() - 6);
+            if (chip.getRight() > r.getRight() - 20) break;
             const auto colour = MidiPanelContent::colourOfCode(colourCode(juce::jlimit(0, 7, d)));
-            g.setColour(on ? colour.withMultipliedBrightness(0.3f).withAlpha(1.0f) : juce::Colour(0xff263238)); g.fillRoundedRectangle(r.toFloat(), 4.0f);
-            g.setColour(on ? colour : juce::Colour(0xff5a5a5a)); g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 4.0f, on ? 2.0f : 1.0f);
-            // a tick box: the tick says "plays" (a filled square read as nothing)
-            const juce::Rectangle<int> box(r.getX() + 5, r.getCentreY() - 7, 14, 14);
-            g.setColour(juce::Colour(0xff10181c)); g.fillRect(box);
-            g.setColour(on ? colour : juce::Colours::grey); g.drawRect(box);
-            if (on)
-            {
-                juce::Path tick;
-                tick.startNewSubPath((float) box.getX() + 2.5f, (float) box.getY() + 7.5f);
-                tick.lineTo((float) box.getX() + 5.8f, (float) box.getY() + 11.0f);
-                tick.lineTo((float) box.getX() + 11.5f, (float) box.getY() + 3.0f);
-                g.setColour(juce::Colours::white);
-                g.strokePath(tick, juce::PathStrokeType(2.2f));
-            }
-            g.setColour(on ? colour : juce::Colours::grey);
-            g.drawText(MidiPanel::divisionNumeral(d), r.withTrimmedLeft(24), juce::Justification::centredLeft, true);
+            g.setColour(colour.withMultipliedBrightness(0.3f).withAlpha(1.0f)); g.fillRoundedRectangle(chip.toFloat(), 3.0f);
+            g.setColour(colour); g.drawRoundedRectangle(chip.toFloat().reduced(0.5f), 3.0f, 1.0f);
+            g.setFont(numeral); g.drawText(text, chip, juce::Justification::centred);
+            x = chip.getRight() + 5;
+            any = true;
         }
+        if (!any) { g.setColour(onColour()); g.setFont(juce::Font(juce::FontOptions(12.0f))); g.drawText("no division - click", r.withTrimmedLeft(56), juce::Justification::centredLeft); }
+        g.setColour(juce::Colours::lightgrey); g.setFont(numeral);
+        g.drawText("v", r.withTrimmedRight(6), juce::Justification::centredRight);
+    }
+
+    // 0.9.212: which divisions a keyboard plays - a list, each division chosen by a click (was a row of tick boxes)
+    void playsMenu(int keyboardIndex)
+    {
+        auto& h = host();
+        if (keyboardIndex < 0 || keyboardIndex >= (int) h.keyboards.size()) return;
+        juce::PopupMenu menu;
+        menu.addSectionHeader("\"" + h.keyboards[(size_t) keyboardIndex].name + "\" plays  (for this organ)");
+        for (int d = 0; d < juce::jmin(SamplerEngine::maxManuals, owner.manualCount + 1); ++d)
+        {
+            const auto alias = owner.manualConfigs[(size_t) d].alias.trim();
+            menu.addItem(100 + d, MidiPanel::divisionNumeral(d) + (alias.isNotEmpty() ? "  " + alias : juce::String()), true, h.keyboardPlays(keyboardIndex, d));
+        }
+        note("menu: the divisions the keyboard " + h.keyboards[(size_t) keyboardIndex].name + " plays");
+        juce::Component::SafePointer<ConsoleCanvasContent> safe(this);
+        menu.showMenuAsync(menuAtMouse(), [safe, keyboardIndex](int chosen)
+        {
+            if (safe == nullptr || chosen < 100) return;
+            if (keyboardIndex < (int) safe->host().keyboards.size()) safe->toggleKeyboardPlays(keyboardIndex, chosen - 100);
+        });
     }
 
     void paintColours(juce::Graphics& g, const Card& c)
@@ -1853,7 +1890,7 @@ private:
             return "A signal: a relay or a lamp without a button - the amplifiers, \"recording\" ... It is ON while its state lasts and sends its message through this device's MIDI out: "
                    "click \"sends\" to choose a usual message or type your own (note / cc / nrpn with channel and number goes on and off by itself; or raw hex). \"ON now\" / \"OFF now\" try it.";
         if (c.kind == keyboard)
-            return hit.part == 2 ? "Tick: this keyboard plays that division (remembered for this organ). A keyboard may play several divisions; a division listens to one keyboard."
+            return hit.part == 2 ? "The divisions this keyboard plays (remembered for this organ) - click to choose them. A keyboard may play several divisions; a division listens to one keyboard."
                                  : "A physical keyboard of the console. Click: Learn (its lowest key, then its highest), its name, remove.";
         if (c.kind == coloursCard) return "The colour of every kind of thing on LEDs, names and displays - click a dot.";
         return {};
@@ -2127,7 +2164,7 @@ private:
         else if (c.kind == value) valueMenu(c.panel, c.index);
         else if (c.kind == display) { if (hit.part == 2) lineMenu(c.panel, c.index, hit.index); else clickedDisplay(c, at); }
         else if (c.kind == signal) clickedSignal(c, at);
-        else if (c.kind == keyboard) { if (hit.part == 2) toggleKeyboardPlays(c.index, hit.index); else keyboardMenu(c); }
+        else if (c.kind == keyboard) { if (hit.part == 2) playsMenu(c.index); else keyboardMenu(c); }
         else if (c.kind == coloursCard) { if (hit.part == 2 && hit.index < 17) colourMenu(hit.index); }
         else if (c.kind == learnedValue) learnedMenu(c.key);
         else if (c.kind == bindings) { if (hit.part == 2 && hit.index < (int) learnedSwitches.size()) learnedMenu(learnedSwitches[(size_t) hit.index].target); }
@@ -2151,7 +2188,7 @@ private:
         if (!h.setKeyboardPlays(keyboardIndex, division, on))
             told(k.inName.isEmpty() ? juce::String("This keyboard is not learned yet: click its card > Learn, then press its lowest and its highest key.")
                                     : "The MIDI input of this keyboard (" + k.inName + ") is not there now.");
-        else told("\"" + k.name + "\" " + (on ? "plays " : "no longer plays ") + MidiPanel::divisionNumeral(division) + " - remembered for this organ. A keyboard may play as many divisions as you tick.");
+        else told("\"" + k.name + "\" " + (on ? "plays " : "no longer plays ") + MidiPanel::divisionNumeral(division) + " - remembered for this organ. A keyboard may play as many divisions as you choose.");
         rebuild();
     }
 
@@ -2393,7 +2430,51 @@ private:
             for (int k = 0; k < 11; ++k) one.addItem(600 + k, names[k], true, role == ids[k]);
             one.addSeparator();
             for (int k = 0; k < 20; ++k) one.addItem(700 + k, "Combination " + juce::String(k), true, role == "piston:" + juce::String(k));
+            // 0.9.212 EVERYTHING OF THE PROGRAM (the user: what the program can do must be reachable from the console):
+            // the top bar's buttons (Shut down PC, PANIC, Record ...), the next / previous temperament, a temperament
+            const auto program = programTargets();
+            juce::PopupMenu programMenu, temperamentMenu;
+            for (int k = 0; k < (int) program.size(); ++k) programMenu.addItem(800 + k, program[(size_t) k].second, true, role == "target:" + program[(size_t) k].first);
+            for (int k = 0; k < (int) owner.temperaments.size() && k < 90; ++k)
+                temperamentMenu.addItem(900 + k, owner.temperaments[(size_t) k].name, true, role == "target:temperament:" + owner.temperaments[(size_t) k].name);
+            programMenu.addSubMenu("The temperament", temperamentMenu);
+            one.addSeparator();
+            one.addSubMenu("Of the program", programMenu);
             menu.addSubMenu("This one switch is", one);
+            // 0.9.212 ONE SWITCH, SEVERAL THINGS: what it operates besides - a click puts a thing beside, a second takes it away
+            const auto& alsoNow = h.panels[(size_t) list.front().first].positions[(size_t) list.front().second].also;
+            juce::PopupMenu also, alsoDivision[8], alsoCouplers, alsoTremulants, alsoNoises, alsoFunctions, alsoProgram, alsoTemperaments;
+            const auto& items = h.currentItems();
+            for (int i = 0; i < (int) items.size() && i < 480; ++i)
+            {
+                const auto target = MidiPanelHost::targetOfItem(items[(size_t) i]);
+                if (target.isEmpty()) continue;
+                auto& sub = items[(size_t) i].kind == 1 ? alsoCouplers : items[(size_t) i].kind == 2 ? alsoTremulants : items[(size_t) i].kind == 3 ? alsoNoises : alsoDivision[juce::jlimit(0, 7, items[(size_t) i].division)];
+                sub.addItem(2000 + i, items[(size_t) i].caption, true, alsoNow.contains(target));
+            }
+            for (int d = 0; d < 8; ++d) if (alsoDivision[d].getNumItems() > 0) also.addSubMenu("Stops of " + MidiPanel::divisionNumeral(d), alsoDivision[d]);
+            if (alsoCouplers.getNumItems() > 0) also.addSubMenu("Couplers", alsoCouplers);
+            if (alsoTremulants.getNumItems() > 0) also.addSubMenu("Tremulants", alsoTremulants);
+            if (alsoNoises.getNumItems() > 0) also.addSubMenu("Noises", alsoNoises);
+            static const char* const functionIds[] = { "set", "generalCancel", "previous", "next", "bankDown", "bankUp", "tutti", "crescendo", "handRegistration" };
+            static const char* const functionNames[] = { "Set", "General cancel", "<<  (previous combination)", ">>  (next combination)", "Bank -", "Bank +", "Tutti", "Crescendo on / off", "HR (back to the hand registration)" };
+            for (int k = 0; k < 9; ++k) alsoFunctions.addItem(2500 + k, functionNames[k], true, alsoNow.contains(functionIds[k]));
+            alsoFunctions.addSeparator();
+            for (int k = 0; k < 20; ++k) alsoFunctions.addItem(2600 + k, "Combination " + juce::String(k), true, alsoNow.contains("piston:" + juce::String(k)));
+            also.addSubMenu("Functions and combinations", alsoFunctions);
+            for (int k = 0; k < (int) program.size(); ++k) alsoProgram.addItem(2700 + k, program[(size_t) k].second, true, alsoNow.contains(program[(size_t) k].first));
+            for (int k = 0; k < (int) owner.temperaments.size() && k < 90; ++k)
+                alsoTemperaments.addItem(2800 + k, owner.temperaments[(size_t) k].name, true, alsoNow.contains("temperament:" + owner.temperaments[(size_t) k].name));
+            alsoProgram.addSubMenu("The temperament", alsoTemperaments);
+            also.addSubMenu("Of the program", alsoProgram);
+            // a thing that is not in the organ loaded now (another organ's stop) can still be taken away
+            bool separated = false;
+            for (int k = 0; k < alsoNow.size() && k < 12; ++k)
+            {
+                if (!separated) { also.addSeparator(); separated = true; }
+                also.addItem(2900 + k, "Take away:  " + h.captionOfTarget(alsoNow[k]));
+            }
+            menu.addSubMenu(alsoNow.isEmpty() ? juce::String("It also operates") : "It also operates  (" + juce::String(alsoNow.size()) + ")", also);
         }
         menu.addSeparator();
         menu.addItem(7, "Each press flips (they send presses only)", true, anyMomentary);
@@ -2434,8 +2515,58 @@ private:
                 if (m.first < (int) hh.panels.size()) hh.setPositionRole(hh.panels[(size_t) m.first], m.second, chosenId >= 700 ? "piston:" + juce::String(chosenId - 700) : juce::String(ids[chosenId - 600]));
                 safe->marked.clear(); safe->rebuild(); return;
             }
+            else if (chosenId >= 800 && chosenId < 1000)
+            {
+                // 0.9.212: a button of the program, or a temperament
+                const auto program = safe->programTargets();
+                const auto m = list.front();
+                juce::String target;
+                if (chosenId < 900) { if (chosenId - 800 < (int) program.size()) target = program[(size_t) (chosenId - 800)].first; }
+                else if (chosenId - 900 < (int) safe->owner.temperaments.size()) target = "temperament:" + safe->owner.temperaments[(size_t) (chosenId - 900)].name;
+                if (target.isNotEmpty() && m.first < (int) hh.panels.size())
+                {
+                    hh.setPositionRole(hh.panels[(size_t) m.first], m.second, "target:" + target);
+                    // a button of the program is pressed, not held: a switch that sends on and off acts at its "on" alone
+                    safe->note("switch " + juce::String(m.second + 1) + " is: " + hh.captionOfTarget(target));
+                }
+                safe->marked.clear(); safe->rebuild(); return;
+            }
+            else if (chosenId >= 2000 && chosenId < 3000)
+            {
+                const auto m = list.front();
+                if (m.first >= (int) hh.panels.size() || m.second >= (int) hh.panels[(size_t) m.first].positions.size()) return;
+                auto& panel = hh.panels[(size_t) m.first];
+                static const char* const functionIds[] = { "set", "generalCancel", "previous", "next", "bankDown", "bankUp", "tutti", "crescendo", "handRegistration" };
+                const auto program = safe->programTargets();
+                const auto& items = hh.currentItems();
+                juce::String target;
+                if (chosenId < 2500) { if (chosenId - 2000 < (int) items.size()) target = MidiPanelHost::targetOfItem(items[(size_t) (chosenId - 2000)]); }
+                else if (chosenId < 2509) target = functionIds[chosenId - 2500];
+                else if (chosenId >= 2600 && chosenId < 2620) target = "piston:" + juce::String(chosenId - 2600);
+                else if (chosenId >= 2700 && chosenId < 2800) { if (chosenId - 2700 < (int) program.size()) target = program[(size_t) (chosenId - 2700)].first; }
+                else if (chosenId >= 2800 && chosenId < 2900) { if (chosenId - 2800 < (int) safe->owner.temperaments.size()) target = "temperament:" + safe->owner.temperaments[(size_t) (chosenId - 2800)].name; }
+                else if (chosenId >= 2900 && chosenId - 2900 < panel.positions[(size_t) m.second].also.size()) target = panel.positions[(size_t) m.second].also[chosenId - 2900];
+                if (target.isNotEmpty()) hh.toggleAlso(panel, m.second, target);
+                safe->marked.clear(); safe->rebuild(); return;
+            }
             if (holds.isNotEmpty()) safe->applyHolds(list, holds, continuing);
         });
+    }
+
+    // 0.9.212: what of the program a switch can be besides the organ's things - the two temperament steps and every
+    // button of the top bar, shown there or not (Shut down PC, PANIC, Record, Load Configuration ...)
+    std::vector<std::pair<juce::String, juce::String>> programTargets()
+    {
+        std::vector<std::pair<juce::String, juce::String>> list;
+        list.push_back({ "temperament:+next", "Next temperament" });
+        list.push_back({ "temperament:+previous", "Previous temperament" });
+        for (auto& item : owner.builtInHeaderButtons())
+        {
+            const juce::String key(item.key);
+            if (key == "messages" || key == "guidedTour") continue;   // shown by the program itself, never a button of the console
+            list.push_back({ "header:" + key, juce::String(item.label) });
+        }
+        return list;
     }
 
     static void addPalette(juce::PopupMenu& menu, int firstId, int current)
@@ -2579,7 +2710,34 @@ private:
         }
         menu.addSubMenu("Of a division", division);
         menu.addItem(3, "Nothing", true, v.item == "nothing");
+        {
+            // 0.9.212 ONE CONTROLLER, SEVERAL THINGS: the same list once more - a click puts a thing beside, a second takes it away
+            auto has = [&v](const juce::String& item, int d, const juce::String& target)
+            {
+                for (auto& a : v.also) if (a.item == item && (item != "swell" || a.division == d) && (item != "target" || a.target == target)) return true;
+                return false;
+            };
+            juce::PopupMenu also, alsoSwells, alsoSliders, alsoDivision;
+            also.addItem(1001, "The crescendo", true, has("crescendo", 0, {}));
+            for (int d = 0; d < divisions; ++d) alsoSwells.addItem(1010 + d, MidiPanel::divisionNumeral(d), true, has("swell", d, {}));
+            also.addSubMenu("The swell of", alsoSwells);
+            also.addItem(1002, "The master volume", true, has("master", 0, {}));
+            for (int k = 0; k < 8; ++k) alsoSliders.addItem(1100 + k, top[k][1], true, has("target", 0, juce::String("slider:global:") + top[k][0]));
+            also.addSubMenu("A slider of the top row", alsoSliders);
+            for (int d = 0; d < divisions; ++d)
+            {
+                juce::PopupMenu sub;
+                for (int k = 0; k < 8; ++k) sub.addItem(1200 + d * 10 + k, each[k][1], true, has("target", 0, "slider:division:" + juce::String(d) + ":" + each[k][0]));
+                alsoDivision.addSubMenu(MidiPanel::divisionNumeral(d), sub);
+            }
+            also.addSubMenu("Of a division", alsoDivision);
+            juce::String now;
+            for (auto& a : v.also) now << (now.isEmpty() ? "" : ", ") << MidiPanelHost::purposeName(a);
+            menu.addSubMenu(now.isEmpty() ? juce::String("It also moves") : "It also moves:  " + now, also, v.item != "nothing");
+        }
         menu.addSeparator();
+        menu.addItem(8, v.learningEnds ? "Its ends are being learned - move it fully both ways (click: stop)" : "Learn its ends (move it fully both ways, then let it rest)", true, v.learningEnds);
+        if (v.hasEnds()) menu.addItem(9, "Its whole range again (now it travels " + v.endsText() + " of 0-127)");
         menu.addItem(4, "Inverse (it sends its highest value when closed)", true, v.inverse);
         const int look = v.look >= 0 ? v.look : v.group >= 0 && v.group < (int) panel.valueGroups.size() ? panel.valueGroups[(size_t) v.group].look : 1;
         menu.addItem(6, "Drawn as a knob", true, look == 0);
@@ -2602,6 +2760,31 @@ private:
             else if (chosen >= 10 && chosen < 18) safe->setValuePurpose(panelIndex, valueIndex, "swell", chosen - 10, {});
             else if (chosen >= 100 && chosen < 108) safe->setValuePurpose(panelIndex, valueIndex, "target", division, juce::String("slider:global:") + top[chosen - 100]);
             else if (chosen >= 200 && chosen < 280) safe->setValuePurpose(panelIndex, valueIndex, "target", division, "slider:division:" + juce::String((chosen - 200) / 10) + ":" + each[juce::jlimit(0, 7, (chosen - 200) % 10)]);
+            else if (chosen >= 1000 && chosen < 1300)
+            {
+                // 0.9.212: a thing beside (or taken away again)
+                MidiPanel::Value::Purpose purpose;
+                purpose.division = division;
+                if (chosen == 1001) purpose.item = "crescendo";
+                else if (chosen == 1002) purpose.item = "master";
+                else if (chosen >= 1010 && chosen < 1018) { purpose.item = "swell"; purpose.division = chosen - 1010; }
+                else if (chosen >= 1100 && chosen < 1108) { purpose.item = "target"; purpose.target = juce::String("slider:global:") + top[chosen - 1100]; }
+                else if (chosen >= 1200 && chosen < 1280) { purpose.item = "target"; purpose.target = "slider:division:" + juce::String((chosen - 1200) / 10) + ":" + each[juce::jlimit(0, 7, (chosen - 1200) % 10)]; }
+                if (purpose.item.isEmpty()) return;
+                bool was = false;
+                for (size_t a = 0; a < v.also.size(); ++a)
+                    if (v.also[a].item == purpose.item && (purpose.item != "swell" || v.also[a].division == purpose.division) && (purpose.item != "target" || v.also[a].target == purpose.target))
+                    { v.also.erase(v.also.begin() + (std::ptrdiff_t) a); was = true; break; }
+                if (!was && v.also.size() < 8) v.also.push_back(purpose);
+                safe->note("continuous controller " + v.in.text() + (was ? " no longer moves " : " moves as well: ") + MidiPanelHost::purposeName(purpose));
+                h.changed(); safe->rebuild();
+            }
+            else if (chosen == 8)
+            {
+                if (v.learningEnds) { v.learningEnds = false; safe->rebuild(); }
+                else { h.beginEndsLearning(panelIndex, valueIndex); safe->told("Move it fully both ways, then let it rest for two seconds."); safe->rebuild(); }
+            }
+            else if (chosen == 9) { h.setEnds(panelIndex, valueIndex, 0.0f, 1.0f); safe->rebuild(); }
             else if (chosen == 4) { v.inverse = !v.inverse; h.changed(); safe->rebuild(); }
             else if (chosen == 6 || chosen == 7) { v.look = chosen == 6 ? 0 : 1; safe->store(); safe->rebuild(); }
             else if (chosen == 5) { safe->stopLearning(); h.beginLearning(panelIndex, -1 - valueIndex, false); safe->told("Move it."); }
@@ -2878,12 +3061,25 @@ private:
         juce::PopupMenu menu;
         menu.addSectionHeader(caption + " - learned by a right click on the console");
         if (continuous) menu.addItem(1, "Inverse MIDI value", true, inverse);
+        if (continuous)   // 0.9.212: the ends of its travel, as the right-click menu on the organ's console has them
+        {
+            int low = 0, high = 127;
+            {
+                const juce::ScopedLock lock(owner.midiButtonBindingLock);
+                const auto found = owner.midiButtonBindings.find(target.toStdString());
+                if (found != owner.midiButtonBindings.end()) { low = found->second.low; high = found->second.high; }
+            }
+            menu.addItem(3, "Learn its ends (move it fully both ways, then let it rest)");
+            if (low != 0 || high != 127) menu.addItem(4, "Its whole range again (now it travels " + juce::String(low) + "-" + juce::String(high) + " of 0-127)");
+        }
         menu.addItem(2, "Clear this MIDI assignment");
         juce::Component::SafePointer<ConsoleCanvasContent> safe(this);
         menu.showMenuAsync(menuAtMouse(), [safe, target, inverse](int chosen)
         {
             if (safe == nullptr || chosen == 0) return;
             if (chosen == 1) safe->owner.setMidiBindingInverse(target, !inverse);
+            else if (chosen == 3) { safe->owner.beginMidiBindingEnds(target); safe->told("Move it fully both ways, then let it rest for two seconds."); }
+            else if (chosen == 4) safe->owner.setMidiBindingEnds(target, 0, 127);
             else if (chosen == 2) safe->owner.clearMidiBinding(target);
             juce::Timer::callAfterDelay(200, [safe] { if (safe != nullptr) safe->rebuild(); });
         });
@@ -2903,6 +3099,12 @@ private:
                  + (q.own ? " (this organ's own mark; the hardware's: " + holdsLong(MidiPanel::zoneOfRole(q.hardwareRole)) + ")" : juce::String())
                  + "\nnow: " + (shown.caption.isEmpty() ? (shown.line1.isEmpty() ? juce::String("nothing") : shown.line1 + " " + shown.line2) : shown.caption)
                  + "\nsends " + q.in.text() + ", LED " + q.out.text() + (q.address > 0 ? ", display " + juce::String(q.address) : juce::String()) + (q.momentary ? "; each press flips" : "");
+            if (!q.also.isEmpty())   // 0.9.212
+            {
+                juce::StringArray names;
+                for (auto& thing : q.also) names.add(h.captionOfTarget(thing));
+                text << "\nit operates as well: " << names.joinIntoString(", ");
+            }
         }
         else text = "Click a switch: what it is.\nDrag a card by its heading to where it stands.";
         if (chosenLabel.getText() != text) chosenLabel.setText(text, juce::dontSendNotification);

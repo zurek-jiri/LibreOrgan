@@ -1632,7 +1632,9 @@ shows the cent deviations per pitch class; a custom one can be edited).
 - **The target temperament** is the temperament the organ plays in: a
   **single click** (or *Target temperament*). Every pipe is retuned by the
   difference; choosing the recorded temperament itself plays the samples as
-  recorded. Every temperament is MIDI-learnable.
+  recorded. Every temperament is MIDI-learnable; *<< Previous* and *Next >>*
+  step through the list and are MIDI-learnable too - two buttons of a
+  console reach every temperament.
 - **Two organs merged**, each recorded in its own temperament: nothing to do.
   The retune works rank by rank - every rank's own recorded deviations are
   taken out and the target's put in - so both organs play the target
@@ -1810,12 +1812,17 @@ card.
   are pulled the same way. Each shows its message and follows your hand at once;
   click one to say what it moves: the crescendo, a swell, the master, a
   slider of the top row, a division's volume, tremulant or wind - or
-  nothing. *Inverse* is for a pedal that sends its highest value when
-  closed. A card is drawn as knobs or as faders (the heading's box).
+  nothing; *It also moves* puts further things beside. *Inverse* is for a
+  pedal that sends its highest value when closed. *Learn its ends* is for a
+  pedal that never reaches 0 or 127: move it fully both ways and let it
+  rest - that travel is its whole way from then on (a controller learned by
+  a right click on the organ's console has the same in its menu). A card is
+  drawn as knobs or as faders (the heading's box).
 - *+ Keyboard* - a physical keyboard: press its lowest key, then its highest;
-  the device, the channel and the range are taken. Then tick under **plays**
-  the divisions it plays - as many as you like, a console has fewer keyboards
-  than an organ has divisions. The ticks are remembered for each organ. The
+  the device, the channel and the range are taken. Then click **plays** on
+  its card and choose the divisions - as many as you like, a console has
+  fewer keyboards than an organ has divisions. They are remembered for each
+  organ. The
   cross removes a keyboard. Notes outside a division's compass stay free for
   switches on the same channel.
 
@@ -1858,6 +1865,17 @@ or move the pedal: when the message is a switch of a device, the thing is
 put on it for this organ; when it is not, the switch is added to the card
 *Learned on the console* of the device it came from (made when that MIDI
 input is no device yet), holding what it was learned for, its LED answered.
+
+**One switch, several things; everything of the program.** A click on a
+switch in *Mark what the switches hold* offers *This one switch is* - a
+function, a combination, or *Of the program*: every button of the top bar
+(Shut down PC, PANIC, Record ...), the next or previous temperament, a
+temperament - and *It also operates*: further stops, couplers, functions or
+program buttons that go with the switch (the LED stays the first thing's; a
+small "+2" in the switch's corner counts them). Learning a second thing onto
+a button by a right click adds it the same way; only a stop learned onto a
+stop tab takes that tab's place. An LED that two switches or signals name is
+lit while any of them is on.
 
 *List view...* shows the same hardware as lists - messages typed by hand,
 switches added by their numbers.
@@ -1943,7 +1961,8 @@ write the switch as the other organ program of that console sends it,
 unloaded or the program ends. Or write raw messages in hex, one for each
 moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further
 signals are on while a state lasts that you choose (*ON while*: recording,
-Set, the crescendo, clipping, loading, a new message). The card's lamp shows
+Set, the crescendo, clipping, loading, a new message, the program runs, an
+organ is loaded, an error waits). The card's lamp shows
 the state now; *ON now* and *OFF now* try it.
 
 Nothing has to be switched on first: when a device's port appears, or with

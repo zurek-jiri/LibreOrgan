@@ -9339,6 +9339,99 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   and were left byte for byte. His LOCAL LibreOrgans files are converted at their load; a locally flattened file is
   NOT restored by the load (no definition there) - not scanned against the definitions. POWERSHELL: a script
   parameter `$Map` and a local `$map` are ONE variable (the typed parameter turned my object into a string).
+  v0.9.211 RELEASED (24 Dec 2026, his "dej na gitHub"): main 6d7a19b (a merge over the robot's index commit), tag
+  v0.9.211, CI green on all five at the first attempt, five archives, Intel mac "late symbols: 0"; v0.9.210 never got
+  a release (three attempts without an Intel macOS runner).
+  24 Dec 2026, THE LOMNICE HAUPTWERK SETTINGS READ (F:\JUCE_PROJEKTY\LibreOrgan\HauptwerkLomnice_Log: Config.Config_
+  Hauptwerk_xml of Aug 2025 + "Hauptwerk Backup 2026-07-10.Backup_Hauptwerk_gz" = ONE gzipped XML of 2371 files, each
+  <FileHeader><OriginalFilePath>..</FileHeader><FileContents>..; tools %TEMP%\lomnice\{tables.py <xml> [ObjectType] =
+  tables / rows, backup_list.py <backup> [name part] [out] = list / take one file out}; a PROPOSAL was given, NOTHING
+  coded - his word). FACTS: (1) NOTE AND CONTROLLER NUMBERS ARE STORED + 1 (keyboards f / g = 37..66 pedal, 37..97
+  manuals = MIDI 36..; LibreOrgan's own log of that console: button "ch 5 note 56" = stored i 57), CHANNELS as shown
+  (1-16). (2) General settings, table SysFunctionSwitchInputOutput: a = function id, input c = type (1 note on / off,
+  16 and 28 with f = Y: presses only), g = port id (EnabledMIDIInputPort id_pkid: 22316 = "UMC1820 MIDI In"), h =
+  channel, i = note + 1; a SECOND input o1 / r1 / s1 / t1 (type, port, channel, note + 1: one function from two
+  buttons - 366, 369, 370, 371); output i2 = 1 the same message back (a3 = 100, meaning NOT known) or 2 an explicit
+  note: j2 = port (4193 = "UMC1820 MIDI Out"), k2 = channel, l2 = note + 1. FUNCTION 126 = OUTPUT ONLY, channel 5,
+  l2 100 = MIDI NOTE 99 = the amplifiers' relay (his words confirmed); functions 1762-1769 = eight more OUTPUT-ONLY
+  indicators (channel 5, notes 73 72 71 57 58 59 60 61) on the SAME LEDs as the buttons 543-550 (two sources for one
+  LED); 541-550 ten buttons with LEDs on other notes than their own; 669 = a controller (c 29, channel 1, m 11).
+  The NAMES of function ids are not in any settings file; Hauptwerk's own list of state outputs (texts of its
+  program): master crescendo active, MIDI active, audio active, organ loading, error, audio being recorded, MIDI
+  being recorded. (3) The organ's settings (OrganID088886, "Mikulas, Lomnice"): KeyboardInputOutput 5 keyboards
+  (pedal on the UMC port channel 1, four manuals on port 2951 channels 6-9); ContinuousControlInputOutput 6 pedals
+  with their CALIBRATED ENDS i / j (15-90, 22-98, 21-100, 14-100 of 127; l = Y on the four swell-like ones - meaning
+  not known), two enclosures on ONE controller with ranges of their own; SwitchInputOutput 119 switches with MIDI:
+  62 on channel 10 + 42 on channel 9 (stop tabs: type 16, presses only, LED = the same note back), 15 buttons on
+  channel 5 (7 with the LED on another note); OutputLCDStatusDisplay 8 displays (b port, d colour?, e / f = the two
+  lines' format codes, g = a control's id, i / j = fixed texts: "RW I.", "Swell III. ", "Bomb+BrW", "Registration",
+  "Mikulas, Lomnice" / "LOADED!"); OutputCustomMIDIMessage empty. Hauptwerk's log: MIDI OUT "Rate limited: Y".
+  WHAT LIBREORGAN LACKS AGAINST IT (the proposal): a pedal's calibrated ends in MIDI hardware (`Value` has inverse,
+  no range; the classic swell learn has expressionMinimum / Maximum); one LED lit by two sources; signal states
+  "error", "the program runs", "an organ is loaded"; reading these two files into the MIDI hardware window (devices,
+  keyboards, controllers with ends, switches by channel as cards that hold nothing yet, the amplifiers' signal,
+  displays with their texts).
+  HIS DECISIONS ON IT (24 Dec 2026): NO reading of Hauptwerk's settings in our GUI, ever ("nebudeme vykrádat Hauptwerk
+  přes naše GUI") - done ONCE by a script for Lomnice: %TEMP%\lomnice\make_hardware.py <general xml> <organ xml> <out
+  json> <notes> -> F:\temp\Lomnice_MIDI_hardware\"Lomnice MIDI hardware.json" (+ "what was read.txt"): one device on
+  UMC1820 MIDI In / Out, cards "Stop tabs, channel 9" (42, free:all), "Stop tabs, channel 10" (62, free:all), "Buttons
+  of the organ, channel 5" (15, none), "Buttons, channel 4" (17) and "channel 5" (47) of Hauptwerk's own functions
+  (none), Amplifiers "note 5 99", 8 signals "Output note 5 <n>" (when "none"), 10 controllers (item "nothing"; the
+  calibrated ends as "low" / "high" - keys the program does NOT read yet), 8 displays with his texts, 5 keyboards;
+  controller numbers taken as stored - 1 like the notes (NOT verified: no controller in LibreOrgan's log of that
+  console). Loaded by 0.9.211 through ORGAN_MIDI_PANELS_FILE: 29 cards, no crash. FOUND: switch cards of a file
+  WITHOUT x / y all come up at 12,12 over one another (the file gives places). Calibration of a pedal's ends: YES,
+  one model for the grid's learn and the MIDI hardware window. HIS RULE: everything the program can do must be
+  reachable from MIDI hardware too (Shut down PC, temperaments ...). His guess: the 8 output-only LEDs are the
+  backlights of the 8 displays; one of the buttons shut the computer down. ANSWERED from the code: a Signal card is
+  added by "+ Signal" (any number, custom device), its "ON while" by a click (7 states), renamed by a double click;
+  the right-click learn keeps ONE control per thing (midiButtonBindings is keyed by the target: a second learn
+  replaces) while one control may move several things (the dispatcher fires every binding of the message); in MIDI
+  hardware a thing may stand on several switches, a switch / controller holds one thing. PROPOSED, waiting for his
+  word (0.9.212): pedal ends (auto-widening + "Learn its ends", shown on the card, the same record for a swell learned
+  on the grid), a switch or controller holding SEVERAL things, one LED lit by any of its sources, signal states
+  "the program runs" (display backlights), "an error waits", "an organ is loaded", a "Program" section in a switch's
+  holds menu with every learnable button (Shut down PC, PANIC, Record, temperaments ...), "Next temperament" /
+  "Previous temperament" over the temperaments ticked as favourites, applied at once, the name on a display.
+  0.9.212 (24 Dec 2026, his word on that proposal: "udělej opravu a dej na gitHub. Tím pádem můžeš i klaviatury udělat
+  tímto způsobem, nemusí tam mít zaškrtávátka"; favourites REFUSED: "nechal bych třicet kroků temperamentů naslepo"):
+  (1) ENDS OF A CONTROLLER'S TRAVEL: `Value::low / high` (0..1; file "low" / "high" 0-127 - what the Lomnice file
+  carries), `learningEnds / seenLow / seenHigh`, host `beginEndsLearning(panel, value)`, `setEnds`, `finishEndsLearning
+  (now)` from tick (taken 2 s after the controller rests when it travelled >= 0.2; 30 s unmoved = nothing); valueInput
+  maps (v - low) / (high - low) BEFORE inverse, sendValues maps back; the same for a classic continuous binding:
+  `MidiButtonBinding::low / high` (0-127, settings "low" / "high"), `beginMidiBindingEnds / setMidiBindingEnds /
+  watchMidiBindingEnds` (25 ms timer), showMidiLearnMenu items 12 / 13, the canvas's learnedMenu items 3 / 4.
+  (2) SEVERAL THINGS: `Position::also` (StringArray of MIDI targets as activateMidiTarget takes them; JSON "also";
+  positionInput's lambda `also(on, flips)` at every action; a switch with also-things TAKES its message in updateTakes;
+  `toggleAlso`, `targetOfItem(item)`), `Value::also` (vector of Purpose {item, target, division}); canvas: holdsMenu of
+  ONE switch has "It also operates" (ids 2000+ items, 2500 functions, 2600 pistons, 2700 program, 2800 temperaments,
+  2900 take away) and "This one switch is > Of the program" (800+ `programTargets()` = temperament:+next / +previous +
+  every builtInHeaderButtons key as "header:<key>" incl. shutdown; 900+ a temperament; role "target:<t>"); valueMenu
+  "It also moves" (ids 1000-1299), "Learn its ends" (8), "Its whole range again" (9); a "+N" in a switch's corner.
+  learnedOnGrid: a switch that HOLDS something gets the newly learned thing added to `also` (a stop onto a free switch
+  still takes the place; a switch that holds nothing becomes the thing: function role or "target:"). So two controls
+  for one thing = two switches (since 0.9.192), one control for several = also. (3) `markState`: "running" (always),
+  "loaded" (items exist), "error" (`MainComponent::errorWaitsNow()`: a notice showing / waiting, an unavailable card
+  wanted or faulted, a silent device noticed) - in MidiPanelContent::markItems() (signals and KWIKAMO marks).
+  (4) `anySourceLit(panel, out, exceptPosition, exceptSignal)`: a LED named by several positions / signals of a device
+  is lit while any is on (on/off LEDs only; both sources still send - the same message twice, harmless).
+  (5) `stepTemperament(±1)` (wraps), targets "temperament:+next" / "temperament:+previous" in activateMidiTarget,
+  buttons "<< Previous" / "Next >>" at the right end of the Temperaments window's button row (the first build put
+  them after the 360 px tick: "Next >>" was cut - pictured, moved). (6) canvas rebuild(): the flow tries x = 12 for
+  a card wider than the window (they all stood at 12,12). (7) keyboard card: ONE cell "plays: P. I. v" with chips in
+  the divisions' colours, `playsMenu(keyboard)` (division list with ticks in the menu); the tick cells are gone.
+  Hook acts ORGAN_TEST_MIDI_PANEL: "ends|<controller>|learn", "ends|<controller>|<low>|<high>", "also|<switch>|
+  <target>", "values|0" (controllers, also-things, signals' states, swells, tremulants, stops on, temperament),
+  "temperament|<±1>". RUN against the mock on Rural (%TEMP%\t0212\make_panels.py; THE MOCK'S "press|tab|N" SENDS
+  NOTHING in its present layout - send the NRPN by "send|B0 63 00", "send|B0 62 00", "send|B0 06 7F"): ends 15-90:
+  cc 52 -> 49 %, cc 15 -> 0 %, the crescendo beside it follows; learning: 20 / 100 / 40 then rest -> "travels
+  20-100", cc 60 -> 50 %; a stop tab with also tremulant:1: both on, both off; role none + also = previous
+  temperament; a target switch = next temperament; signals Runs from the start, Loaded once the organ is there; Set's
+  LED on a note a signal also names: on with Set; a right-click learn of tremulant II onto the Set switch -> added,
+  the next press switched it; the Lomnice file WITHOUT places: no card over another; windows pictured (MIDI
+  hardware, Temperaments); kerneltest 0; 0 crash files. NOT run: every popup menu by a real mouse (also / program /
+  plays / ends items), the classic binding's ends (no hook for a continuous learn), the "error" state ON, a NRPN
+  14-bit controller's ends, real hardware, the Shut down PC target, Linux / macOS.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

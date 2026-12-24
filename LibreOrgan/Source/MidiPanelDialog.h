@@ -148,7 +148,9 @@ public:   // 0.9.192: the lists and the colours serve the console canvas too (Co
     static const std::vector<Choice>& markItems()
     {
         static const std::vector<Choice> list{ { "none", "No mark" }, { "ready", "Everything ready" }, { "recording", "Recording" }, { "set", "Set" },
-                                               { "clipping", "Clipping" }, { "crescendo", "Crescendo on" }, { "loading", "Loading" }, { "messages", "Messages" } };
+                                               { "clipping", "Clipping" }, { "crescendo", "Crescendo on" }, { "loading", "Loading" }, { "messages", "Messages" },
+                                               // 0.9.212: the program runs (a display's backlight), an organ is there, something needs a look
+                                               { "running", "The program runs" }, { "loaded", "An organ is loaded" }, { "error", "An error waits" } };
         return list;
     }
 

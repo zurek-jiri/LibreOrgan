@@ -261,6 +261,11 @@ struct Position
     int address = 0;                  // of its display (as Hauptwerk shows it: 1 = LCD 001), 0 = none
     bool momentary = false;           // the hardware sends "pressed" only: every press flips the state
     int group = 0;                    // 0.9.189: the group of switches it stands in on the console (Panel::groups)
+    // 0.9.212 ONE SWITCH, SEVERAL THINGS: what the switch operates BESIDES the thing it holds - MIDI targets as a
+    // right-click learn names them ("stop:1:Principal 8", "coupler:2-1-8", "header:shutdown", "temperament:+next").
+    // They follow the switch (on with it, off with it; a button that sends presses only flips each); the LED stays
+    // the held thing's. A switch that holds nothing but has such things is theirs alone.
+    juce::StringArray also;
     // 0.9.192: "gap" = a free place of a card (no switch stands there: nothing is sent or taken); "target:<MIDI target>"
     // = a switch learned by a right click on the console - it is that thing in every organ that has it
     bool isFree() const { return role.startsWith("free:"); }
@@ -372,6 +377,18 @@ struct Value
     bool inverse = false;
     int x = -1, y = -1, group = -1, look = -1;
     float raw = -1.0f;
+    // 0.9.212 THE ENDS OF ITS TRAVEL (a pedal seldom reaches 0 and 127): what the hardware sends at its two ends, 0..1 of
+    // the message's range ("low" / "high" in the file, counted 0-127). `learningEnds`: the travel is being learned - the
+    // controller is moved fully both ways and what it sent at the least and at the most is taken two seconds after it rests.
+    float low = 0.0f, high = 1.0f;
+    bool learningEnds = false;
+    float seenLow = 1.0f, seenHigh = 0.0f;
+    double endsMovedMs = 0.0, endsBegunMs = 0.0;
+    bool hasEnds() const { return low > 0.004f || high < 0.996f; }
+    juce::String endsText() const { return juce::String(juce::roundToInt(low * 127.0f)) + "-" + juce::String(juce::roundToInt(high * 127.0f)); }
+    // 0.9.212 ONE CONTROLLER, SEVERAL THINGS: what it moves besides (each as the purpose above: item, division, target)
+    struct Purpose { juce::String item, target; int division = 1; };
+    std::vector<Purpose> also;
 };
 // A card of several continuous controllers (pedals, rollers, faders, knobs) that stand together on the console.
 struct ValueGroup { juce::String name = "Continuous controllers"; int x = -1, y = -1, columns = 0, look = 0; bool folded = false; };
@@ -967,6 +984,8 @@ public:
                             for (auto& entry : own->getProperties()) position.organRoles[entry.name.toString()] = entry.value.toString();
                         if (const auto* followed = q.getProperty("followed", {}).getArray())
                             for (auto& organ : *followed) position.followed.insert(organ.toString());
+                        if (const auto* also = q.getProperty("also", {}).getArray())   // 0.9.212
+                            for (auto& thing : *also) if (thing.toString().isNotEmpty()) position.also.addIfNotAlreadyThere(thing.toString());
                         panel.positions.push_back(position);
                     }
                 auto readLine = [](const juce::var& v, MidiPanel::Line& line)
@@ -1019,6 +1038,19 @@ public:
                         value.target = v.getProperty("target", {}).toString();
                         value.group = (int) v.getProperty("group", -1);
                         value.look = juce::jlimit(-1, 1, (int) v.getProperty("look", -1));
+                        // 0.9.212: the ends of its travel (0-127 in the file) and what it moves besides
+                        value.low = juce::jlimit(0.0f, 1.0f, (float) (double) v.getProperty("low", 0.0) / 127.0f);
+                        value.high = juce::jlimit(0.0f, 1.0f, (float) (double) v.getProperty("high", 127.0) / 127.0f);
+                        if (value.high - value.low < 0.03f) { value.low = 0.0f; value.high = 1.0f; }
+                        if (const auto* also = v.getProperty("also", {}).getArray())
+                            for (auto& a : *also)
+                            {
+                                MidiPanel::Value::Purpose purpose;
+                                purpose.item = a.getProperty("item", "nothing").toString();
+                                purpose.target = a.getProperty("target", {}).toString();
+                                purpose.division = (int) a.getProperty("division", 1);
+                                if (purpose.item != "nothing" && value.also.size() < 8) value.also.push_back(purpose);
+                            }
                         panel.values.push_back(value);
                     }
                 if (const auto* groups = p.getProperty("valueGroups", {}).getArray())
@@ -1166,6 +1198,12 @@ public:
                     for (auto& organ : position.followed) followed.add(organ);
                     if (!followed.isEmpty()) q->setProperty("followed", followed);
                 }
+                if (!position.also.isEmpty())   // 0.9.212
+                {
+                    juce::Array<juce::var> also;
+                    for (auto& thing : position.also) also.add(thing);
+                    q->setProperty("also", also);
+                }
                 q->setProperty("in", position.in.text());
                 q->setProperty("out", position.out.text());
                 q->setProperty("address", position.address);
@@ -1234,6 +1272,20 @@ public:
                 if (value.target.isNotEmpty()) v->setProperty("target", value.target);
                 if (value.group >= 0) v->setProperty("group", value.group);
                 if (value.look >= 0) v->setProperty("look", value.look);
+                if (value.hasEnds()) { v->setProperty("low", juce::roundToInt(value.low * 1270.0f) / 10.0); v->setProperty("high", juce::roundToInt(value.high * 1270.0f) / 10.0); }
+                if (!value.also.empty())
+                {
+                    juce::Array<juce::var> also;
+                    for (auto& purpose : value.also)
+                    {
+                        auto* a = new juce::DynamicObject();
+                        a->setProperty("item", purpose.item);
+                        a->setProperty("division", purpose.division);
+                        if (purpose.target.isNotEmpty()) a->setProperty("target", purpose.target);
+                        also.add(juce::var(a));
+                    }
+                    v->setProperty("also", also);
+                }
                 values.add(juce::var(v));
             }
             p->setProperty("values", values);
@@ -1488,6 +1540,7 @@ public:
         sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
         noteChanges();
         applyPlaysOfOrgan();   // 0.9.193: another organ - its divisions listen to the keyboards ticked for it
+        finishEndsLearning(now);   // 0.9.212: a controller whose travel is being learned and that rests
         if (panels.empty())
         {
             for (auto& act : testActs)
@@ -1881,7 +1934,7 @@ public:
         {
             const int low = juce::jmin(k.low, note), high = juce::jmax(k.low, note);
             k.low = low; k.high = high;
-            lastLearned = "\"" + k.name + "\" learned: keys " + juce::String(low) + " to " + juce::String(high) + ". Tick the divisions it plays.";
+            lastLearned = "\"" + k.name + "\" learned: keys " + juce::String(low) + " to " + juce::String(high) + ". Click \"plays\" on its card: the divisions it plays.";
             CrashHandler::note("MIDI hardware: keyboard \"" + k.name + "\" learned: " + k.inName + ", channel " + juce::String(k.channel) + ", keys " + juce::String(low) + "-" + juce::String(high));
         }
         save();
@@ -2163,10 +2216,34 @@ public:
         if (t.startsWith("tremulant:")) return "Tremulant " + MidiPanel::divisionNumeral(rest.getIntValue());
         if (t.startsWith("dpiston:")) { const auto f = juce::StringArray::fromTokens(t, ":", ""); return "Comb. " + MidiPanel::divisionNumeral(f[1].getIntValue()) + " " + juce::String(f[2].getIntValue() + 1); }
         if (t.startsWith("piston:")) return "Combination " + rest;
-        if (t.startsWith("header:")) return rest;
+        if (t.startsWith("header:")) { for (auto& item : owner.builtInHeaderButtons()) if (rest == item.key) return item.label; return rest; }
+        if (t == "temperament:+next") return "Next temperament";           // 0.9.212
+        if (t == "temperament:+previous") return "Previous temperament";
+        if (t.startsWith("temperament:")) return rest;
         if (t == "handRegistration") return "HR";
         if (t == "generalCancel") return "Cancel";
         return t;
+    }
+
+    // 0.9.212: a thing of the organ as a right-click learn names it (what Position::also holds)
+    static juce::String targetOfItem(const Item& item)
+    {
+        if (item.target.isNotEmpty()) return item.target;
+        if (item.grid.stop == nullptr) return {};
+        if (item.key.startsWith("trans|"))
+            return "transmission:" + juce::String(item.grid.manual) + ":" + juce::String(item.grid.stop->primaryManual) + ":" + item.grid.stop->name + ":" + item.key.fromLastOccurrenceOf("|", false, false);
+        return "stop:" + juce::String(item.grid.stop->primaryManual) + ":" + item.grid.stop->name;
+    }
+
+    // 0.9.212: a further thing on a switch (it goes with what the switch holds), or taken away again
+    void toggleAlso(Panel& panel, int index, const juce::String& target)
+    {
+        if (index < 0 || index >= (int) panel.positions.size() || target.isEmpty()) return;
+        auto& also = panel.positions[(size_t) index].also;
+        const bool was = also.contains(target);
+        if (was) also.removeString(target); else if (also.size() < 12) also.add(target);
+        CrashHandler::note("MIDI hardware: switch " + juce::String(index + 1) + " of \"" + panel.name + "\" " + (was ? "no longer operates " : "operates as well: ") + captionOfTarget(target));
+        changed();
     }
 
     //==========================================================================
@@ -2429,7 +2506,12 @@ public:
                 for (auto& k : keys) if (itemOf(k) != nullptr) { key = k; break; }
                 static const juce::StringArray functions{ "set", "previous", "next", "bankDown", "bankUp", "tutti", "generalCancel", "crescendo", "handRegistration" };
                 const auto where = "switch " + juce::String(i + 1) + " of \"" + panel.name + "\"";
-                if (key.isNotEmpty())
+                // 0.9.212 ONE SWITCH, SEVERAL THINGS (as two learns onto one button always did on the grid): a switch that
+                // holds something already operates the newly learned thing AS WELL - except a stop learned onto a stop
+                // tab (a free switch), which takes that place for this organ as before.
+                const bool holdsNow = position.role != "none" && (!position.isFree() || (i < (int) panel.content.size() && itemOf(panel.content[(size_t) i]) != nullptr));
+                const bool isFunction = target.startsWith("piston:") || target.startsWith("dpiston:") || functions.contains(target);
+                if (key.isNotEmpty() && (position.isFree() || !holdsNow))
                 {
                     if (!position.isFree()) position.role = roleInGroup(panel, position.group, 0).startsWith("free:") ? roleInGroup(panel, position.group, 0) : juce::String("free:all");
                     position.momentary = flips;
@@ -2437,13 +2519,20 @@ public:
                     setContent(panel, i, key);
                     told = "It stands on " + where + " for this organ; its LED follows it.";
                 }
-                else if (target.startsWith("piston:") || target.startsWith("dpiston:") || functions.contains(target))
+                else if (!holdsNow)
                 {
-                    position.role = target;
+                    position.role = isFunction ? target : "target:" + target;
                     position.momentary = flips;
                     told = "It is " + where + " now; its LED follows it.";
                 }
-                else return false;
+                else if (position.role == target || position.role == "target:" + target || position.also.contains(target))
+                    told = "It is " + where + " already.";
+                else
+                {
+                    const auto beside = shownAt(panel, i).caption;
+                    position.also.add(target);
+                    told = where + " operates it as well" + (beside.isNotEmpty() ? " (beside " + beside + ")" : juce::String()) + ". MIDI hardware shows both and takes either away.";
+                }
                 save();
                 rebuildInputMap();
                 ++version;
@@ -2859,7 +2948,8 @@ private:
             const auto& position = panel.positions[i];
             const int keyboard = position.in.kind == Msg::note ? keyboardPlaying(panel.inIdentifier, position.in.channel, position.in.number) : -1;
             panel.clash[i] = keyboard + 1;
-            const bool holds = position.role != "none" && (!position.isFree() || (i < panel.content.size() && itemOf(panel.content[i]) != nullptr));
+            const bool holds = (position.role != "none" && (!position.isFree() || (i < panel.content.size() && itemOf(panel.content[i]) != nullptr)))
+                               || (!position.isGap() && !position.also.isEmpty());   // 0.9.212: a switch that operates further things takes its message for them
             fresh[i] = holds && keyboard < 0 ? 1 : 0;
         }
         if (fresh == panel.takes && panels.size() == takesGiven) return;
@@ -3171,7 +3261,7 @@ private:
         for (size_t i = 0; i < panel.signals.size(); ++i)
         {
             const auto& s = panel.signals[i];
-            const int state = !end && markState(s.when) ? 1 : 0;
+            const int state = !end && (markState(s.when) || anySourceLit(panel, Msg::parse(s.on), -1, (int) i)) ? 1 : 0;
             if (panel.signalSent[i] == state) continue;
             const bool neverOn = panel.signalSent[i] < 0 && state == 0;
             panel.signalSent[i] = state;
@@ -3221,14 +3311,15 @@ private:
             panel.lit[(size_t) i] = shown.on;
             // what the lamp shows: on / off, or - a Launchpad - the colour of what the position holds
             const int colour = panel.lamps != 0 ? MidiPanel::launchpadVelocity(panel.lamps, shown.colour, shown.on, shown.caption.isNotEmpty()) : -1;
-            const int lamp = panel.lamps != 0 ? 1000 + colour : (shown.on ? 1 : 0);
+            const bool lampOn = shown.on || (panel.lamps == 0 && anySourceLit(panel, position.out, i, -1));   // 0.9.212: another source of the same LED
+            const int lamp = panel.lamps != 0 ? 1000 + colour : (lampOn ? 1 : 0);
             juce::ignoreUnused(wasLit);
             if (position.out.kind == Msg::none) { panel.lampSent[(size_t) i] = lamp; }   // a switch that was never learned has no LED message
             else if (panel.lampSent[(size_t) i] != lamp && now >= panel.mutedUntil[(size_t) i])
             {
                 panel.lampSent[(size_t) i] = lamp;
                 std::vector<juce::MidiMessage> list;
-                appendSwitch(list, position.out, shown.on, colour);
+                appendSwitch(list, position.out, panel.lamps != 0 ? shown.on : lampOn, colour);
                 sender.post(panel.port, 0, "L" + juce::String(i), std::move(list));
             }
             if (panel.labels && position.address > 0)
@@ -3279,7 +3370,9 @@ private:
             int whole = -1;
             const double v = valueOf(value.item, value.division, whole);
             const bool wide = value.out.kind == Msg::nrpn;
-            const int raw = whole >= 0 ? whole : juce::roundToInt((value.inverse ? 1.0 - v : v) * (wide ? 16383.0 : 127.0));   // inverse: the hardware counts the other way
+            // inverse: the hardware counts the other way; 0.9.212: within the ends of its travel
+            const double travelled = value.low + (value.inverse ? 1.0 - v : v) * (value.high - value.low);
+            const int raw = whole >= 0 ? whole : juce::roundToInt(travelled * (wide ? 16383.0 : 127.0));
             if (panel.valueSent[(size_t) i] == raw) continue;
             panel.valueSent[(size_t) i] = raw;
             const auto& m = value.out;
@@ -3297,6 +3390,12 @@ private:
         }
     }
 
+    static juce::String purposeName(const MidiPanel::Value::Purpose& purpose)   // 0.9.212
+    {
+        MidiPanel::Value value;
+        value.item = purpose.item; value.target = purpose.target; value.division = purpose.division;
+        return valueName(value);
+    }
     static juce::String valueName(const MidiPanel::Value& value)
     {
         if (value.item == "swell") return "Swell " + MidiPanel::divisionNumeral(value.division);
@@ -3375,6 +3474,24 @@ private:
         if (item == "loading") return owner.activeFolderLoader != nullptr;
         if (item == "messages") return owner.unreadMessages > 0;
         if (item == "clipping") { float db = -100.0f; bool now = false, latched = false; owner.outputMeterState(db, now, latched); return now; }
+        // 0.9.212: three more states. "running" = from the program's start to its end (the backlight of a display, a
+        // lamp "the computer is up"); "loaded" = an organ is there (stops exist), ready or not; "error" = something
+        // needs a look: a warning box is up or waits, a sound card of a cable is not there, or a device gives no audio.
+        if (item == "running") return true;
+        if (item == "loaded") return !items.empty();
+        if (item == "error") return owner.errorWaitsNow();
+        return false;
+    }
+
+    // 0.9.212 ONE LED, SEVERAL SOURCES: a lamp that a switch and a signal (or two switches) both name is lit while ANY
+    // of them is on - before, each wrote its own state and the last one won.
+    bool anySourceLit(const Panel& panel, const Msg& out, int exceptPosition, int exceptSignal) const
+    {
+        if (out.kind == Msg::none) return false;
+        for (int i = 0; i < (int) panel.positions.size() && i < (int) panel.lit.size(); ++i)
+            if (i != exceptPosition && panel.lit[(size_t) i] && panel.positions[(size_t) i].out == out) return true;
+        for (int i = 0; i < (int) panel.signals.size(); ++i)
+            if (i != exceptSignal && markState(panel.signals[(size_t) i].when) && Msg::parse(panel.signals[(size_t) i].on) == out) return true;
         return false;
     }
 
@@ -3655,26 +3772,51 @@ private:
             effect("ignored: this position loops");
             return;
         }
+        if (position.isGap()) { effect("a free place"); return; }
+        // 0.9.212: what the switch operates besides the thing it holds (Position::also) goes with it
+        const juce::StringArray alsoThings = position.also;
+        auto also = [this, &alsoThings](bool on, bool flips)
+        {
+            for (auto& thing : alsoThings) owner.activateMidiTarget(thing, on, flips, flips);
+        };
+        const juce::String alsoText = alsoThings.isEmpty() ? juce::String() : " (+" + juce::String(alsoThings.size()) + ")";
         if (position.isFree())
         {
             const auto* item = itemOf(panel.content[(size_t) index]);
-            if (item == nullptr) { effect("an empty position"); return; }
+            if (item == nullptr)
+            {
+                if (alsoThings.isEmpty()) { effect("an empty position"); return; }
+                if (momentary && !pressed) { effect("release"); return; }
+                also(pressed, momentary);
+                effect(captionOfTarget(alsoThings[0]) + (alsoThings.size() > 1 ? " (+" + juce::String(alsoThings.size() - 1) + ")" : juce::String()));
+                return;
+            }
             if (momentary && !pressed) { effect("release"); return; }
             const bool wanted = momentary ? !item->on : pressed;
-            if (wanted == item->on) { effect(item->caption + " is " + (wanted ? "on" : "off") + " already"); return; }
-            if (item->target.isNotEmpty()) owner.activateMidiTarget(item->target, wanted, false);
+            if (wanted == item->on && alsoThings.isEmpty()) { effect(item->caption + " is " + (wanted ? "on" : "off") + " already"); return; }
+            const juce::String caption = item->caption;
+            if (wanted == item->on) {}
+            else if (item->target.isNotEmpty()) owner.activateMidiTarget(item->target, wanted, false);
             else if (item->kind == 3) { owner.engine.setStopEnabled(item->grid.stop, wanted); if (owner.voicer) owner.voicer->updateStopStates(); }
             else { owner.setGridItemEnabled(item->grid, wanted); if (owner.voicer) owner.voicer->updateStopStates(); }
-            effect(item->caption + (wanted ? " on" : " off"));
+            also(wanted, false);   // they follow the held thing: on with it, off with it
+            effect(caption + (wanted ? " on" : " off") + alsoText);
             return;
         }
-        if (position.isGap()) { effect("a free place"); return; }
+        if (role == "none")
+        {
+            if (alsoThings.isEmpty() || (momentary && !pressed)) { effect(alsoThings.isEmpty() ? "it holds nothing" : "release"); return; }
+            also(pressed, momentary);
+            effect(captionOfTarget(alsoThings[0]) + (alsoThings.size() > 1 ? " (+" + juce::String(alsoThings.size() - 1) + ")" : juce::String()));
+            return;
+        }
         if (role.startsWith("target:"))   // 0.9.192: a switch learned by a right click on the console
         {
             if (momentary && !pressed) { effect("release"); return; }
             const auto target = role.fromFirstOccurrenceOf(":", false, false);
             owner.activateMidiTarget(target, pressed, momentary, momentary);   // a button that sends presses only: one step of the bank, not a held scroll
-            effect(captionOfTarget(target));
+            also(pressed, momentary);
+            effect(captionOfTarget(target) + alsoText);
             return;
         }
         if (role == "pageDown" || role == "pageUp") { if (pressed) { turnPage(panel, role == "pageUp" ? 1 : -1); effect("page " + juce::String(panel.page + 1) + " of " + juce::String(panel.pages)); } return; }
@@ -3682,10 +3824,12 @@ private:
         {
             if (momentary && !pressed) return;
             owner.activateMidiTarget(role, pressed, momentary);
-            effect(role == "set" ? "Set" : "Crescendo");
+            also(pressed, momentary);
+            effect((role == "set" ? "Set" : "Crescendo") + alsoText);
             return;
         }
-        if (!pressed) { effect("release"); return; }
+        if (!pressed) { if (!momentary) also(false, false); effect("release"); return; }
+        also(true, momentary);
         if (role == "bankDown" || role == "bankUp") owner.activateMidiTarget(role, true, false, true);
         else if (role.startsWith("piston:"))
         {
@@ -3707,15 +3851,94 @@ private:
         // what the hardware said is what it shows: nothing goes back for it (a moving pedal is not fought)
         if ((int) panel.valueSent.size() > index)
             panel.valueSent[(size_t) index] = value.out.kind == Msg::nrpn ? juce::roundToInt(v * 16383.0f) : juce::roundToInt(v * 127.0f);
+        // 0.9.212 THE ENDS OF ITS TRAVEL: while they are learned, what it sends at the least and at the most is noted
+        // (finishEndsLearning takes them once it rests); else its travel between the two ends is the whole way
+        if (value.learningEnds)
+        {
+            value.seenLow = juce::jmin(value.seenLow, v);
+            value.seenHigh = juce::jmax(value.seenHigh, v);
+            value.endsMovedMs = juce::Time::getMillisecondCounterHiRes();
+        }
+        else if (value.high - value.low >= 0.03f) v = juce::jlimit(0.0f, 1.0f, (v - value.low) / (value.high - value.low));
         if (value.inverse) v = 1.0f - v;   // 0.9.189: a pedal that sends 127 when closed
         value.raw = v;                      // 0.9.193: the window's knob follows the hardware at once, whatever it moves
-        if (value.item == "crescendo") owner.applyMidiSliderValue("slider:crescendo", v);
-        else if (value.item == "swell") owner.setExpressionTarget(juce::jlimit(0, SamplerEngine::maxManuals - 1, value.division), v);
-        else if (value.item == "master") owner.applyMidiSliderValue("slider:global:master", v);
-        else if (value.item == "target" && value.target.isNotEmpty()) owner.applyMidiSliderValue(value.target, v);   // any slider that MIDI can move
-        MidiPanel::monitor().setEffect(sequence, value.item == "nothing" ? juce::String("a continuous controller that moves nothing yet")
-                                                                         : valueName(value) + " " + juce::String(juce::roundToInt(v * 100.0f)) + " %");
+        auto move = [this](const juce::String& item, int division, const juce::String& target, float to)
+        {
+            if (item == "crescendo") owner.applyMidiSliderValue("slider:crescendo", to);
+            else if (item == "swell") owner.setExpressionTarget(juce::jlimit(0, SamplerEngine::maxManuals - 1, division), to);
+            else if (item == "master") owner.applyMidiSliderValue("slider:global:master", to);
+            else if (item == "target" && target.isNotEmpty()) owner.applyMidiSliderValue(target, to);   // any slider that MIDI can move
+        };
+        move(value.item, value.division, value.target, v);
+        for (auto& purpose : value.also) move(purpose.item, purpose.division, purpose.target, v);   // 0.9.212: what it moves besides
+        MidiPanel::monitor().setEffect(sequence, value.learningEnds ? juce::String("its travel is being learned")
+                                                 : value.item == "nothing" && value.also.empty() ? juce::String("a continuous controller that moves nothing yet")
+                                                 : valueName(value) + " " + juce::String(juce::roundToInt(v * 100.0f)) + " %"
+                                                   + (value.also.empty() ? juce::String() : " (+" + juce::String((int) value.also.size()) + ")"));
     }
+
+    // 0.9.212 "Learn its ends": the controller is moved fully both ways; two seconds after it rests what it sent at the
+    // least and at the most are its ends. Nothing moved for half a minute, or hardly any travel: nothing is changed.
+    void beginEndsLearning(int panelIndex, int index)
+    {
+        if (panelIndex < 0 || panelIndex >= (int) panels.size() || index < 0 || index >= (int) panels[(size_t) panelIndex].values.size()) return;
+        auto& value = panels[(size_t) panelIndex].values[(size_t) index];
+        value.learningEnds = true;
+        value.seenLow = 1.0f; value.seenHigh = 0.0f;
+        value.endsMovedMs = 0.0;
+        value.endsBegunMs = juce::Time::getMillisecondCounterHiRes();
+        endsLearningAny = true;
+        ++version;
+        CrashHandler::note("MIDI hardware \"" + panels[(size_t) panelIndex].name + "\": the ends of the controller " + value.in.text() + " are being learned");
+    }
+
+    void setEnds(int panelIndex, int index, float low, float high)
+    {
+        if (panelIndex < 0 || panelIndex >= (int) panels.size() || index < 0 || index >= (int) panels[(size_t) panelIndex].values.size()) return;
+        auto& value = panels[(size_t) panelIndex].values[(size_t) index];
+        value.learningEnds = false;
+        value.low = juce::jlimit(0.0f, 1.0f, low); value.high = juce::jlimit(0.0f, 1.0f, high);
+        if (value.high - value.low < 0.03f) { value.low = 0.0f; value.high = 1.0f; }
+        CrashHandler::note("MIDI hardware \"" + panels[(size_t) panelIndex].name + "\": the controller " + value.in.text() + " travels " + value.endsText() + " (of 0-127)");
+        changed();
+    }
+
+    void finishEndsLearning(double now)
+    {
+        if (!endsLearningAny) return;
+        bool any = false;
+        for (int p = 0; p < (int) panels.size(); ++p)
+            for (int i = 0; i < (int) panels[(size_t) p].values.size(); ++i)
+            {
+                auto& value = panels[(size_t) p].values[(size_t) i];
+                if (!value.learningEnds) continue;
+                if (value.endsMovedMs > 0.0 && now - value.endsMovedMs >= 2000.0)
+                {
+                    if (value.seenHigh - value.seenLow >= 0.2f)
+                    {
+                        setEnds(p, i, value.seenLow, value.seenHigh);
+                        lastLearned = "The controller " + value.in.text() + " travels " + value.endsText() + " of 0-127.";
+                    }
+                    else
+                    {
+                        value.learningEnds = false;
+                        lastLearned = "The controller " + value.in.text() + " was hardly moved - its ends stay as they were.";
+                        CrashHandler::note("MIDI hardware: the ends of " + value.in.text() + " not learned (it travelled " + juce::String(juce::roundToInt(value.seenLow * 127.0f)) + "-"
+                                           + juce::String(juce::roundToInt(value.seenHigh * 127.0f)) + ")");
+                        ++version;
+                    }
+                }
+                else if (value.endsMovedMs <= 0.0 && now - value.endsBegunMs >= 30000.0)
+                {
+                    value.learningEnds = false;
+                    lastLearned = "The controller " + value.in.text() + " was not moved - its ends stay as they were.";
+                    ++version;
+                }
+                else any = true;
+            }
+        endsLearningAny = any;
+    }
+    bool endsLearningAny = false;
 
     void learned(int panelIndex, const MidiPanel::Event& event, juce::uint64 sequence)
     {
@@ -3976,6 +4199,38 @@ private:
                 text << "]";
             }
             CrashHandler::note(text + "   last learned: " + lastLearned + "   last changed: " + lastChanged + "   swell moved: " + lastSwell);
+            return;
+        }
+        // 0.9.212: "<s>|ends|<controller 1-based>|learn" ("Learn its ends"), "<s>|ends|<controller>|<low>|<high>" (0-127),
+        // "<s>|also|<switch 1-based>|<MIDI target>" (a further thing on the switch, or taken away), "<s>|values|0" (every
+        // controller: what it moves, its ends, what it said last), "<s>|temperament|<+1 / -1>" (the Temperaments window's steps)
+        if (act == "ends")
+        {
+            if (f[3] == "learn") beginEndsLearning(0, f[2].getIntValue() - 1);
+            else setEnds(0, f[2].getIntValue() - 1, (float) f[3].getIntValue() / 127.0f, (float) f[4].getIntValue() / 127.0f);
+            return;
+        }
+        if (act == "also") { toggleAlso(panel, f[2].getIntValue() - 1, f[3]); return; }
+        if (act == "temperament") { owner.stepTemperament(f[2].getIntValue()); return; }
+        if (act == "values")
+        {
+            juce::String text = "ORGAN_TEST_MIDI_PANEL values:";
+            for (auto& value : panel.values)
+            {
+                text << "  [" << value.in.text() << " moves " << valueName(value);
+                for (auto& purpose : value.also) text << " + " << purpose.item << (purpose.item == "swell" ? " " + juce::String(purpose.division) : juce::String());
+                text << ", travels " << value.endsText() << (value.learningEnds ? " (LEARNING)" : "") << ", said " << juce::String(value.raw, 3) << "]";
+            }
+            for (int i = 0; i < (int) panel.positions.size(); ++i)
+                if (!panel.positions[(size_t) i].also.isEmpty()) text << "  switch " << (i + 1) << " also: " << panel.positions[(size_t) i].also.joinIntoString(", ");
+            for (auto& signal : panel.signals) text << "  signal " << signal.name << " (" << signal.when << ") " << (markState(signal.when) ? "ON" : "off");
+            text << "   swells:";
+            for (int d = 0; d <= owner.manualCount; ++d) text << " " << juce::roundToInt(owner.expressionTargetPositions[(size_t) d].load() * 100.0f);
+            text << "  tremulants:";
+            for (int d = 0; d <= owner.manualCount; ++d) text << (owner.manualConfigs[(size_t) d].tremulantEnabled ? " on" : " off");
+            for (auto& item : items) if (item.kind == 0 && item.on) text << "  [" << item.caption << " on]";
+            text << "  crescendo " << juce::roundToInt(owner.crescendoPosition * 100.0f) << "  temperament " << owner.selectedTemperamentName << "   last learned: " << lastLearned;
+            CrashHandler::note(text);
             return;
         }
         if (act == "addgroup") { addGroup(panel, f[2], f[3]); return; }

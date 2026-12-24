@@ -1655,7 +1655,17 @@ private:
         bool continuous = false;
         bool inverse = false;   // 0.9.189: a continuous controller that counts the other way (its highest value = the control's lowest)
         bool lastOn = false;
+        // 0.9.212 THE ENDS OF ITS TRAVEL (as a controller of "MIDI hardware" has them): what the pedal sends at its two
+        // ends (0-127); while they are learned the least and the most it sent are noted, taken once it rests two seconds.
+        int low = 0, high = 127;
+        bool learningEnds = false;
+        int seenLow = 127, seenHigh = 0;
+        double endsMovedMs = 0.0, endsBegunMs = 0.0;
     };
+    void beginMidiBindingEnds(const juce::String& target);              // "Learn its ends" of the right-click menu
+    void setMidiBindingEnds(const juce::String& target, int low, int high);
+    void watchMidiBindingEnds();
+    bool midiBindingEndsLearning = false;
     // 0.9.189: "Each press flips" of the right-click learn is REMEMBERED (machine key "midiLearnFlips"): a console has
     // one kind of switch - the user must not choose it again for every button.
     bool midiLearnFlips = false;
@@ -1862,6 +1872,12 @@ private:
     // the automatic reopen (once per minute at most) and whether the Messages/DSP cell were told.
     struct SilentDeviceState { int seconds = 0; double reopenedMs = -1.0; bool noticed = false; };
     std::map<juce::String, SilentDeviceState> silentDevices;
+    // 0.9.212: "something needs a look" - a state for a lamp of the console (MIDI hardware > a Signal's "ON while"):
+    // a warning box is up or waits, a sound card that a cable goes to is not there, or a device gives no audio.
+    bool errorWaitsNow() const;
+    // 0.9.212: the temperaments in a row (the user: a "next / previous temperament" button to cycle through them all
+    // by MIDI) - the selected temperament's neighbour in the list of the Temperaments window, around its ends.
+    void stepTemperament(int direction);
     std::map<juce::String, std::pair<double, int>> jackRewires;   // 0.9.116: card -> when its ports were last connected anew, how often in a row
 public:
     // 0.9.116: a JACK card is reopened with EVERY output it has, never with the channels its setup carries.

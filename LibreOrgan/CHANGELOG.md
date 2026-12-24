@@ -12,6 +12,34 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.212] - 2026-12-24
+
+### Added
+- **The ends of a pedal's travel.** A swell pedal or a crescendo roller seldom reaches 0 and 127. *Learn its ends*
+  (a controller's menu in *MIDI hardware*, and the right-click menu of a control learned on the organ's console):
+  move it fully both ways and let it rest two seconds - what it sent at the least and at the most is its whole way
+  from then on; *Its whole range again* takes that back. The card of a controller shows its travel.
+- **One switch, several things; one controller, several things.** In *MIDI hardware* a switch has *It also
+  operates* (further stops, couplers, tremulants, noises, functions, combinations, buttons of the program) and a
+  continuous controller *It also moves*. A second thing learned onto a button by a right click on the organ's
+  console is added the same way (it replaced the first before; a stop learned onto a stop tab still takes the tab).
+- **Everything of the program from the console.** *This one switch is > Of the program*: every button of the top
+  bar, shown there or not - Shut down PC, PANIC, Record, Load Configuration ... - the next or the previous
+  temperament, any temperament.
+- **Next / previous temperament.** Two buttons in the Temperaments window, MIDI-learnable: they step through every
+  temperament of the list, around its ends.
+- **Signals: three more states** - *the program runs* (a display's backlight), *an organ is loaded*, *an error
+  waits* (a notice waits to be read, a sound card or its driver is gone, a card plays nothing).
+- **One LED, several sources.** An LED that several switches or signals of a device name is lit while any of
+  them is on.
+
+### Changed
+- **A keyboard's card has no tick boxes.** One line "plays: P. I." - a click opens the list of the divisions.
+
+### Fixed
+- **Cards of a description without places stood over one another.** A file whose switch cards carry no place and
+  are wider than the window put every one of them into the top left corner.
+
 ## [0.9.211] - 2026-12-23
 
 ### Fixed

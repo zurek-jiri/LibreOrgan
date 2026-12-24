@@ -11869,6 +11869,83 @@ void MainComponent::setMidiBindingInverse(const juce::String& target, bool inver
     CrashHandler::note("MIDI learn: " + target + (inverse ? " counts the other way now (inverse)" : " counts the usual way again"));
 }
 
+// 0.9.212 THE ENDS OF A LEARNED CONTROLLER'S TRAVEL (a swell pedal seldom reaches 0 and 127): "Learn its ends" - the
+// controller is moved fully both ways; two seconds after it rests what it sent at the least and at the most are its
+// ends. The same as a continuous controller of "MIDI hardware" has it (MidiPanelHost::beginEndsLearning).
+void MainComponent::beginMidiBindingEnds(const juce::String& target)
+{
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        const auto found = midiButtonBindings.find(target.toStdString());
+        if (found == midiButtonBindings.end() || !found->second.continuous) return;
+        auto& binding = found->second;
+        binding.learningEnds = true;
+        binding.seenLow = 127; binding.seenHigh = 0;
+        binding.endsMovedMs = 0.0;
+        binding.endsBegunMs = juce::Time::getMillisecondCounterHiRes();
+        midiBindingEndsLearning = true;
+    }
+    CrashHandler::note("MIDI learn: the ends of the controller of " + target + " are being learned");
+    noteMessage("MIDI learn", "Move the controller fully both ways, then let it rest for two seconds - its ends are taken then.");
+}
+
+void MainComponent::setMidiBindingEnds(const juce::String& target, int low, int high)
+{
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        const auto found = midiButtonBindings.find(target.toStdString());
+        if (found == midiButtonBindings.end()) return;
+        found->second.learningEnds = false;
+        found->second.low = juce::jlimit(0, 127, low);
+        found->second.high = juce::jlimit(0, 127, high);
+        if (found->second.high - found->second.low < 4) { found->second.low = 0; found->second.high = 127; }
+        low = found->second.low; high = found->second.high;
+    }
+    saveSettings();
+    CrashHandler::note("MIDI learn: the controller of " + target + " travels " + juce::String(low) + "-" + juce::String(high) + " (of 0-127)");
+}
+
+void MainComponent::watchMidiBindingEnds()
+{
+    if (!midiBindingEndsLearning) return;
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    struct Done { juce::String target; int low, high; bool taken; };
+    std::vector<Done> done;
+    bool any = false;
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        for (auto& entry : midiButtonBindings)
+        {
+            auto& binding = entry.second;
+            if (!binding.learningEnds) continue;
+            if (binding.endsMovedMs > 0.0 && now - binding.endsMovedMs >= 2000.0)
+                done.push_back({ juce::String(entry.first), binding.seenLow, binding.seenHigh, binding.seenHigh - binding.seenLow >= 25 });
+            else if (binding.endsMovedMs <= 0.0 && now - binding.endsBegunMs >= 30000.0)
+                done.push_back({ juce::String(entry.first), 0, 0, false });
+            else any = true;
+        }
+        for (auto& d : done)
+        {
+            const auto found = midiButtonBindings.find(d.target.toStdString());
+            if (found != midiButtonBindings.end()) found->second.learningEnds = false;
+        }
+        midiBindingEndsLearning = any;
+    }
+    for (auto& d : done)
+    {
+        if (d.taken)
+        {
+            setMidiBindingEnds(d.target, d.low, d.high);
+            noteMessage("MIDI learn", "The controller travels " + juce::String(d.low) + "-" + juce::String(d.high) + " of 0-127: that is its whole way now.");
+        }
+        else
+        {
+            CrashHandler::note("MIDI learn: the ends of the controller of " + d.target + " not learned (it was not moved, or hardly)");
+            noteMessage("MIDI learn", "The controller was not moved, or hardly - its ends stay as they were.");
+        }
+    }
+}
+
 void MainComponent::showKeyboardLearnMenu(int manualIndex)
 {
     if (manualIndex < 0 || manualIndex > manualCount) return;
@@ -14443,6 +14520,25 @@ void MainComponent::selectTemperament(const juce::String& name)
     if (temperamentsWindow) temperamentsWindow->repaint();
 }
 
+void MainComponent::stepTemperament(int direction)
+{
+    if (temperaments.empty()) return;
+    const int count = (int)temperaments.size();
+    const int now = juce::jmax(0, findTemperament(selectedTemperamentName));
+    const int next = ((now + (direction < 0 ? -1 : 1)) % count + count) % count;
+    selectTemperament(temperaments[(size_t)next].name);
+    CrashHandler::note("Temperament: " + juce::String(direction < 0 ? "previous" : "next") + " -> " + selectedTemperamentName
+        + " (" + juce::String(next + 1) + " of " + juce::String(count) + ")");
+}
+
+bool MainComponent::errorWaitsNow() const
+{
+    if (noticeShowing || !pendingNotices.empty()) return true;
+    for (const auto& entry : unavailableCards) if (entry.second.wanted || entry.second.faulted) return true;
+    for (const auto& entry : silentDevices) if (entry.second.noticed) return true;
+    return false;
+}
+
 void MainComponent::setBaseTemperament(const juce::String& name)
 {
     const int index = findTemperament(name);
@@ -14731,6 +14827,20 @@ void MainComponent::showTemperamentsDialog()
                 this->owner.saveSettings();
             };
             addAndMakeVisible(equalButton);
+            // 0.9.212 (the user: cycling through the temperaments by MIDI - "next temperament" and "previous
+            // temperament"): the selected temperament's neighbour in this list, around its ends. Right-click: MIDI learn.
+            for (auto* stepButton : { &previousButton, &nextButton })
+            {
+                const bool next = stepButton == &nextButton;
+                stepButton->setButtonText(next ? "Next >>" : "<< Previous");
+                stepButton->setTooltip(juce::String(next ? "Selects the next temperament of the list" : "Selects the temperament before the selected one")
+                    + " (around the list's ends). Right-click: MIDI learn - two buttons of a console step through all temperaments.");
+                stepButton->getProperties().set("midiTarget", next ? "temperament:+next" : "temperament:+previous");
+                stepButton->getProperties().set("manualChapter", "Temperaments");
+                stepButton->addMouseListener(&this->owner, false);
+                stepButton->onClick = [this, next] { this->owner.stepTemperament(next ? 1 : -1); };
+                addAndMakeVisible(*stepButton);
+            }
             viewport.setViewedComponent(&list, false);
             viewport.setScrollBarsShown(true, false);
             addAndMakeVisible(viewport);
@@ -14744,8 +14854,11 @@ void MainComponent::showTemperamentsDialog()
             auto buttonRow = area.removeFromTop(36);
             addButton.setBounds(buttonRow.removeFromLeft(220).reduced(2));
             hideDetailsButton.setBounds(buttonRow.removeFromLeft(160).reduced(2));
-            buttonRow.removeFromLeft(24);
-            equalButton.setBounds(buttonRow.removeFromLeft(360).reduced(2));
+            // 0.9.212: the two step buttons end the row at its right, of one width (the tick's room was 360: "Next >>" was cut)
+            nextButton.setBounds(buttonRow.removeFromRight(122).reduced(2));
+            previousButton.setBounds(buttonRow.removeFromRight(122).reduced(2));
+            buttonRow.removeFromLeft(16);
+            equalButton.setBounds(buttonRow.removeFromLeft(juce::jmin(300, buttonRow.getWidth() - 8)).reduced(2));
             closeButton.setBounds(area.removeFromBottom(36).removeFromRight(100).reduced(0, 2));
             area.removeFromTop(6);
             viewport.setBounds(area);
@@ -14828,6 +14941,7 @@ void MainComponent::showTemperamentsDialog()
         MainComponent& owner;
         juce::Label legend;
         juce::TextButton addButton;
+        LeftOnlyTextButton previousButton, nextButton;   // 0.9.212
         juce::TextButton hideDetailsButton;
         juce::TextButton closeButton{ "Close" };
         juce::ToggleButton equalButton;
@@ -32780,6 +32894,9 @@ void MainComponent::loadSettings()
             binding.toggleBehaviour = item.getProperty("toggleBehaviour", false);
             binding.continuous = item.getProperty("continuous", false);
             binding.inverse = item.getProperty("inverse", false);   // 0.9.189
+            binding.low = juce::jlimit(0, 127, (int)item.getProperty("low", 0));       // 0.9.212: the ends of its travel
+            binding.high = juce::jlimit(0, 127, (int)item.getProperty("high", 127));
+            if (binding.high - binding.low < 4) { binding.low = 0; binding.high = 127; }
             midiButtonBindings[target.toStdString()] = binding;
         }
     }
@@ -33642,6 +33759,7 @@ void MainComponent::saveSettingsNow()
             item->setProperty("toggleBehaviour", entry.second.toggleBehaviour);
             item->setProperty("continuous", entry.second.continuous);
             if (entry.second.inverse) item->setProperty("inverse", true);
+            if (entry.second.low != 0 || entry.second.high != 127) { item->setProperty("low", entry.second.low); item->setProperty("high", entry.second.high); }
             buttonBindings.add(juce::var(item.get()));
         }
     }
@@ -35866,6 +35984,7 @@ void MainComponent::bringLostModalsToFront()
 void MainComponent::timerCallback()
 {
     if (midiPanel != nullptr) midiPanel->tick();   // 0.9.162: what the MIDI panels show, twenty times a second
+    watchMidiBindingEnds();                        // 0.9.212: a learned controller whose travel is being learned and that rests
     updateExpressionInertia();
     updateHeldBankNavigation();
     if (settingsSavePending && !juce::ModifierKeys::currentModifiers.isAnyMouseButtonDown()   // 0.9.90: the deferred write
@@ -36335,16 +36454,25 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     menu.addItem(1, continuousTarget ? "Learn MIDI continuous controller"
         : (triggerOnlyTarget ? "Learn MIDI On trigger" : "Learn - normal On/Off"), true, switchTarget && !midiLearnFlips);
     if (switchTarget) menu.addItem(2, "Learn - toggle on each press", true, midiLearnFlips);
-    bool hasBinding = false, inverse = false;
+    bool hasBinding = false, inverse = false, endsLearning = false;
+    int endLow = 0, endHigh = 127;
     {
         const juce::ScopedLock lock(midiButtonBindingLock);
         const auto found = midiButtonBindings.find(target.toStdString());
         hasBinding = found != midiButtonBindings.end();
         inverse = hasBinding && found->second.inverse;
+        if (hasBinding) { endLow = found->second.low; endHigh = found->second.high; endsLearning = found->second.learningEnds; }
         const auto legacy = legacyStopBindingKey(target);
         if (legacy.isNotEmpty() && midiButtonBindings.count(legacy.toStdString()) != 0) hasBinding = true;
     }
-    if (continuousTarget) menu.addItem(10, "Inverse MIDI value (the controller counts the other way)", hasBinding, inverse);
+    if (continuousTarget)
+    {
+        menu.addItem(10, "Inverse MIDI value (the controller counts the other way)", hasBinding, inverse);
+        // 0.9.212: the ends of the controller's travel (a pedal seldom reaches 0 and 127) - as in "MIDI hardware"
+        menu.addItem(12, endsLearning ? "Its ends are being learned - move it fully both ways" : "Learn its ends (move it fully both ways, then let it rest)", hasBinding && !endsLearning, endsLearning);
+        if (endLow != 0 || endHigh != 127)
+            menu.addItem(13, "Its whole range again (now it travels " + juce::String(endLow) + "-" + juce::String(endHigh) + " of 0-127)");
+    }
     menu.addSeparator();
     menu.addItem(3, "Clear MIDI assignment", hasBinding);
     // The feature behind the control: its settings, right here.
@@ -36406,6 +36534,8 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
             beginMidiLearn(target, !continuousTarget && result == 2, continuousTarget);
         }
         else if (result == 10) setMidiBindingInverse(target, !inverse);
+        else if (result == 12) beginMidiBindingEnds(target);
+        else if (result == 13) setMidiBindingEnds(target, 0, 127);
         else if (result == 3) clearMidiBinding(target);
         else if (result == 4) showFeatureSettings(featureManual, feature);
         else if (result == 5) mergeConfigurationDialog();
@@ -36981,8 +37111,20 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             if (binding.continuous)
             {
                 if (isController)
+                {
+                    // 0.9.212: the ends of its travel - noted while they are learned, else its way between them is the whole way
+                    float travelled = controllerValue / 127.0f;
+                    if (binding.learningEnds)
+                    {
+                        binding.seenLow = juce::jmin(binding.seenLow, controllerValue);
+                        binding.seenHigh = juce::jmax(binding.seenHigh, controllerValue);
+                        binding.endsMovedMs = juce::Time::getMillisecondCounterHiRes();
+                    }
+                    else if (binding.high - binding.low >= 4)
+                        travelled = juce::jlimit(0.0f, 1.0f, (float)(controllerValue - binding.low) / (float)(binding.high - binding.low));
                     actions.push_back({ target, true, false, false, true,
-                        binding.inverse ? 1.0f - controllerValue / 127.0f : controllerValue / 127.0f });   // 0.9.189: "Inverse MIDI value"
+                        binding.inverse ? 1.0f - travelled : travelled });   // 0.9.189: "Inverse MIDI value"
+                }
                 consumed = true;
                 continue;
             }
@@ -37267,7 +37409,13 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
     if (target.startsWith("temperament:"))
     {
         if (isOn || pulseMessage)
-            selectTemperament(target.fromFirstOccurrenceOf("temperament:", false, false));
+        {
+            // 0.9.212: "temperament:+next" / "temperament:+previous" step through the list (a console's two buttons)
+            const auto name = target.fromFirstOccurrenceOf("temperament:", false, false);
+            if (name == "+next") stepTemperament(1);
+            else if (name == "+previous") stepTemperament(-1);
+            else selectTemperament(name);
+        }
         return;
     }
     if (target == "set")

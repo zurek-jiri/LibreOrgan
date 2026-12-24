@@ -1652,7 +1652,9 @@ static const char* const kManualText_part8 =
     "- **The target temperament** is the temperament the organ plays in: a\n"
     "  **single click** (or *Target temperament*). Every pipe is retuned by the\n"
     "  difference; choosing the recorded temperament itself plays the samples as\n"
-    "  recorded. Every temperament is MIDI-learnable.\n"
+    "  recorded. Every temperament is MIDI-learnable; *<< Previous* and *Next >>*\n"
+    "  step through the list and are MIDI-learnable too - two buttons of a\n"
+    "  console reach every temperament.\n"
     "- **Two organs merged**, each recorded in its own temperament: nothing to do.\n"
     "  The retune works rank by rank - every rank's own recorded deviations are\n"
     "  taken out and the target's put in - so both organs play the target\n"
@@ -1816,10 +1818,10 @@ static const char* const kManualText_part8 =
     "say how many in a row and how many rows (or draw the shape on the free\n"
     "console), then press the switches one after another: each press fills the\n"
     "next place; a click on a waiting place skips it. On the card: *In a row*\n"
-    "with - and + (counted by columns: *In a column*), the arrow counts by rows\n"
-    "or by columns, *+ Learn more*; pull the card's right edge, bottom edge or\n"
     ;
 static const char* const kManualText_part9 =
+    "with - and + (counted by columns: *In a column*), the arrow counts by rows\n"
+    "or by columns, *+ Learn more*; pull the card's right edge, bottom edge or\n"
     "corner and its switches are laid out to that shape; the red cross of a\n"
     "switch removes it, the cross in a heading the\n"
     "card; a switch is dragged to another place or card, or onto the free console,\n"
@@ -1832,12 +1834,17 @@ static const char* const kManualText_part9 =
     "  are pulled the same way. Each shows its message and follows your hand at once;\n"
     "  click one to say what it moves: the crescendo, a swell, the master, a\n"
     "  slider of the top row, a division's volume, tremulant or wind - or\n"
-    "  nothing. *Inverse* is for a pedal that sends its highest value when\n"
-    "  closed. A card is drawn as knobs or as faders (the heading's box).\n"
+    "  nothing; *It also moves* puts further things beside. *Inverse* is for a\n"
+    "  pedal that sends its highest value when closed. *Learn its ends* is for a\n"
+    "  pedal that never reaches 0 or 127: move it fully both ways and let it\n"
+    "  rest - that travel is its whole way from then on (a controller learned by\n"
+    "  a right click on the organ's console has the same in its menu). A card is\n"
+    "  drawn as knobs or as faders (the heading's box).\n"
     "- *+ Keyboard* - a physical keyboard: press its lowest key, then its highest;\n"
-    "  the device, the channel and the range are taken. Then tick under **plays**\n"
-    "  the divisions it plays - as many as you like, a console has fewer keyboards\n"
-    "  than an organ has divisions. The ticks are remembered for each organ. The\n"
+    "  the device, the channel and the range are taken. Then click **plays** on\n"
+    "  its card and choose the divisions - as many as you like, a console has\n"
+    "  fewer keyboards than an organ has divisions. They are remembered for each\n"
+    "  organ. The\n"
     "  cross removes a keyboard. Notes outside a division's compass stay free for\n"
     "  switches on the same channel.\n"
     "\n"
@@ -1880,6 +1887,17 @@ static const char* const kManualText_part9 =
     "put on it for this organ; when it is not, the switch is added to the card\n"
     "*Learned on the console* of the device it came from (made when that MIDI\n"
     "input is no device yet), holding what it was learned for, its LED answered.\n"
+    "\n"
+    "**One switch, several things; everything of the program.** A click on a\n"
+    "switch in *Mark what the switches hold* offers *This one switch is* - a\n"
+    "function, a combination, or *Of the program*: every button of the top bar\n"
+    "(Shut down PC, PANIC, Record ...), the next or previous temperament, a\n"
+    "temperament - and *It also operates*: further stops, couplers, functions or\n"
+    "program buttons that go with the switch (the LED stays the first thing's; a\n"
+    "small \"+2\" in the switch's corner counts them). Learning a second thing onto\n"
+    "a button by a right click adds it the same way; only a stop learned onto a\n"
+    "stop tab takes that tab's place. An LED that two switches or signals name is\n"
+    "lit while any of them is on.\n"
     "\n"
     "*List view...* shows the same hardware as lists - messages typed by hand,\n"
     "switches added by their numbers.\n"
@@ -1965,7 +1983,8 @@ static const char* const kManualText_part9 =
     "unloaded or the program ends. Or write raw messages in hex, one for each\n"
     "moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further\n"
     "signals are on while a state lasts that you choose (*ON while*: recording,\n"
-    "Set, the crescendo, clipping, loading, a new message). The card's lamp shows\n"
+    "Set, the crescendo, clipping, loading, a new message, the program runs, an\n"
+    "organ is loaded, an error waits). The card's lamp shows\n"
     "the state now; *ON now* and *OFF now* try it.\n"
     "\n"
     "Nothing has to be switched on first: when a device's port appears, or with\n"
@@ -2001,6 +2020,8 @@ static const char* const kManualText_part9 =
     "\n"
     "Percussion and bell-like stops (Chimes, Glockenspiel, Celesta, Harp) have\n"
     "inharmonic partials: a pipe of theirs transposed sounds plainly wrong, and\n"
+    ;
+static const char* const kManualText_part10 =
     "so does the stop once retuned. Leave such a stop at transposition 0, keep its\n"
     "tuning as recorded, and switch off the keys it does not have instead of\n"
     "filling them.\n"
@@ -2020,8 +2041,6 @@ static const char* const kManualText_part9 =
     "  whole periods, loudness matched, the release's decay laid out to the\n"
     "  source's duration. The attack still speaks at the resampled speed.\n"
     "- **Pitch shift + time stretch**: the same copy, the attack (downwards) and\n"
-    ;
-static const char* const kManualText_part10 =
     "  the release stretched back towards the source's duration. Large shifts\n"
     "  downwards can fray the attack: lower the attack stretch or use the plain\n"
     "  pitch shift for such a stop.\n"
@@ -2203,6 +2222,8 @@ static const char* const kManualText_part10 =
     "\n"
     "On by default. The program counts every click between two blocks of its own\n"
     "output, logs it with the route and stage and shows \"!N\" in orange in the DSP\n"
+    ;
+static const char* const kManualText_part11 =
     "cell. A few microseconds per period\n"
     "([The discontinuity detector](#1010-the-discontinuity-detector)).\n"
     "## 8.2 Global sound\n"
@@ -2222,8 +2243,6 @@ static const char* const kManualText_part10 =
     "\n"
     "### Sustain fade-out on key release\n"
     "\n"
-    ;
-static const char* const kManualText_part11 =
     "How long the sounding pipe fades when its key goes up and the release takes\n"
     "over (default 110 ms). Set for the sounding c1; pipes below it get 1.25 times\n"
     "as much per octave (138 ms on the small c, 172 on the C of an 8' rank, 215\n"
@@ -2405,6 +2424,8 @@ static const char* const kManualText_part11 =
     "believed, as before, and a file without one sounds at its file number. Takes\n"
     "effect at the next load. Travels with the organ. The loading takes a second\n"
     "or two longer on a large organ.\n"
+    ;
+static const char* const kManualText_part12 =
     "\n"
     "### Retune pipes off by more than\n"
     "\n"
@@ -2424,8 +2445,6 @@ static const char* const kManualText_part11 =
     "pitch lies further than this from its pipe's attack is not believed: it is\n"
     "tuned like the attack.\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Release tuned to its attack by\n"
     "\n"
     "Where the smpl chunks of a release and of the attack that sounded disagree,\n"
@@ -2607,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "*One window* or *Two windows* ([Two program windows, screens, small\n"
     "screens](#26-two-program-windows-screens-small-screens)).\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "### Melody/bass couplers: new extreme key only\n"
     "\n"
@@ -2626,8 +2647,6 @@ static const char* const kManualText_part12 =
     "### Combinations hold the noise buttons\n"
     "\n"
     "On by default: the buttons of noises (zimbelstern, birds, bell) are stored\n"
-    ;
-static const char* const kManualText_part13 =
     "and switched like stops. Off: a combination leaves them alone. The blower is\n"
     "never part of a combination ([How a combination works](#how-a-combination-works)).\n"
     "\n"
@@ -2809,6 +2828,8 @@ static const char* const kManualText_part13 =
     "separated by semicolons (\"Direct;01-dirMk2H-;dir-\"). The name is what the\n"
     "Stop List column and the audio route are called; the prefixes are cut off the\n"
     "folder names. The order of the lines is the order of the perspectives\n"
+    ;
+static const char* const kManualText_part14 =
     "everywhere (the Stop List columns, the voicing boxes, the rows of the Audio routing):\n"
     "reorder them here, or drag a column header in the Stop List. Prefixes found\n"
     "in a set are added by themselves (prefix by prefix, your own lines are never\n"
@@ -2828,8 +2849,6 @@ static const char* const kManualText_part13 =
     "### Stops and sample folders\n"
     "\n"
     "The folder trees of this division and *Stop building...*, which opens the\n"
-    ;
-static const char* const kManualText_part14 =
     "Stop List.\n"
     "\n"
     "### Shown in window\n"
@@ -3011,6 +3030,8 @@ static const char* const kManualText_part14 =
     "is merely slow at its first start (a licence check, a large collection in\n"
     "one file).\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "### Plug-in folders (one per line)\n"
     "\n"
     "The system's own plug-in folders are always searched. Folders of your own go\n"
@@ -3030,8 +3051,6 @@ static const char* const kManualText_part14 =
     "The level of all noises against the pipes (-30 to +12 dB), on top of the level\n"
     "the definition gives each of them. Travels with the organ.\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "### Key noises follow the couplers\n"
     "\n"
     "Off (default): a key's noise is heard once, on the keyboard that is played.\n"
@@ -3213,6 +3232,8 @@ static const char* const kManualText_part15 =
     "to four ancestors for the longest tail of the missing path that exists under\n"
     "it; the tree found must hold at least one of the stop folders the rows\n"
     "expect, else the box refuses it; the other missing trees are looked for at\n"
+    ;
+static const char* const kManualText_part16 =
     "the same place under the new prefix, then by their tails.\n"
     "\n"
     "The relocation of a whole library: keep every tree of an organ under one\n"
@@ -3232,8 +3253,6 @@ static const char* const kManualText_part15 =
     "pipes, their pitch, footage, tuning and loops come from the folders. What\n"
     "follows is how that arrangement is read.\n"
     "\n"
-    ;
-static const char* const kManualText_part16 =
     "What the definition gives: the keyboards in their order (the pedal first)\n"
     "with their key ranges - a division of ours is a keyboard, and every Hauptwerk\n"
     "division a keyboard's keys reach through the definition's switches joins it\n"
@@ -3415,6 +3434,8 @@ static const char* const kManualText_part16 =
     "organ at 409 Hz, a big global pitch) is not played by speeding every pipe up:\n"
     "the route's voices of that retune are rendered into a bus and the bus is\n"
     "resampled once with a proper sinc filter into the route's output, so the\n"
+    ;
+static const char* const kManualText_part17 =
     "pipes keep their recorded speed and the images of the cheap kernel stay\n"
     "away. Up to three buses per route, joined within 6 cents. The cents that\n"
     "stay in the pipes themselves (temperament, detune) play through the linear\n"
@@ -3434,8 +3455,6 @@ static const char* const kManualText_part16 =
     "per device callback on the driver's buffer, on the route's own channels only.\n"
     "The log line names the route, the stage and the lanes that rendered without a\n"
     "scratch buffer; the counters reset after a render gap, a device start or a\n"
-    ;
-static const char* const kManualText_part17 =
     "mute. It costs a few microseconds per period; a 15-route organ at idle pays\n"
     "about 7 % of a 512-sample period for it.\n"
     "\n"
@@ -3617,6 +3636,8 @@ static const char* const kManualText_part17 =
     "  missing, is replaced by one that says what the file sounds at (the program\n"
     "  measures the pitch from the sound); a file whose pitch cannot be measured\n"
     "  goes by what its neighbours are moved by. All of them are listed.\n"
+    ;
+static const char* const kManualText_part18 =
     "- The configuration is saved at the end, so that it knows its folders again.\n"
     "\n"
     "### The perspectives of a pipe brought to one pitch\n"
@@ -3636,8 +3657,6 @@ static const char* const kManualText_part17 =
     "  cut out of the held tone by a steep band-pass 1.2 semitones wide that\n"
     "  shifts no phase, and each is measured by its period (the band compared with\n"
     "  itself many periods later). The harmonics taken are the ones the program\n"
-    ;
-static const char* const kManualText_part18 =
     "  finds sounding: from\n"
     "  the lowest harmonic of the pipe's pitch that really sounds upwards, up to\n"
     "  eight steady ones; their mean is the result, a harmonic beside which\n"
