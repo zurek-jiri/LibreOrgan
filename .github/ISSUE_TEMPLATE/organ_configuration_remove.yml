@@ -54,6 +54,8 @@ body:
         - "litomysl-grygar-dry-organ"
         - "litomysl-grygar-wet-organ"
         - "luedingworth-arp-schnitger-organ"
+        - "menesterol-grenzing-dry-organ"
+        - "menesterol-grenzing-wet-organ"
         - "stralsund-st-jakobi-kr-wegscheider"
         - "yokota-centennial-g-silbermann"
     validations:

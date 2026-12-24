@@ -1412,6 +1412,72 @@
    "featured": false
   },
   {
+   "title": "Menesterol Grenzing, Wet",
+   "folder": "menesterol-grenzing-wet-organ",
+   "zip": "Menesterol Grenzing Wet.portable.zip",
+   "zipBytes": 14101,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/menesterol-grenzing-wet-organ/Menesterol%20Grenzing%20Wet.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/menesterol-grenzing-wet-organ/README.md",
+   "divisions": 3,
+   "stops": 24,
+   "routes": [
+    "Direct",
+    "Diffuse",
+    "Rear"
+   ],
+   "ramBytes": 3247370240,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/france/menesterol-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000881/pipe/pist",
+    "000882/pipe/pist",
+    "000880/pipe/pist"
+   ],
+   "fingerprints": {
+    "000881/pipe/pist": "GrandOrgue/01-Dry_Burdon16|55|56119253166376812|6802828981228496285;pedal/01-Dry_Posaune6|34|261700217685108117|-2824833333190730130;recit/01-Dry_Sifflet1|55|-8611931524874964195|-8634023241780849285",
+    "000882/pipe/pist": "GrandOrgue/03-AB_Burdon16|55|56119253166376812|432742101791235636;pedal/03-AB_soubasse|31|-8038768197910502005|-7256285703066569363;recit/04-ORTF_Sifflet1|55|-8611931524874964195|-3138624624686026647",
+    "000880/pipe/pist": "GrandOrgue/01-Dry_Flute2|57|-3149909254160809753|1390604183394582922;recit/01-Dry_Burdon8|54|6249838454941355396|3108314376440661761;recit/04-ORTF_Quinte|55|-8574552909257857971|2667404811506861657"
+   },
+   "featured": false
+  },
+  {
+   "title": "Menesterol, Grenzing, Dry",
+   "folder": "menesterol-grenzing-dry-organ",
+   "zip": "Menesterol Genzing Dry.portable.zip",
+   "zipBytes": 10871,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/menesterol-grenzing-dry-organ/Menesterol%20Genzing%20Dry.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/menesterol-grenzing-dry-organ/README.md",
+   "divisions": 3,
+   "stops": 24,
+   "routes": [
+    "Dry"
+   ],
+   "ramBytes": 1601328048,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/france/menesterol-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000881/pipe/pist/pedal",
+    "000881/pipe/pist/GrandOrgue",
+    "000880/pipe/pist/GrandOrgue",
+    "000881/pipe/pist/recit",
+    "000880/pipe/pist/recit"
+   ],
+   "fingerprints": {
+    "000881/pipe/pist/pedal": "02-Dry_Flute2|31|2228045882823567213|8899051231842360830;02-Dry_Posaune6|33|-5900673339059028711|-2432835608010352440;02-Dry_soubasse|31|-8038768197910502005|3141573411310413950",
+    "000881/pipe/pist/GrandOrgue": "02-Dry_Burdon16|55|56119253166376812|-7202437131967974031;02-Dry_PleinJeu|54|6249838454941355396|2261491255494819697;02-Dry_Trompete8|54|6249838454941355396|6012353149737302627",
+    "000880/pipe/pist/GrandOrgue": "02-Dry_Flute2|57|-3149909254160809753|8018583605837247080;02-Dry_Montre|57|4016093445962983983|7692553566525644998;02-Dry_Prestant|54|6249838454941355396|1465829319297809750",
+    "000881/pipe/pist/recit": "02-Dry_Cymbala|54|6249838454941355396|-6536947874748028809;02-Dry_Dulzian|54|6249838454941355396|5690767634095268075;02-Dry_Sifflet1|55|-8611931524874964195|-160911827719716640",
+    "000880/pipe/pist/recit": "02-Dry_Burdon8|54|6249838454941355396|139875886212304510;02-Dry_Flute4|54|6249838454941355396|7962571358362511305;02-Dry_Quinte|55|-8574552909257857971|-4170713265464447702"
+   },
+   "featured": false
+  },
+  {
    "title": "Rural Organ - the demo",
    "folder": "rural-organ",
    "zip": "Rural-Organ.zip",
