@@ -1478,6 +1478,49 @@
    "featured": false
   },
   {
+   "title": "Noordbroek Schnitger-Hinsz-Freytag",
+   "folder": "noordbroek-schnitger-hinsz-freytag-organ",
+   "zip": "Noordbroek Schnitger-Hinsz-Freytag Organ.portable.zip",
+   "zipBytes": 13724,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/noordbroek-schnitger-hinsz-freytag-organ/Noordbroek%20Schnitger-Hinsz-Freytag%20Organ.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/noordbroek-schnitger-hinsz-freytag-organ/README.md",
+   "divisions": 3,
+   "stops": 26,
+   "routes": [
+    "Direct",
+    "Diffuse",
+    "Distant",
+    "Rear"
+   ],
+   "ramBytes": 8492724224,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/netherlands/noordbroek-organ.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "002297/pipes/Ped",
+    "002296/pipes/HW",
+    "002297/pipes/HW",
+    "002297/pipes/rw",
+    "002297/pipes/PedTr",
+    "002296/pipes/HWTr",
+    "002297/pipes/HWTr",
+    "002297/pipes/rwTr"
+   ],
+   "fingerprints": {
+    "002297/pipes/Ped": "Ped_Basuin16/03-ortf_Ped_Basuin16|30|1258451224502848254|8049756449612412971;Ped_Ged8/05-rea_Ped_Ged8|30|1258451224502848254|7231689231022553288;Ped_Trompet8/07-JKNOS_Ped_Trompet8|30|1258451224502848254|5697936740060619785",
+    "002296/pipes/HW": "HW_Mixtuur/03-ortf_HW_Mixtuur|54|6249838454941355396|-8249367257635025177;HW_Quinta/03-ortf_HW_Quinta|54|6249838454941355396|-2388267398886813372;HW_Tromp8/07-JKNOS_HW_Tromp8|54|6249838454941355396|-3485829941904938066",
+    "002297/pipes/HW": "HW_Holpyp8/03-ortf_HW_Holpyp8|70|-6231845672662601593|-7325097284326156159;HW_VoxHum/03-ortf_HW_VoxHum|54|6249838454941355396|-7936035113075304451;HW_VoxHum/07-JKNOS_HW_VoxHum|54|6249838454941355396|5318254452202516166",
+    "002297/pipes/rw": "RW_Dulcian/03-ortf_RW_Dulcian|54|6249838454941355396|6013072639956216068;RW_octava2/05-rea_RW_octava2|54|6249838454941355396|-5045744334420217706;RW_Sesquialt/07-JKNOS_RW_Sesquialt|54|6249838454941355396|601486625555558547",
+    "002297/pipes/PedTr": "Ped_Basuin16/03-ortf_Ped_Basuin16TR|30|1258451224502848254|1906378161460691365;Ped_Ged8/05-rea_Ped_Ged8TR|30|1258451224502848254|8477589878307239396;Ped_Trompet8/07-JKNOS_Ped_Trompet8TR|30|1258451224502848254|4688375910871950080",
+    "002296/pipes/HWTr": "HW_Mixtuur/03-ortf_HW_MixtuurTr|54|6249838454941355396|-9055163465992908303;HW_Quinta/03-ortf_HW_QuintaTR|54|6249838454941355396|6391634151590635765;HW_Tromp8/07-JKNOS_HW_Tromp8TR|54|6249838454941355396|-6965136335000641529",
+    "002297/pipes/HWTr": "HW_Holpyp8/03-ortf_HW_Holpyp8Tr|54|6249838454941355396|2397927686941839403;HW_VoxHum/03-ortf_HW_VoxHumTR|54|6249838454941355396|6152213590766213372;HW_VoxHum/07-JKNOS_HW_VoxHumTR|54|6249838454941355396|-8073594903364417923",
+    "002297/pipes/rwTr": "RW_Dulcian/03-ortf_RW_DulcianTR|54|6249838454941355396|-1408622150837290630;RW_Octava2/05-rea_RW_Octava2TR|54|6249838454941355396|-6074671100345857948;RW_Sesquialt/07-JKNOS_RW_SesquialtTR|54|6249838454941355396|2897656847878769161"
+   },
+   "featured": false
+  },
+  {
    "title": "Rural Organ - the demo",
    "folder": "rural-organ",
    "zip": "Rural-Organ.zip",
