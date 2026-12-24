@@ -51,6 +51,8 @@ body:
         - "kiedrich-kirchner-organ"
         - "krzeszow-engler-organ"
         - "leens-hinsz-organ"
+        - "litomysl-grygar-dry"
+        - "litomysl-grygar-organ"
         - "stralsund-st-jakobi-kr-wegscheider"
         - "yokota-centennial-g-silbermann"
     validations:
