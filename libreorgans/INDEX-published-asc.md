@@ -62,5 +62,6 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 | [Leens, Hinsz](leens-hinsz-organ/README.md) | 3 | 29 | 12 GB | Direct, Diffuse, Distant, Organist, Rear | 2026-12-23 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20leens-hinsz-organ&organ=leens-hinsz-organ&name=leens-hinsz-organ) |
 | [Litomysl Grygar, Dry](litomysl-grygar-dry/README.md) | 5 | 52 | 1.7 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-dry&organ=litomysl-grygar-dry&name=litomysl-grygar-dry) |
 | [Litomysl, Grygar](litomysl-grygar-organ/README.md) | 5 | 52 | 2.8 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-organ&organ=litomysl-grygar-organ&name=litomysl-grygar-organ) |
+| [Luedingworth, Arp Schnitger](luedingworth-arp-schnitger-organ/README.md) | 4 | 39 | 6.4 GB | Direct, Diffuse, Rear | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20luedingworth-arp-schnitger-organ&organ=luedingworth-arp-schnitger-organ&name=luedingworth-arp-schnitger-organ) |
 
-36 configuration(s).
+37 configuration(s).
