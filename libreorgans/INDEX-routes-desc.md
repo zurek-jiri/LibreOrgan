@@ -62,6 +62,5 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 | [Hradec Kralove, St. Maria, Streussel](hradec-kralove-st-maria-streussel-organ/README.md) | 3 | 34 | 1.5 GB | default | 2026-11-05 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20hradec-kralove-st-maria-streussel-organ&organ=hradec-kralove-st-maria-streussel-organ&name=hradec-kralove-st-maria-streussel-organ) |
 | [Kdousov, Casparides](kdousov-casparides-organ/README.md) | 3 | 17 | 2.7 GB | default | 2026-11-27 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20kdousov-casparides-organ&organ=kdousov-casparides-organ&name=kdousov-casparides-organ) |
 | [Litomysl Grygar, Dry](litomysl-grygar-dry/README.md) | 5 | 52 | 1.7 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-dry&organ=litomysl-grygar-dry&name=litomysl-grygar-dry) |
-| [Litomysl, Grygar](litomysl-grygar-organ/README.md) | 5 | 52 | 2.8 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-organ&organ=litomysl-grygar-organ&name=litomysl-grygar-organ) |
 
-37 configuration(s).
+36 configuration(s).
