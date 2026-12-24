@@ -1318,6 +1318,72 @@
    "featured": false
   },
   {
+   "title": "Litomysl Grygar, Dry",
+   "folder": "litomysl-grygar-dry-organ",
+   "zip": "Litomysl Grygar Dry.portable.zip",
+   "zipBytes": 21423,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/litomysl-grygar-dry-organ/Litomysl%20Grygar%20Dry.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/litomysl-grygar-dry-organ/README.md",
+   "divisions": 5,
+   "stops": 52,
+   "routes": [
+    "default"
+   ],
+   "ramBytes": 1782374400,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/discontinued-organ-models/litomysl-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000322/pipe"
+   ],
+   "fingerprints": {
+    "000322/pipe": "iii_aeoline8|56|-6106681042705135255|4052435193958399571;iv_trompetaimperial32|56|-6106681042705135255|7123992031493936706;p_superoktavbas4|30|1258451224502848254|6566800497173598273"
+   },
+   "featured": false
+  },
+  {
+   "title": "Litomysl, Grygar Wet",
+   "folder": "litomysl-grygar-wet-organ",
+   "zip": "Litomysl Grygar Wet.portable.zip",
+   "zipBytes": 19284,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/litomysl-grygar-wet-organ/Litomysl%20Grygar%20Wet.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/litomysl-grygar-wet-organ/README.md",
+   "divisions": 5,
+   "stops": 52,
+   "routes": [
+    "default"
+   ],
+   "ramBytes": 2877865984,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/discontinued-organ-models/litomysl-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000318/pipe",
+    "000317/pipe",
+    "000311/pipe",
+    "000312/pipe",
+    "000313/pipe",
+    "000314/pipe",
+    "000315/pipe",
+    "000316/pipe"
+   ],
+   "fingerprints": {
+    "000318/pipe": "p_contraviola16|30|1258451224502848254|798449955892449674;p_quintbas10|30|1258451224502848254|4880526101949142071;p_superoktavbas4|30|1258451224502848254|-6523602943803435371",
+    "000317/pipe": "iv_trompetaimperial32|56|-6106681042705135255|-1553791353132815585;p_bombarde8|30|1258451224502848254|-1638848473126933167;p_cello8|30|1258451224502848254|7268796682935053954",
+    "000311/pipe": "i_bourdon16|56|-6106681042705135255|6478949144505455195;i_gemshorn8|56|-6106681042705135255|6160063211512752122;i_kleinmixtur1|56|-6106681042705135255|-3728629219816248359",
+    "000312/pipe": "i_konzertflete8|56|-6106681042705135255|-5041258887523678140;i_principal8|56|-6106681042705135255|4668142980193182290;i_traversflete4|56|-6106681042705135255|942701027865215562",
+    "000313/pipe": "ii_akuta|56|-6106681042705135255|1838765227476124863;ii_holzkrummhorn8|56|-6106681042705135255|-1837782004648575436;ii_principal4|56|-6106681042705135255|-17712972681255829",
+    "000314/pipe": "iii_aeoline8|56|-6106681042705135255|6432327381752953311;ii_quinte1|56|-6106681042705135255|-8488821439877073293;ii_sesquialtera3|56|-6106681042705135255|-8376646990002056815",
+    "000315/pipe": "iii_gemshorn4|56|-6106681042705135255|6161069766815964495;iii_oboe8|56|-6106681042705135255|-1845840583915064155;iii_scharf1|56|-6106681042705135255|-6916716784463797808",
+    "000316/pipe": "iii_terz1|56|-6106681042705135255|-1643650374885063886;iii_waldfloete2|56|-6106681042705135255|-9145394341595012652;iv_trompetachamarrant4|56|-6106681042705135255|5704974752587031174"
+   },
+   "featured": false
+  },
+  {
    "title": "Luedingworth, Arp Schnitger",
    "folder": "luedingworth-arp-schnitger-organ",
    "zip": "Luedingworth Schnitger.portable.zip",
