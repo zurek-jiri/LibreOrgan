@@ -1293,32 +1293,6 @@
   },
   {
    "title": "Litomysl Grygar, Dry",
-   "folder": "litomysl-grygar-dry",
-   "zip": "Litomysl Dry Set.portable.zip",
-   "zipBytes": 21428,
-   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/litomysl-grygar-dry/Litomysl%20Dry%20Set.portable.zip",
-   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/litomysl-grygar-dry/README.md",
-   "divisions": 5,
-   "stops": 52,
-   "routes": [
-    "default"
-   ],
-   "ramBytes": 1803735040,
-   "published": "2026-12-24",
-   "producer": "Sonus Paradisi",
-   "link": "https://www.sonusparadisi.cz/en/organs/discontinued-organ-models/litomysl-organ-model.html",
-   "rootName": "OrganInstallationPackages",
-   "rootRelative": "",
-   "trees": [
-    "000322/pipe"
-   ],
-   "fingerprints": {
-    "000322/pipe": "iii_aeoline8|56|-6106681042705135255|4052435193958399571;iv_trompetaimperial32|56|-6106681042705135255|7123992031493936706;p_superoktavbas4|30|1258451224502848254|6566800497173598273"
-   },
-   "featured": false
-  },
-  {
-   "title": "Litomysl Grygar, Dry",
    "folder": "litomysl-grygar-dry-organ",
    "zip": "Litomysl Grygar Dry.portable.zip",
    "zipBytes": 21423,
