@@ -28,6 +28,7 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 
 | Organ [▲](INDEX.md)[▼](INDEX-organ-desc.md) | Divisions [▲](INDEX-divisions-asc.md)[▼](INDEX-divisions-desc.md) | Stops [▲](INDEX-stops-asc.md)[▼](INDEX-stops-desc.md) | RAM [▲](INDEX-ram-asc.md)[▼](INDEX-ram-desc.md) | Routes [▲](INDEX-routes-asc.md)[▼](INDEX-routes-desc.md) | Published [▲](INDEX-published-asc.md)▼ | Remove |
 |---|---:|---:|---:|---|---|---|
+| [Noordwolde, Huis - Freytag - Lohman](noordwolde-huis-freytag-lohman-organ/README.md) | 3 | 22 | 6.7 GB | Dry, Diffuse, Distant, Rear | 2026-12-26 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20noordwolde-huis-freytag-lohman-organ&organ=noordwolde-huis-freytag-lohman-organ&name=noordwolde-huis-freytag-lohman-organ) |
 | [Litomysl Grygar, Dry](litomysl-grygar-dry-organ/README.md) | 5 | 52 | 1.7 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-dry-organ&organ=litomysl-grygar-dry-organ&name=litomysl-grygar-dry-organ) |
 | [Litomysl, Grygar Wet](litomysl-grygar-wet-organ/README.md) | 5 | 52 | 2.7 GB | default | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20litomysl-grygar-wet-organ&organ=litomysl-grygar-wet-organ&name=litomysl-grygar-wet-organ) |
 | [Luedingworth, Arp Schnitger](luedingworth-arp-schnitger-organ/README.md) | 4 | 39 | 6.4 GB | Direct, Diffuse, Rear | 2026-12-24 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20luedingworth-arp-schnitger-organ&organ=luedingworth-arp-schnitger-organ&name=luedingworth-arp-schnitger-organ) |
@@ -67,4 +68,4 @@ on every change; do not edit by hand. How to use and publish one: [README.md](RE
 | [Cembalo Mietke Model](cembalo-mietke-model/README.md) | 3 | 4 | 0.9 GB | default | 2026-11-03 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20cembalo-mietke-model&organ=cembalo-mietke-model&name=cembalo-mietke-model) |
 | [Cembalo Ruckers Model](cembalo-ruckers-model/README.md) | 3 | 4 | 1.0 GB | default | 2026-11-03 | [remove](https://github.com/zurek-jiri/LibreOrgan/issues/new?template=organ_configuration_remove.yml&title=%5BRemove%20configuration%5D%20cembalo-ruckers-model&organ=cembalo-ruckers-model&name=cembalo-ruckers-model) |
 
-40 configuration(s).
+41 configuration(s).

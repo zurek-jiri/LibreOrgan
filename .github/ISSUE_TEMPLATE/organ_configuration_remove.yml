@@ -57,6 +57,7 @@ body:
         - "menesterol-grenzing-dry-organ"
         - "menesterol-grenzing-wet-organ"
         - "noordbroek-schnitger-hinsz-freytag-organ"
+        - "noordwolde-huis-freytag-lohman-organ"
         - "stralsund-st-jakobi-kr-wegscheider"
         - "yokota-centennial-g-silbermann"
     validations:
