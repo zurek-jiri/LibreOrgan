@@ -610,6 +610,13 @@ namespace EngineSelfTest
                         engine.setAttackCutKeepsStart(parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0);
                         report << "RENDER: the cut beginning still sounds: " << (parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0 ? "on" : "off") << "\n";
                     }
+                    // |chiff=0/1: the played pipe's own "chiff" box above its "Attack per key" slider (0.9.214).
+                    if (parts[i].startsWith("chiff="))
+                    {
+                        const bool on = parts[i].fromFirstOccurrenceOf("=", false, false).getIntValue() != 0;
+                        target->attackChiffOff.set((size_t)juce::jlimit(0, 127, key + shift), !on);
+                        report << "RENDER: the chiff box of pipe " << juce::String(key + shift) << ": " << (on ? "ticked" : "unticked") << "\n";
+                    }
                     // |detune=<percent>: "Pipe detune" (0.9.210: the share of the pipes' recorded scatter and random error).
                     if (parts[i].startsWith("detune="))
                     {

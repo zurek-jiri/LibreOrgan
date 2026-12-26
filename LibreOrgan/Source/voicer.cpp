@@ -57,6 +57,7 @@ juce::var Voicer::transmissionsToVar(const Stop* stop)
                 anyAttack = true;
             }
         if (anyAttack) obj->setProperty("perKeyAttackMs", juce::var(perKeyAttack.get()));
+        if (t.attackChiffOff.any()) obj->setProperty("attackChiffOff", Stop::keyListOf(t.attackChiffOff));   // 0.9.214
         list.add(juce::var(obj.get()));
     }
     return list;
@@ -102,6 +103,7 @@ std::vector<Stop::Transmission> Voicer::transmissionsFromVar(const juce::var& st
                     const int key = prop.name.toString().getIntValue();
                     if (key >= 0 && key < 128) t.attackKeyMs[(size_t)key] = juce::jlimit(-300.0f, 300.0f, (float)(double)prop.value);
                 }
+            t.attackChiffOff = Stop::keysOfList(item.getProperty("attackChiffOff", juce::var()));   // 0.9.214 (absent = every cut key with its beginning)
             list.push_back(t);
         }
         return list;
@@ -926,6 +928,25 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
             attackNumLabel->setBorderSize(juce::BorderSize<int>(0)); attackNumLabel->setMinimumHorizontalScale(0.7f);
             attackNumLabels.add(attackNumLabel);
             addAndMakeVisible(attackNumLabel);
+            // 0.9.214 (the user: "nad každým sliderem Attack per key ... checkbox stejně jako u Volume per key. A bude
+            // znamenat chiff ... přístupný pouze když píšťala bude mít zkrácený atak"): the key's cut attack with its
+            // cut beginning sounding beside it (ticked - as it was) or without it.
+            auto* chiff = new juce::ToggleButton();
+            chiff->getProperties().set("manualChapter", "Attack per key");
+            chiff->getProperties().set("testName", "chiff " + juce::String(note));
+            chiff->onClick = [this, note, chiff]
+            {
+                const bool off = !chiff->getToggleState();
+                {
+                    const juce::ScopedLock sl(this->engine.getLock());
+                    if (auto* t = this->transmission()) t->attackChiffOff.set((size_t)note, off);
+                    else this->stop->attackChiffOff.set((size_t)note, off);
+                }
+                if (this->stateChanged) this->stateChanged();
+            };
+            chiffBoxes.add(chiff);
+            addAndMakeVisible(chiff);
+            refreshChiffBox(note);
         }
 
         // Note name label (above slider)
@@ -993,6 +1014,7 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
         slider->setEnabled(usable);
         tone->setEnabled(usable);
         if (auto* attack = attackSliders[note - noteMin]) attack->setEnabled(usable);   // 0.9.79
+        refreshChiffBox(note);   // 0.9.214: once its slider is known to be usable or not
 
         // Under the note name: the pipe on/off box. Off = the key stays silent
         // (no extension for a cornet); an extension's copies are freed.
@@ -1179,6 +1201,7 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
         for (auto* s : attackSliders) s->setVisible(showAttackRow);
         for (auto* label : attackNameLabels) label->setVisible(showAttackRow);
         for (auto* label : attackNumLabels) label->setVisible(showAttackRow);
+        for (auto* box : chiffBoxes) box->setVisible(showAttackRow);   // 0.9.214
     }
     // 0.9.150: a recording with a tremulant has only what belongs to its own samples (its division box, the release
     // crossfade, its volume and the per-key rows) - the pipe properties are its stop's.
@@ -1670,7 +1693,28 @@ void StopRow::attackSliderChanged(int note, float value)
             stop->transmissions[(size_t)transmissionIndex].attackKeyMs[(size_t)note] = juce::jlimit(-300.0f, 300.0f, value);
     }
     else stop->setNoteAttackMs(note, value);
+    refreshChiffBox(note);   // 0.9.214: its box is there for a cut attack only
     if (stateChanged) stateChanged();
+}
+
+// 0.9.214: the "chiff" box of a key - ticked unless switched off, and to be clicked only while the key's own value
+// CUTS the attack (a negative value) and the key's slider itself is usable.
+void StopRow::refreshChiffBox(int note)
+{
+    const int index = note - noteMin;
+    if (note < 0 || note >= 128 || index < 0 || index >= chiffBoxes.size()) return;
+    auto* box = chiffBoxes[index];
+    if (box == nullptr) return;
+    const auto* t = transmission();
+    const float value = t != nullptr ? t->attackKeyMs[(size_t)note] : stop->getNoteAttackMs(note);
+    const bool off = t != nullptr ? t->attackChiffOff.test((size_t)note) : stop->attackChiffOff.test((size_t)note);
+    const auto* slider = index < attackSliders.size() ? attackSliders[index] : nullptr;
+    const bool cut = value < -0.005f && (slider == nullptr || slider->isEnabled());
+    box->setToggleState(!off, juce::dontSendNotification);
+    box->setEnabled(cut);
+    box->setTooltip(! cut ? "Chiff: for a key whose attack is cut (a negative value below). This key's is not."
+        : (off ? "Chiff off: the cut attack starts without its cut beginning. Tick to let the beginning sound beside it."
+               : "Chiff on: the cut beginning of this key still sounds beside its attack. Untick for the cut attack alone."));
 }
 
 void StopRow::resetAttackRow()
@@ -2146,6 +2190,7 @@ void StopRow::resized()
         for (auto* slider : attackSliders) slider->setVisible(showAttackRow);
         for (auto* label : attackNameLabels) label->setVisible(showAttackRow);
         for (auto* label : attackNumLabels) label->setVisible(showAttackRow);
+        for (auto* box : chiffBoxes) box->setVisible(showAttackRow);   // 0.9.214
         // 0.9.126: the "All" slider of each row shows with its row.
         const bool allShown[3] = { showVolumeRow, showToneRow, showAttackRow };
         for (int row = 0; row < 3; ++row)
@@ -2211,16 +2256,18 @@ void StopRow::resized()
         y += keyHeaderHeight;
         if (attackRowShown())
         {
-            placeAll(2, y + 12, y + toneLabelsHeight);
+            placeAll(2, y + 12, y + keyLabelsHeight);   // 0.9.214: the row is as high as the volume row (the chiff boxes)
             x = keysLeft;
             for (int note = noteMin; note <= noteMax; ++note)
             {
                 const int idx = note - noteMin;
                 if (auto* slider = attackSliders[idx])
                 {
-                    slider->setBounds(x, y + toneLabelsHeight, sliderWidth, keySliderHeight);
+                    slider->setBounds(x, y + keyLabelsHeight, sliderWidth, keySliderHeight);
                     if (auto* numLabel = attackNumLabels[idx]) numLabel->setBounds(x, y, sliderWidth, 12);
                     if (auto* nameLabel = attackNameLabels[idx]) nameLabel->setBounds(x, y + 12, sliderWidth, 12);
+                    // as the pipe boxes: drawn 4 px into the button, shifted so that the box is centred
+                    if (auto* box = chiffBoxes[idx]) box->setBounds(x + sliderWidth / 2 - 10, y + 24, sliderWidth - 4, 16);
                 }
                 x += sliderWidth;
             }
@@ -2250,6 +2297,7 @@ void StopRow::updateFromStop()
                 slider->setValue(t->keyTone[(size_t)note], juce::dontSendNotification);
             if (auto* slider = attackSliders[note - noteMin])   // 0.9.136
                 slider->setValue(t->attackKeyMs[(size_t)note], juce::dontSendNotification);
+            refreshChiffBox(note);   // 0.9.214
         }
         shiftBox.setSelectedId(t->shift + 100, juce::dontSendNotification);   // the ids of the constructor's list (0.8.183; the old maxShift + 1 ids blanked the box after every state update since 0.8.158)
         formantSlider.setValue(100.0 * t->formantFollow, juce::dontSendNotification);
@@ -2273,6 +2321,7 @@ void StopRow::updateFromStop()
             slider->setValue(stop->getNoteToneDb(note), juce::dontSendNotification);
         if (auto* slider = attackSliders[idx])   // 0.9.79
             slider->setValue(stop->getNoteAttackMs(note), juce::dontSendNotification);
+        refreshChiffBox(note);   // 0.9.214
     }
     attackRandomizeBox.setToggleState(stop->attackRandomize, juce::dontSendNotification);
     stopButton.setButtonText(caption());
@@ -5204,7 +5253,7 @@ void Voicer::dropItem(int manual, const juce::String& key, juce::Component* row,
             {
                 const juce::ScopedLock lock(engine.getLock());
                 auto& moved = source->transmissions[(size_t)index];
-                moved.db = old.db; moved.keyDb = old.keyDb; moved.keyTone = old.keyTone; moved.attackKeyMs = old.attackKeyMs; moved.alias = old.alias; moved.showFootage = old.showFootage;
+                moved.db = old.db; moved.keyDb = old.keyDb; moved.keyTone = old.keyTone; moved.attackKeyMs = old.attackKeyMs; moved.attackChiffOff = old.attackChiffOff; moved.alias = old.alias; moved.showFootage = old.showFootage;
             }
             removeTransmission(source, sourceIndex);   // rebuilds asynchronously; later indices move down
             const int newIndex = index > sourceIndex ? index - 1 : index;
@@ -5419,6 +5468,7 @@ juce::var Voicer::createState() const
                 if (stop->getNoteAttackMs(note) != 0.0f) attackObj->setProperty(juce::Identifier(juce::String(note)), (double)stop->getNoteAttackMs(note));
             stopObj->setProperty("perNoteAttackMs", juce::var(attackObj.release()));
         }
+        if (stop->attackChiffOff.any()) stopObj->setProperty("attackChiffOff", Stop::keyListOf(stop->attackChiffOff));   // 0.9.214
         if (!stop->attackRandomize) stopObj->setProperty("attackRandomize", false);
         {
             juce::Array<juce::var> off;
@@ -5816,6 +5866,7 @@ void Voicer::loadState(const juce::File& file)
                             stop->setNoteAttackMs(prop.name.toString().getIntValue(), (float)(double)prop.value);
                     else if (stop->attackDelayMs > 0.0f)
                         for (int note = 0; note < 128; ++note) stop->setNoteAttackMs(note, stop->attackDelayMs);
+                    stop->attackChiffOff = Stop::keysOfList(stopObj->getProperty("attackChiffOff"));   // 0.9.214 (absent = every cut key with its beginning)
                     stop->attackRandomize = !stopObj->hasProperty("attackRandomize") || (bool)stopObj->getProperty("attackRandomize");
                     stop->attackKeysExpanded = false;
                 }
@@ -6138,11 +6189,12 @@ void Voicer::resetAll(bool resetGrid)
             juce::ScopedLock sl(engine.getLock());
             stop->resetNoteDb();
             stop->resetNoteTone();
-            for (auto& t : stop->transmissions) { t.keyDb.fill(0.0f); t.keyTone.fill(0.0f); t.attackKeyMs.fill(0.0f); }
+            for (auto& t : stop->transmissions) { t.keyDb.fill(0.0f); t.keyTone.fill(0.0f); t.attackKeyMs.fill(0.0f); t.attackChiffOff.reset(); }
             stop->gainDb = 0.0f;
             stop->attackMs = 75.0f;
             stop->attackDelayMs = 0.0f;   // 0.9.77
             stop->attackKeyMs.fill(0.0f); stop->attackRandomize = true;   // 0.9.79 (#228)
+            stop->attackChiffOff.reset();   // 0.9.214
             stop->attackFadeoutMs = 75.0f;
         }
     }

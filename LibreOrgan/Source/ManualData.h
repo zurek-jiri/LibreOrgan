@@ -859,7 +859,11 @@ static const char* const kManualText_part4 =
     "right mouse button paints a value across the row. A transmission has the row\n"
     "too: its value is **added** to what the parent stop has for the pipe the key\n"
     "sounds, so a lazy pipe stays corrected there and the row only trims it for\n"
-    "that transmission.\n"
+    "that transmission. The tick box under a key's name is its **chiff**: ticked,\n"
+    "the cut beginning still sounds beside the cut attack\n"
+    "([Attack cut: the cut beginning still sounds](#attack-cut-the-cut-beginning-still-sounds));\n"
+    "unticked, that key plays its cut attack alone. The box can be clicked only\n"
+    "for a key whose attack is cut.\n"
     "\n"
     "## 3.4 Transmissions and extensions\n"
     "\n"
@@ -1006,12 +1010,12 @@ static const char* const kManualText_part4 =
     "the name in the column header removes the column. **To rename a perspective, double-click\n"
     "its name in the column header** and type the new one: the column, the\n"
     "patterns line, the routes and the saved voicing follow after *Apply and\n"
+    ;
+static const char* const kManualText_part5 =
     "reload*. \"default\" is the route of folders without a perspective prefix.\n"
     "\n"
     "**The order of the perspectives** - the columns here, the boxes of every\n"
     "voicing row, the rows of Audio routing - is the order of the\n"
-    ;
-static const char* const kManualText_part5 =
     "lines in *Perspective prefixes*, the auxiliary route always last. An organ\n"
     "read from a definition gets its lines in the usual order - Dry, Semi-Dry,\n"
     "Front, default, Direct, Diffuse, Distant, any other by the alphabet, Rear -\n"
@@ -1208,12 +1212,12 @@ static const char* const kManualText_part5 =
     "with its first pair and moves up among the cards in use. *Button size* sets\n"
     "the size of those buttons, the outputs and their names; *compact*, for a\n"
     "small screen, draws small squares and the first ten letters of a channel's\n"
+    ;
+static const char* const kManualText_part6 =
     "name (the whole name in its tooltip), so the cards are low. On Windows a\n"
     "device may play through two drivers at once (ASIO and Windows Audio): both\n"
     "cards then say so in an orange line and the *Audio routing* button of the top\n"
     "bar turns orange - it works, but costs polyphony; drag one of the two cards by\n"
-    ;
-static const char* const kManualText_part6 =
     "its title onto the other and every cable plays through one driver. Only an\n"
     "exclusive-mode driver keeps a card to itself there. An ASIO card whose\n"
     "device is not connected is listed all the same (Windows lists the driver):\n"
@@ -1410,12 +1414,12 @@ static const char* const kManualText_part6 =
     "share of its end). An IR costs the DSP a fixed amount per route whatever the\n"
     "polyphony; [IR processing](#ir-processing) lightens it on weak computers.\n"
     "\n"
+    ;
+static const char* const kManualText_part7 =
     "**The buffer size decides more than anything else.** 512 samples at 48 kHz\n"
     "(10.7 ms, unnoticeable on an organ) renders tens of thousands of voices; 64\n"
     "samples breaks at a few hundred. 512 is the default and the size to measure\n"
     "with. **One rate for every device**: the samples are loaded at 48 kHz, so\n"
-    ;
-static const char* const kManualText_part7 =
     "give every device 48 kHz and the same buffer size; a device at another rate\n"
     "gets its pipes resampled on the way, at a small cost and a step below the\n"
     "quality of the resampling on load.\n"
@@ -1612,12 +1616,12 @@ static const char* const kManualText_part7 =
     "\n"
     "## 6.1 Couplers\n"
     "\n"
+    ;
+static const char* const kManualText_part8 =
     "*Couplers...* (top bar): one column per division (the keyboard played) with\n"
     "every coupler it can have - every division at unison, 16' and 4' (the\n"
     "division itself included: \"I/I 16'\" is an octave coupler), the melody and\n"
     "bass couplers and **Unison Off**. Ticked couplers appear on the division's\n"
-    ;
-static const char* const kManualText_part8 =
     "coupler rail in the main window, shown like stops (\"II/I 16'\" = division II\n"
     "pulled over keyboard I at 16'); they are registration (combinations,\n"
     "crescendo, MIDI). **Unison Off** silences the division's own pitch; its\n"
@@ -1814,12 +1818,12 @@ static const char* const kManualText_part8 =
     "  port's name. When another MIDI interface takes the place of the old one,\n"
     "  the port's menu changes it *for all cards that use it* at once.\n"
     "\n"
+    ;
+static const char* const kManualText_part9 =
     "Three modes (the button, or a right click; a click beside ends one). Outside\n"
     "them nothing moves. The buttons that add hardware are always there and\n"
     "switch *Build the console* on by themselves:\n"
     "\n"
-    ;
-static const char* const kManualText_part9 =
     "**Build the console** - the hardware. *+ Switches ...*:\n"
     "say how many in a row and how many rows (or draw the shape on the free\n"
     "console), then press the switches one after another: each press fills the\n"
@@ -2016,12 +2020,12 @@ static const char* const kManualText_part9 =
     "played from neighbouring real pipes, transposed - the extra octave of an\n"
     "extension, missing top or bottom keys, gaps inside the compass. Only the\n"
     "pipes a stop can be asked to play are filled (its division's compass and\n"
+    ;
+static const char* const kManualText_part10 =
     "every transmission's shifted compass). A filled pipe has everything a real\n"
     "pipe has (voicing slider, detune, wind, tremulant, releases) and costs\n"
     "nothing while silent. *Missing pipes: neighbours borrowed as a group* (12 by\n"
     "default) makes every missing pipe the octave transposition of a real one, so\n"
-    ;
-static const char* const kManualText_part10 =
     "the rank keeps its chromatic variety; in a sparse rank the neighbouring\n"
     "filled pipes take turns between the real pipes within reach. A pipe switched\n"
     "off in the voicing row is never filled.\n"
@@ -2218,12 +2222,12 @@ static const char* const kManualText_part10 =
     "kernel, the cost per voice, the device thread) under *Advanced analysis*,\n"
     "folded; it never forecasts other buffer sizes. One to two minutes; *Cancel*\n"
     "restores everything. Pressed while\n"
+    ;
+static const char* const kManualText_part11 =
     "the filled pipes are still being built, the window waits for them and the run\n"
     "starts by itself. Save the\n"
     "configuration afterwards; measure again after a change of routes, IRs,\n"
     "buffer or samples. The same button sits in the header of\n"
-    ;
-static const char* const kManualText_part11 =
     "[Audio routing](#audio-routing). Details: [The polyphony measurement](#108-the-polyphony-measurement).\n"
     "\n"
     "### Output discontinuity detector: count the clicks in the program's own output\n"
@@ -2420,18 +2424,28 @@ static const char* const kManualText_part11 =
     "On by default: at the load the pitch of every pipe is measured from the\n"
     "middle of its loops (the sustain), to about a cent. A smpl chunk that differs\n"
     "from the sound by more than 3 cents (6 under 50 Hz) is replaced by the\n"
+    ;
+static const char* const kManualText_part12 =
     "measurement, a file without a smpl chunk gets one; the key's note name turns\n"
     "red in the voicing row and its tooltip says what happened (an orange name\n"
     "still means \"no loop\"; red wins when both). Where no pipe sounds at the\n"
     "chunk's pitch, the same measurement looks up to three semitones around it -\n"
-    ;
-static const char* const kManualText_part12 =
     "a deep bass pipe whose chunk names the neighbouring note - and takes what it\n"
     "finds only in a stop whose pipes it can otherwise measure; in a compound stop\n"
     "the chunk is believed. Off: the smpl chunk alone is\n"
     "believed, as before, and a file without one sounds at its file number. Takes\n"
     "effect at the next load. Travels with the organ. The loading takes a second\n"
     "or two longer on a large organ.\n"
+    "\n"
+    "### Diapason of the organ: searched within\n"
+    "\n"
+    "How far from a1 = 440 Hz the organ may stand, either way (0 to 12 semitones,\n"
+    "2 by default = 392 to 494 Hz). The program finds the pitch the organ stands\n"
+    "at and judges the footages of the stops and the pipes that are out of tune\n"
+    "from there; an organ further off than this setting is misread (an 8' stop\n"
+    "shown as 9 1/7'). Keep it as small as the organ needs - with a wide search a\n"
+    "lone mutation stop may be taken for another footage. The loaded organ is\n"
+    "analysed again at once. Travels with the organ.\n"
     "\n"
     "### Retune pipes off by more than\n"
     "\n"
@@ -2507,7 +2521,8 @@ static const char* const kManualText_part12 =
     "rounded to whole periods of the pipe (half a period at most) so that the two\n"
     "do not cancel each other; one more voice sounds for the cut length, and for a\n"
     "moment the pipe may be louder than it was. Off: the beginning is gone. Travels\n"
-    "with the organ.\n"
+    "with the organ. A single key can go without it: the tick box under its name in\n"
+    "the [Attack per key](#attack-per-key) row.\n"
     "\n"
     "### Voicing changes glide over\n"
     "\n"
@@ -2611,6 +2626,8 @@ static const char* const kManualText_part12 =
     "\n"
     "*Choose...* picks another folder (a big drive); the files are moved there.\n"
     "\n"
+    ;
+static const char* const kManualText_part13 =
     "## 8.4 Console\n"
     "\n"
     "### Interface size\n"
@@ -2626,8 +2643,6 @@ static const char* const kManualText_part12 =
     "\n"
     "### Combination pistons\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "The number of pistons in the combination row (0 to 10).\n"
     "\n"
     "### Program windows\n"
@@ -2813,6 +2828,8 @@ static const char* const kManualText_part13 =
     "every pattern you add is kept in `Patterns.json` beside the settings and\n"
     "merged into every organ you load; a pattern you remove is removed there too.\n"
     "The \"?\" of the pattern dialogs opens these chapters.\n"
+    ;
+static const char* const kManualText_part14 =
     "\n"
     "### One-shot stops (folder contains)\n"
     "\n"
@@ -2828,8 +2845,6 @@ static const char* const kManualText_part13 =
     "[recorded tremulants](#recorded-tremulants) now. Changed with an organ loaded, the next *Apply and reload* takes the\n"
     "matching folders out of their rows.\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "### Perspective prefixes\n"
     "\n"
     "One line per perspective: its name first, then its folder prefixes,\n"
@@ -3015,6 +3030,8 @@ static const char* const kManualText_part14 =
     "\n"
     "## 8.7 Plug-ins (VST3)\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "### Plug-ins\n"
     "\n"
     "*Scan* looks for VST3 plug-ins (Audio Units too on macOS) in the system's\n"
@@ -3030,8 +3047,6 @@ static const char* const kManualText_part14 =
     "Every effect plug-in found, by maker, and every plug-in file refused, with\n"
     "the reason.\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "### Plug-ins: the refused once more\n"
     "\n"
     "Scans the refused files again and gives each 60 seconds - for a plug-in that\n"
@@ -3217,6 +3232,8 @@ static const char* const kManualText_part15 =
     "those are read, never another archive lying beside them).\n"
     "\n"
     "**You decide which storage wins.** `Locations.txt` has a marker line. Write\n"
+    ;
+static const char* const kManualText_part16 =
     "your own lines **above** it - folders and `.rar` archives, one per line: they\n"
     "are looked through from the top before anything else, and the first place\n"
     "that holds an organ's sample folders is the one it plays from (copy an organ\n"
@@ -3232,8 +3249,6 @@ static const char* const kManualText_part15 =
     "another SSD, then unpacked folders there, a hard disk, a network folder (on a\n"
     "computer with few cores unpacked folders come before archives - see\n"
     "[10.12](#1012-rar-archives-how-they-are-read)); your own lines keep your order. The log names\n"
-    ;
-static const char* const kManualText_part16 =
     "the place a tree was taken from, its kind of disk and the speed counted on.\n"
     "\n"
     "A clicked folder ([Sample folders not found](#sample-folders-not-found)) is searched from itself and up\n"
@@ -3419,6 +3434,8 @@ static const char* const kManualText_part16 =
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
     "\n"
+    ;
+static const char* const kManualText_part17 =
     "What it cannot see: a dropout made after the program's buffer - the\n"
     "system's shared mixer with many streams on one endpoint, a USB card starved\n"
     "by the system, an endpoint's \"audio enhancements\" boosting every quiet stream\n"
@@ -3434,8 +3451,6 @@ static const char* const kManualText_part16 =
     "A pipe is retuned by its own recorded deviation (its rank's smpl pitches),\n"
     "the temperament of the played key, the random detune, wind and tremulant,\n"
     "and the transposition of its transmission - every pipe and every rank for\n"
-    ;
-static const char* const kManualText_part17 =
     "itself, which is why two perspectives recorded with a real tuning difference\n"
     "are each pulled to the same pitch with *Set diapason a1 = 440 Hz* on, and\n"
     "keep their difference with it off. The common part of a large retune (a1 = 440 Hz on an\n"
@@ -3621,6 +3636,8 @@ static const char* const kManualText_part17 =
     "  is exactly 0 is garbled by some programs. A file beyond *Replace pipes off\n"
     "  by more than* is left as it is and listed.\n"
     "- **Resampling.** Every file is resampled by its own shift and keeps its\n"
+    ;
+static const char* const kManualText_part18 =
     "  width and kind; a release takes the ratio of the attack of its name. An\n"
     "  over is repaired - the take and its releases lowered together - and listed.\n"
     "- **Loops** are not searched anew. Their points go along and their length is\n"
@@ -3636,8 +3653,6 @@ static const char* const kManualText_part17 =
     "  the configuration, and written as `<number>-<note><suffix>_fill.wav` with\n"
     "  their releases. Their loops are their source's; a pipe whose source has no\n"
     "  loop has none and is listed. A built pipe that sounds above MIDI note 127\n"
-    ;
-static const char* const kManualText_part18 =
     "  (the top keys of a 1' rank) is written with the pitch an octave lower in\n"
     "  its smpl chunk, and listed.\n"
     "- **Files without a usable smpl chunk.** A chunk that is off the sound, or\n"

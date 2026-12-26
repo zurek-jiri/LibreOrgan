@@ -526,6 +526,7 @@ struct Stop
         bool voicingExpanded = false;      // its voicing row is open (not saved)
         bool volumeKeysExpanded = false, toneKeysExpanded = false;   // its per-key rows unfolded
         std::bitset<128> keyDisabled;      // keys switched off in this transmission's voicing (by key played; independent of the stop's pipes)
+        std::bitset<128> attackChiffOff;   // 0.9.214: keys whose CUT attack plays without its cut beginning (the box above "Attack per key" unticked)
         juce::String groupMaster;          // a stop folder of the receiving division this transmission is indented under
         // 0.9.161: indented under a stop folder it has a switch of its own, like the folder's stops - it sounds
         // while the folder is on AND this is on; 'enabled' is then what the engine works out of the two
@@ -595,6 +596,11 @@ struct Stop
     // applied without the analysis.
     std::bitset<128> faultyPipes;
     std::array<float, 128> rawTuningCents{};
+    // 0.9.214: the part of rawTuningCents that is the ORGAN's own distance from 440 Hz, for an organ that stands
+    // further off than the analysis used to allow (see "Diapason of the organ: searched within" - Palma at 403 Hz).
+    // The retune limit then judges a pipe by its distance from the organ's pitch, not from 440 Hz. 0 for every
+    // organ the older analysis handled: nothing changes there.
+    float diapasonBaseCents = 0.0f;
     // 0.9.10: how far every measured pipe lies from its OWN rank's tuning (the rank's diapason and
     // temperament, a celeste's trend removed), cents; and the correction played without "Equal at
     // 440 Hz" for a pipe off its rank by more than the threshold (St. Carlo's bass C#/D#/F#/G# are
@@ -843,6 +849,25 @@ struct Stop
     // starts that far in with a short fade-in (a lazy pipe made prompt). attackRandomize: 30-100 % of the
     // value at random per stroke (and the repetition rules for delays); off = the value exactly.
     std::array<float, 128> attackKeyMs{};
+    // 0.9.214 (the user: a box above every "Attack per key" slider, "chiff"): a key whose attack is CUT plays its
+    // cut beginning beside the attack (0.9.175) unless its bit is set here - then the attack simply starts that far
+    // in. Means nothing for a key that is not cut.
+    std::bitset<128> attackChiffOff;
+    // As it is saved (the key "attackChiffOff" of a stop, a transmission, a recording): the list of those keys.
+    static juce::var keyListOf(const std::bitset<128>& keys)
+    {
+        juce::Array<juce::var> list;
+        for (int key = 0; key < 128; ++key) if (keys.test((size_t)key)) list.add(key);
+        return juce::var(list);
+    }
+    static std::bitset<128> keysOfList(const juce::var& list)
+    {
+        std::bitset<128> keys;
+        if (const auto* array = list.getArray())
+            for (const auto& key : *array)
+                if ((int)key >= 0 && (int)key < 128) keys.set((size_t)(int)key);
+        return keys;
+    }
     bool attackRandomize = true;
     bool attackKeysExpanded = false;   // the row unfolded in the voicing
     void setNoteAttackMs(int note, float ms) noexcept
@@ -1138,6 +1163,11 @@ public:
     // from its neighbours; within it the pipe is retuned (a1 = 440 Hz, temperament).
     void setRetuneLimitCents(float cents);
     float getRetuneLimitCents() const noexcept { return retuneLimitCents.load(std::memory_order_relaxed); }
+    // 0.9.214 (the user: "Varhany mohou mít mnohem větší rozptyl diapasonu od 440 Hz ... +-12 pt, default +-2"):
+    // how far from 440 Hz (semitones, 0..12) the analysis looks for the pitch the organ stands at. The loaded
+    // organ is analysed again, division by division.
+    void setDiapasonRange(float semitones);
+    float getDiapasonRange() const noexcept { return diapasonRangeSemitones.load(std::memory_order_relaxed); }
     // 0.9.10: a pipe off its own rank's tuning by more than this (cents) is pulled to its key even
     // without "Equal at 440 Hz" (0 = never); up to the retune limit, beyond which the pipe is replaced.
     void setMistuneCorrectCents(float cents);
@@ -1507,6 +1537,7 @@ public:
             std::array<float, 128> voicingDb{}, toneDb{}, toneStartHz{};
             float attackGainDb = 0.0f, attackHoldMs = 0.0f, attackFadeMs = 0.0f;
             std::array<float, 128> attackKeyMs{};   // 0.9.173 "Attack per key": < 0 the attack cut, > 0 the pipe speaks later
+            std::bitset<128> attackChiffOff;        // 0.9.214: keys whose cut attack is written without its cut beginning
             float attackCutFadeMs = 20.0f;
             bool attackCutKeepsStart = true;        // 0.9.175: the cut beginning laid over the attack (a third in full, two thirds fading)
             std::array<double, 128> target{};   // per pipe: the pitch its files are brought to (MIDI semitones; NaN = none)
@@ -2142,6 +2173,7 @@ private:
     std::atomic<float> toneStartHz{ 1800.0f };   // per-key tone shelf: start of the transition band
     std::atomic<float> sincKernelFromHz{ defaultSincKernelFromHz() };   // the sinc playback kernel from this sounding fundamental up (0.8.164; the default by CPU, 0.8.218)
     std::atomic<float> retuneLimitCents{ 200.0f };    // a pipe further off its key than this is faulty: off, filled from the neighbours (0.8.165)
+    std::atomic<float> diapasonRangeSemitones{ 2.0f };   // 0.9.214: the organ's pitch is looked for this far from 440 Hz
     std::atomic<float> mistuneCorrectCents{ 50.0f };  // a pipe off its rank by more than this is pulled to its key without the 440 mode (0.9.10; 0 = never)
     std::atomic<float> couplingLeftPercent{ 20.0f };  // 0.9.56: the share of a pipe's detune the coupling leaves (a random share 0..this)
     std::atomic<float> pipeDetunePercent{ 100.0f };   // 0.9.210: the share of every pipe's recorded scatter and random tuning error

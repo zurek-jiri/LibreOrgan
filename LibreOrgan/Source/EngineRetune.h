@@ -725,7 +725,7 @@ namespace retune
             // of the pipe's periods (to the nearest frame), the beginning laid over the attack that follows it: a
             // third of the cut length in full, two thirds fading to nothing.
             std::vector<std::vector<double>> beginning;
-            if (r.attackCutKeepsStart && cut >= 1)
+            if (r.attackCutKeepsStart && !r.attackChiffOff.test((size_t)juce::jlimit(0, 127, pipe)) && cut >= 1)   // 0.9.214: and the key's own box
             {
                 const double pitch = w.pitch();
                 const double hz = std::isfinite(pitch) ? 440.0 * std::pow(2.0, (pitch - 69.0) / 12.0) : 0.0;
@@ -1528,6 +1528,7 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
             r.ownerStop = stop->name;
             r.attackGainDb = stop->gainDb; r.attackHoldMs = stop->attackMs; r.attackFadeMs = stop->attackFadeoutMs;
             r.attackKeyMs = stop->attackKeyMs;
+            r.attackChiffOff = stop->attackChiffOff;   // 0.9.214
             r.attackCutFadeMs = attackCutFadeMs.load(std::memory_order_relaxed);
             r.attackCutKeepsStart = attackCutKeepsStart.load(std::memory_order_relaxed);
             for (int note = 0; note < 128; ++note)
@@ -1546,7 +1547,7 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
                     // file number + the rank's pure harmonic (what computeTuning440 brings the pipe to), then the
                     // undulation and the temperament of the key
                     r.target[(size_t)note] = sum / count + (double)rank->rawTuningCents[(size_t)note] / 100.0 + (double)r.extra[(size_t)note] / 100.0;
-                    if (std::abs((double)rank->rawTuningCents[(size_t)note]) > limit) r.faulty.set((size_t)note);
+                    if (std::abs((double)rank->rawTuningCents[(size_t)note] - (double)rank->diapasonBaseCents) > limit) r.faulty.set((size_t)note);   // 0.9.214: from the organ's pitch
                 }
                 for (const auto& sample : rank->samplesByNote[(size_t)note])
                     if (sample != nullptr)

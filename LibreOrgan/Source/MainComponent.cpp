@@ -16411,6 +16411,7 @@ void MainComponent::saveVoicingToFile(const juce::File& file)
                         if (stop->getNoteAttackMs(note) != 0.0f) attackObj->setProperty(juce::Identifier(juce::String(note)), (double)stop->getNoteAttackMs(note));
                     stopObj->setProperty("perNoteAttackMs", juce::var(attackObj.get()));
                 }
+                if (stop->attackChiffOff.any()) stopObj->setProperty("attackChiffOff", Stop::keyListOf(stop->attackChiffOff));   // 0.9.214
                 if (!stop->attackRandomize) stopObj->setProperty("attackRandomize", false);
                 {
                     juce::Array<juce::var> off;
@@ -16586,6 +16587,7 @@ void MainComponent::loadVoicingFromFile(const juce::File& file)
                                     if (std::abs(now.keyTone[(size_t)key] - w.keyTone[(size_t)key]) > 1.0e-4f) engine.setTransmissionKeyTone(stop, index, key, w.keyTone[(size_t)key]);
                                     stop->transmissions[(size_t)index].attackKeyMs[(size_t)key] = w.attackKeyMs[(size_t)key];   // 0.9.136 (read at the next stroke)
                                 }
+                                { const juce::ScopedLock sl(engine.getLock()); stop->transmissions[(size_t)index].attackChiffOff = w.attackChiffOff; }   // 0.9.214
                             }
                         }
                         if (stopObj->hasProperty("ranks"))
@@ -16627,6 +16629,7 @@ void MainComponent::loadVoicingFromFile(const juce::File& file)
                                     stop->setNoteAttackMs(prop.name.toString().getIntValue(), (float)(double)prop.value);
                             else if (stop->attackDelayMs > 0.0f)
                                 for (int note = 0; note < 128; ++note) stop->setNoteAttackMs(note, stop->attackDelayMs);
+                            { const juce::ScopedLock sl(engine.getLock()); stop->attackChiffOff = Stop::keysOfList(stopObj->getProperty("attackChiffOff")); }   // 0.9.214
                             stop->attackRandomize = !stopObj->hasProperty("attackRandomize") || (bool)stopObj->getProperty("attackRandomize");
                         }
                         // 0.9.118: the rest of the voicing row; a file from before it has none of these and changes none.
@@ -20009,6 +20012,7 @@ void MainComponent::startRetune(bool write)
                     stop->resetNoteDb();
                     stop->resetNoteTone();
                     stop->attackKeyMs.fill(0.0f);   // 0.9.173: the cut / the delay of every key is in its file
+                    stop->attackChiffOff.reset();   // 0.9.214
                     ++stops;
                 }
                 CrashHandler::note("Retune: " + juce::String(stops) + " stop(s) have their volume, volume, treble and attack per key and attack gain at zero for the new configuration - those are in the files now");
@@ -32117,6 +32121,8 @@ void MainComponent::loadSettings()
     engine.setFillGroupSize(fillGroupSize);
     retuneLimitCents = juce::jlimit(10.0f, 1200.0f, (float)(double)parsed.getProperty("retuneLimitCents", 200.0));
     engine.setRetuneLimitCents(retuneLimitCents);
+    diapasonRangeSemitones = juce::jlimit(0.0f, 12.0f, (float)(double)parsed.getProperty("diapasonRangeSemitones", 2.0));   // 0.9.214
+    engine.setDiapasonRange(diapasonRangeSemitones);
     mistuneCorrectCents = juce::jlimit(0.0f, 1200.0f, (float)(double)parsed.getProperty("mistuneCorrectCents", 50.0));   // 0.9.10
     engine.setMistuneCorrectCents(mistuneCorrectCents);
     releaseTuneBy = (int)parsed.getProperty("releaseTuneBy", 0) == 2 ? 2 : 0;   // 0.9.142; 0.9.144: the sound (0) or the chunks alone (2)
@@ -33344,6 +33350,7 @@ void MainComponent::saveSettingsNow()
     }
     obj->setProperty("fillGroupSize", fillGroupSize);
     obj->setProperty("retuneLimitCents", retuneLimitCents);
+    obj->setProperty("diapasonRangeSemitones", diapasonRangeSemitones);   // 0.9.214
     obj->setProperty("mistuneCorrectCents", mistuneCorrectCents);   // 0.9.10
     obj->setProperty("releaseTuneBy", releaseTuneBy);               // 0.9.142
     obj->setProperty("couplingLeftPercent", couplingLeftPercent);   // 0.9.56
@@ -34823,6 +34830,7 @@ void MainComponent::addVoicingToSlot(MemorySlot& slot)
         voicing->setProperty("keyDb", sparseKeys(keyDb));
         voicing->setProperty("keyTone", sparseKeys(keyTone));
         voicing->setProperty("keyAttackMs", sparseKeys(stop->attackKeyMs));
+        voicing->setProperty("attackChiffOff", Stop::keyListOf(stop->attackChiffOff));   // 0.9.214
         voicing->setProperty("attackRandomize", stop->attackRandomize);
         if (!stop->tremmedAlternates.empty())   // 0.9.153: its recordings with a tremulant go with the stop's button - their own voicing too
         {
@@ -34839,6 +34847,7 @@ void MainComponent::addVoicingToSlot(MemorySlot& slot)
                 r->setProperty("keyDb", sparseKeys(recordingDb));
                 r->setProperty("keyTone", sparseKeys(recordingTone));
                 r->setProperty("keyAttackMs", sparseKeys(recording->attackKeyMs));
+                r->setProperty("attackChiffOff", Stop::keyListOf(recording->attackChiffOff));   // 0.9.214
                 recordings.add(juce::var(r.get()));
             }
             voicing->setProperty("recordings", recordings);
@@ -34881,6 +34890,7 @@ void MainComponent::addVoicingToSlot(MemorySlot& slot)
                     tv->setProperty("keyDb", sparseKeys(t.keyDb));
                     tv->setProperty("keyTone", sparseKeys(t.keyTone));
                     tv->setProperty("keyAttackMs", sparseKeys(t.attackKeyMs));   // 0.9.136
+                    tv->setProperty("attackChiffOff", Stop::keyListOf(t.attackChiffOff));   // 0.9.214
                     tEntry->setProperty("voicing", juce::var(tv.get()));
                 }
     }
@@ -34916,6 +34926,7 @@ void MainComponent::applySlotVoicing(const MemorySlot& slot)
             for (const int note : stop->voicedNotes())
                 if (note >= 0 && note < 128) { stop->setNoteDb(note, keyDb[(size_t)note]); stop->setNoteToneDb(note, keyTone[(size_t)note]); }
             stop->attackKeyMs = keysOf(voicing.getProperty("keyAttackMs", juce::var()));
+            if (voicing.hasProperty("attackChiffOff")) stop->attackChiffOff = Stop::keysOfList(voicing.getProperty("attackChiffOff", juce::var()));   // 0.9.214 (a combination stored before it changes none)
             stop->attackRandomize = (bool)voicing.getProperty("attackRandomize", true);
         }
         if (const auto* recordings = voicing.getProperty("recordings", juce::var()).getArray())   // 0.9.153: its recordings with a tremulant
@@ -34930,6 +34941,7 @@ void MainComponent::applySlotVoicing(const MemorySlot& slot)
                     for (const int note : recording->voicedNotes())
                         if (note >= 0 && note < 128) { recording->setNoteDb(note, recordingDb[(size_t)note]); recording->setNoteToneDb(note, recordingTone[(size_t)note]); }
                     recording->attackKeyMs = keysOf(r.getProperty("keyAttackMs", juce::var()));
+                    if (r.hasProperty("attackChiffOff")) recording->attackChiffOff = Stop::keysOfList(r.getProperty("attackChiffOff", juce::var()));   // 0.9.214
                 }
         if (const auto* rows = voicing.getProperty("folderRows", juce::var()).getArray())   // 0.9.161: the own switches of a stop folder's rows
             for (const auto& row : *rows)
@@ -34969,6 +34981,11 @@ void MainComponent::applySlotVoicing(const MemorySlot& slot)
                     if (std::abs(stop->transmissions[(size_t)index].keyTone[(size_t)key] - keyTone[(size_t)key]) > 1.0e-4f) engine.setTransmissionKeyTone(stop, index, key, keyTone[(size_t)key]);
                 }
                 if (tv.hasProperty("keyAttackMs")) stop->transmissions[(size_t)index].attackKeyMs = keysOf(tv.getProperty("keyAttackMs", juce::var()));   // 0.9.136
+                if (tv.hasProperty("attackChiffOff"))   // 0.9.214
+                {
+                    const juce::ScopedLock sl(engine.getLock());
+                    stop->transmissions[(size_t)index].attackChiffOff = Stop::keysOfList(tv.getProperty("attackChiffOff", juce::var()));
+                }
             }
         }
     }
@@ -37871,7 +37888,8 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
             s->attackMs = 75.0f;
             s->attackDelayMs = 0.0f;   // 0.9.77
             s->attackKeyMs.fill(0.0f); s->attackRandomize = true;   // 0.9.79 (#228)
-            for (auto& t : s->transmissions) t.attackKeyMs.fill(0.0f);   // 0.9.136
+            s->attackChiffOff.reset();   // 0.9.214
+            for (auto& t : s->transmissions) { t.attackKeyMs.fill(0.0f); t.attackChiffOff.reset(); }   // 0.9.136
             s->attackFadeoutMs = 75.0f;
             s->voicingExpanded = false;
             s->rankEnabled = true;
@@ -41427,6 +41445,21 @@ void MainComponent::showConfigurationEditor()
                 "the next load; travels with the organ.");
             // 0.9.10 (the user: here, not under Filled pipes): the two thresholds of a pipe off its rank, in the
             // order they bite - retuned from N cents, replaced from M cents.
+            // 0.9.214 (the user's Palma at 403 Hz: "Varhany mohou mít mnohem větší rozptyl diapasonu od 440 Hz ...
+            // +-12 pt, default +-2 pt"): how far from 440 Hz the organ's own pitch is looked for.
+            addSlider("Diapason of the organ: searched within", 0.0, 12.0, 0.5, " semitones", o.diapasonRangeSemitones, 2.0,
+                [&o](double value)
+                {
+                    o.diapasonRangeSemitones = juce::jlimit(0.0f, 12.0f, (float)value);
+                    o.engine.setDiapasonRange(o.diapasonRangeSemitones);
+                    o.saveSettings();
+                    if (o.voicer) o.voicer->rebuildUI(o.stopsContent, o.stopsViewport);   // the footages on the buttons follow
+                },
+                "How far from a1 = 440 Hz the organ may stand, either way. The footages of the stops and the pipes that are out of "
+                "tune are judged from the pitch the organ is found at - an organ further off than this is misread (an 8' stop "
+                "shown as 9 1/7'). 2 semitones by default (392-494 Hz); up to 12. Keep it as small as the organ needs: with a wide "
+                "search a lone mutation stop may be taken for another footage. The loaded organ is analysed again at once; the "
+                "setting travels with the organ.");
             addSlider("Retune pipes off by more than", 0.0, 1200.0, 5.0, " cents", o.mistuneCorrectCents, 50.0,
                 [&o](double value)
                 {

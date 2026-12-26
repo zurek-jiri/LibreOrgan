@@ -9507,6 +9507,59 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   file (Bellevue was not loaded), the Launchpad buttons (only Tabula), the limit rule after a real measurement,
   Linux / macOS. DIFFERENT FROM THE PICTURE navrh28, told him: the ports unfold as a box under the heading lying over
   the card (the card keeps its shape).
+  v0.9.213 RELEASED (26 Dec 2026): commit 177b0f7 + merge feacd59, CI green on all five at the first attempt, five
+  archives, Intel mac "late symbols: 0". NOORDWOLDE (the same day, his question "merge nepovedl"): issue #392 passed,
+  the robot's pull request #393 was simply NOT merged (open, mergeable, "unstable" = the two runs waiting for approval
+  as on every robot PR) - nothing appears in INDEX until the merge. Check with the public API: pulls/<n> state /
+  merged / mergeable.
+  0.9.214 (26 Dec 2026, his Palma, St. Agusti import "proč tak divné stopové výšky" + his order: "Varhany mohou mít
+  mnohem větší rozptyl Diapasonu od 440Hz, musíš to změnit ... uživatel nastavit ... +-12 pt, default +-2 pt" and "nad
+  každým sliderem Attack per key ... checkbox stejně jako u Volume per key ... chiff ... přístupný pouze když píšťala
+  bude mít zkrácený atak"; LOCAL commit, NOT pushed - his word): (1) THE CAUSE OF THE FOOTAGES: computeTuning440's
+  organ estimate took only residuals within +-1.4 semitones of 440 Hz; Palma stands at 403 Hz = -1.52 (every file,
+  %TEMP%\palma\smpl.py <folders> = the chunks of the lowest files) - its pipes fell out of the window, organ = junk or
+  0, and -1.5 semitones is nearer to the seventh's footage (-2.31) than to the octave's: Cadireta "4 4/7' at a1 461",
+  "1 3/5' at 483", bass "breaks" C 9 1/7' | Fis 8' and bass pipes "pulled" by -230 c (the wrong notes: it was
+  AUDIBLE, not only a caption). The estimate is per TREE (17561) / per division at a reload (18383). NOW: a COARSE
+  vote first (only when the range setting > 1.35): every pipe votes for the distances r = raw - candidate (octave
+  candidates weight 1.0, fifths 0.6, thirds 0.4; bins of 0.05 semitone, summed over +-0.25; searched from 440
+  outwards so that of equal answers the nearer wins) within +-range; ONLY when |coarse| > 1.35 (`farDiapason`) the
+  organ = median of the residuals within 1.4 of the coarse value, log "Tuning: the organ stands N semitones from 440
+  Hz (a1 = ..., found within +-R; a of b pipes agree)", `Stop::diapasonBaseCents` = -organ x 100 (0 otherwise): the
+  retune limit judges |rawTuningCents - base| and tuning440 = base + clamp(raw - base) (computeTuning440,
+  setRetuneLimitCents, the retune plan's faulty test; copied in the adopt lambda), no +-200 clamp of the notes
+  without data. EVERY ORGAN WITHIN 1.35 SEMITONES IS ANALYSED EXACTLY AS BEFORE (Adlington at 409 Hz = -1.27 stays
+  on the old path: the threshold was chosen for it). Setting "Diapason of the organ: searched within" (0-12
+  semitones step 0.5, default 2; configuration key `diapasonRangeSemitones`, travels with the organ; engine
+  `gDiapasonRange` + `setDiapasonRange` = every division analysed again under controlLock + refill + copies;
+  Editor addSlider right BEFORE "Retune pipes off by more than"; manual ### of the label). KNOWN LIMITS, told him:
+  with a wide range a tree of mutation ranks alone may vote for an alias (fifth ranks through octave candidates at
+  +-4.98 / 7.02); the auto-transposition by the NAME's footage (loadRankSamples, |median| >= 2 semitones) knows
+  nothing of the organ's pitch (an organ >= 2 semitones off with footages in its folder names would be transposed);
+  Palma's pedal "Contres 17 7/9'" stays: its four lowest pipes stand 70-170 c flat by their own data (a first
+  segment of four pipes at the ninth's footage) - not the diapason. (2) CHIFF PER KEY: `Stop::attackChiffOff` and
+  `Stop::Transmission::attackChiffOff` (bitset by key; set = the key's cut attack WITHOUT its cut beginning),
+  `Stop::keyListOf / keysOfList` (the saved form "attackChiffOff": [keys]), `routeAttackMs(..., bool* chiff)` =
+  the stop's box of the pipe AND the counted transmission's box of the key, startNote's `attackCutChiff` ->
+  `keepsBeginning = global && chiff` (unticked = as the global switch off: no rounding to periods either),
+  RetunePlan::Rank::attackChiffOff (the bake). UI: `StopRow::chiffBoxes` under the note name of the attack row
+  (the attack row is keyLabelsHeight 40 high now, as the volume row; keyAreaHeight follows), `refreshChiffBox(note)`
+  (enabled only while the key's OWN value < 0 and its slider is usable; called from the constructor after the
+  slider's enabled state, attackSliderChanged, both branches of updateFromStop), testName "chiff <note>". SAVED IN:
+  Voicer createState / loadState, transmissionsToVar / FromVar, Save / Load Voicing (MainComponent's copy + the
+  transmissions), the combinations' voicing (stop, recordings, transmissions; a combination without the key changes
+  none), a moved transmission; reset by the two "reset all" places and the bake's zeroing. Self-test render option
+  `|chiff=0/1`. RUN: Palma imported by the hook: "the organ stands -1.52 semitones ... 735 of 735 pipes agree",
+  Flautat 4', Octava 2', Nazart 19a 1 1/3', Flautat doble 8' without a break, the bass sharps (37, 39, 42, 44 =
+  copies of the natural below: short octave) pulled +100 c; tuning analysis of the Adlington tree (002707\pipes)
+  and Rural TA by C:\LibreOrgan\LibreOrgan_0.9.213.exe and the new build: line for line the same (render_key.ps1 on
+  the tree = a self-test that ends in seconds and prints "Tuning analysis:" - the WHOLE self-test of a Hauptwerk
+  tree runs over 4.5 minutes and writes its report only at the end: my first comparison read a stale selftest.txt);
+  chiff render on the sine tree (cut 60): ticked 99-172 % of the steady level in the first 24 ms, unticked 11 -> 95 %
+  = keep 0; Rural: attack row with All at -40, "chiff 40" and "chiff 43" unticked by ORGAN_TEST_MOUSE, pictured,
+  voicer.json "attackChiffOff": [40, 43]; kerneltest 0; 0 crash files. NOT run: a box of a key that is not cut
+  pictured (disabled), a transmission's boxes, Load Voicing / a combination with the flags, the bake with a flag,
+  the Editor slider moved with an organ loaded (setDiapasonRange's re-analysis), range 12, Linux / macOS.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

@@ -12,6 +12,22 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.214] - 2026-12-26
+
+### Added
+- **"Diapason of the organ: searched within"** (Configuration Editor > Advanced global audio, before *Retune pipes
+  off by more than*; 0 to 12 semitones, 2 by default; travels with the organ). The program looked for the pitch an
+  organ stands at within 1.4 semitones of 440 Hz only. An organ further off - Palma, St. Agusti at 403 Hz, a
+  semitone and a half low - fell out of it, and its stops were read as footages of the seventh or the third
+  (*Flautat 4 4/7'*, *Octava 2 2/7'*, *Nazart 1 3/5'*, a principal "broken" at the bottom into 9 1/7'), with the
+  bass pipes pulled to the wrong notes. Now the pitch is found by a vote of all pipes anywhere within the range
+  set, and such an organ's footages and faulty pipes are judged from where it stands. Organs within 1.35
+  semitones of 440 Hz are analysed exactly as before.
+- **A "chiff" tick box under every key of the *Attack per key* row** (stops and transmissions): a key whose attack
+  is cut plays its cut beginning beside the attack (ticked, as it was) or the cut attack alone (unticked). The box
+  can be clicked only for a key whose attack is cut. Saved with the voicing, Save / Load Voicing and the
+  combinations that hold the voicing; the retune tool's bake follows it.
+
 ## [0.9.213] - 2026-12-26
 
 ### Changed

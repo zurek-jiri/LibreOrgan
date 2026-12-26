@@ -189,7 +189,7 @@ public:
     {
         return keyHeaderHeight + (volumeExpanded ? keyLabelsHeight + keySliderHeight : 0)
             + keyHeaderHeight + (toneExpanded ? toneLabelsHeight + keySliderHeight : 0)
-            + (attackRow ? keyHeaderHeight + (attackExpanded ? toneLabelsHeight + keySliderHeight : 0) : 0);
+            + (attackRow ? keyHeaderHeight + (attackExpanded ? keyLabelsHeight + keySliderHeight : 0) : 0);   // 0.9.214: the chiff boxes under the names, as the volume row
     }
     // Folding of the two per-key rows, per stop (or transmission): the owner
     // relayouts and saves when a header is clicked; section 0 = volume, 1 = tone.
@@ -522,6 +522,10 @@ private:
     juce::OwnedArray<LearnableSlider> toneSliders;
     juce::OwnedArray<juce::Label> toneNameLabels;
     juce::OwnedArray<juce::Label> toneNumLabels, attackNumLabels;   // 0.9.134: the MIDI numbers of the tone and attack rows (the volume row's: midiNumLabels)
+    // 0.9.214: under the note name of the attack row, as the pipe boxes of the volume row - "chiff": a CUT attack
+    // of this key plays its cut beginning beside it (ticked) or not. Enabled only while the key's value cuts.
+    juce::OwnedArray<juce::ToggleButton> chiffBoxes;
+    void refreshChiffBox(int note);
     SectionHeaderLabel volumeHeader, toneHeader;          // "Volume per key" / "Treble per key"
     juce::TextButton volumeReset{ "Reset to 0 dB" }, toneReset{ "Reset to 0 dB" };
     std::function<void(int)> toggleSection;

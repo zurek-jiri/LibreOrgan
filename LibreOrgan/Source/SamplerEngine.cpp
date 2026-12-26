@@ -251,6 +251,7 @@ namespace
     // sums, folded into the pool's statistics after every chunk. Off: one load.
     std::atomic<bool> gVoiceProfiling{ false };
     std::atomic<float> gRetuneLimitCents{ 200.0f };   // the retune limit (0.8.165) for the static tuning analysis; set with SamplerEngine::retuneLimitCents
+    std::atomic<float> gDiapasonRange{ 2.0f };        // 0.9.214: semitones from 440 Hz within which the organ's pitch is looked for (SamplerEngine::setDiapasonRange)
     std::atomic<float> gMistuneCorrectCents{ 50.0f }; // 0.9.10: a pipe off its rank by more than this is pulled to its key without the 440 mode (0 = never)
     std::atomic<float> gPipeDetuneScale{ 1.0f };      // 0.9.210 "Pipe detune": 1 = the pipes' detune as recorded and as set
     std::atomic<bool> gMeasurePipePitch{ true };      // 0.9.142: "Measure the pitch of every pipe from its sound" for the static tuning analysis
@@ -7395,20 +7396,26 @@ struct SamplerEngine::Impl
     // transmission: the PARENT's value of the pipe it sounds (key + shift) PLUS the transmission's own value of the
     // key (a lazy pipe stays corrected on every route, the transmission trims its own). Several transmissions with
     // this shift into the division: the one that speaks first.
-    float routeAttackMs(Stop* stop, int manualIndex, int shift, int key, int pipe) noexcept
+    // 0.9.214: 'chiff' = a cut attack plays its cut beginning beside it - the stop's box of the pipe AND the box of
+    // the key of the transmission that is counted (a box means something only where its own value cuts; else it
+    // is ticked).
+    float routeAttackMs(Stop* stop, int manualIndex, int shift, int key, int pipe, bool* chiff = nullptr) noexcept
     {
         const float parent = stop->getNoteAttackMs(pipe);
+        const bool parentChiff = pipe < 0 || pipe >= 128 || !stop->attackChiffOff.test((size_t)pipe);
+        if (chiff != nullptr) *chiff = parentChiff;
         if (manualIndex < 0) return parent;
         if (shift == 0 && stop->primaryManual == manualIndex && buttonOn(stop) && !pipeOff(stop, pipe)) return parent;
-        bool found = false;
+        bool found = false, ownChiff = true;
         float own = 0.0f;
         forEachRoute(stop, [&](const Stop::Transmission& t)
         {
             if (!t.enabled || t.manual != manualIndex || juce::jlimit(-kMaxShift, kMaxShift, t.shift) != shift) return;
             const size_t k = (size_t)juce::jlimit(0, 127, key);
             if (t.keyDisabled.test(k)) return;
-            if (!found || t.attackKeyMs[k] < own) { found = true; own = t.attackKeyMs[k]; }
+            if (!found || t.attackKeyMs[k] < own) { found = true; own = t.attackKeyMs[k]; ownChiff = !t.attackChiffOff.test(k); }
         });
+        if (chiff != nullptr && found) *chiff = parentChiff && ownChiff;
         return found ? juce::jlimit(-300.0f, 300.0f, parent + own) : parent;
     }
 
@@ -7717,7 +7724,8 @@ struct SamplerEngine::Impl
                 if (!routeAllowsKey(stop, manualIndex, shift, midiNote, pipe)) continue;   // switched off in the voicing of every route with this shift
                 // 0.9.150: the plain pipe OR its recording with the tremulant that runs here - never both.
                 if (!variantSounds(stop, manualIndex, pipe)) continue;
-                const float attackKeyMs = routeAttackMs(stop, manualIndex, shift, midiNote, pipe);
+                bool attackCutChiff = true;   // 0.9.214: the box above the key's "Attack per key" slider (the startRank lambda below reads it)
+                const float attackKeyMs = routeAttackMs(stop, manualIndex, shift, midiNote, pipe, &attackCutChiff);
                 double attackCutMs = 0.0;   // the cut of this pipe on this key (the startRank lambda below reads it)
                 if (attackKeyMs != 0.0f && sourceKey >= 0 && sourceKey < kSourceKeys && !swapMode)   // a tremulant switch starts in the sustain: no delay, no cut
                 {
@@ -8011,7 +8019,7 @@ struct SamplerEngine::Impl
                     if (attackCutMs > 0.0 && sampleToPlay != nullptr && sampleToPlay->numFrames > 0)
                     {
                         double cutFrames = juce::jlimit(0.0, (double)sampleToPlay->numFrames * 0.5, attackCutMs * 0.001 * sampleToPlay->sampleRate);
-                        const bool keepsBeginning = owner.attackCutKeepsStart.load(std::memory_order_relaxed);
+                        const bool keepsBeginning = owner.attackCutKeepsStart.load(std::memory_order_relaxed) && attackCutChiff;   // 0.9.214: and the key's own box
                         if (keepsBeginning && cutFrames >= 1.0)
                             if (const double hz = fundamentalHz(*sampleToPlay); hz > 0.0)
                             {
@@ -11373,11 +11381,40 @@ void SamplerEngine::setRetuneLimitCents(float cents)
                 if (!rank->hasNote(note) || !rank->tuningInfoAvailable) continue;
                 const float raw = rank->rawTuningCents[(size_t)note];
                 if (raw == 0.0f && rank->tuning440Cents[(size_t)note] != 0.0f) continue;   // a note without pitch data keeps the diapason shift
-                if (std::abs(raw) > cents) rank->faultyPipes.set((size_t)note);
-                rank->tuning440Cents[(size_t)note] = juce::jlimit(-cents, cents, raw);
+                const float base = rank->diapasonBaseCents;   // 0.9.214: 0 but for an organ far from 440 Hz
+                if (std::abs(raw - base) > cents) rank->faultyPipes.set((size_t)note);
+                rank->tuning440Cents[(size_t)note] = base + juce::jlimit(-cents, cents, raw - base);
             }
         };
         for (auto* stop : stops) { apply(stop); for (auto& rank : stop->ranks) apply(rank.get()); }
+        refillAllStops();
+    }
+    for (auto* stop : stops) buildAntiAliasCopies(stop, true);
+}
+
+// 0.9.214: how far from 440 Hz the organ's pitch is looked for. The loaded organ is analysed again, division by
+// division (as a reloaded stop's division is), then the fills and their copies afresh.
+void SamplerEngine::setDiapasonRange(float semitones)
+{
+    semitones = juce::jlimit(0.0f, 12.0f, semitones);
+    if (std::abs(diapasonRangeSemitones.exchange(semitones, std::memory_order_acq_rel) - semitones) < 0.01f) return;
+    gDiapasonRange.store(semitones, std::memory_order_relaxed);
+    if (stops.isEmpty()) return;
+    {
+        const juce::ScopedLock sl(controlLock);
+        std::set<int> manuals;
+        for (auto* s : stops) manuals.insert(s->primaryManual);
+        for (const int manual : manuals)
+        {
+            std::vector<Stop*> ranks;
+            for (auto* s : stops)
+                if (s->primaryManual == manual)
+                {
+                    ranks.push_back(s);
+                    for (auto& rank : s->ranks) ranks.push_back(rank.get());
+                }
+            computeTuning440(ranks);
+        }
         refillAllStops();
     }
     for (auto* stop : stops) buildAntiAliasCopies(stop, true);
@@ -17739,6 +17776,7 @@ void SamplerEngine::commitPendingDivisions()
                 rank->undulationCents = source->undulationCents;
                 rank->faultyPipes = source->faultyPipes;         // the retune limit's verdict travels with the samples (0.8.183:
                 rank->rawTuningCents = source->rawTuningCents;   // lost on adoption - the faulty pipe played itself again after a reload)
+                rank->diapasonBaseCents = source->diapasonBaseCents;   // 0.9.214
                 // 0.9.210: so were these (0.9.10) - after a reload that kept the samples, a pipe pulled to its key
                 // played as recorded again and the random detune's ceiling saw no recorded deviation.
                 rank->rankDeviationCents = source->rankDeviationCents;
@@ -19056,7 +19094,82 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                     const double r = n.raw - c->semitones;
                     if (std::abs(r) <= 1.4) organResiduals.push_back(r);
                 }
-    const double organ = organResiduals.size() >= 5 ? median(organResiduals) : 0.0;
+    double organ = organResiduals.size() >= 5 ? median(organResiduals) : 0.0;
+    // 0.9.214 (the user's Palma, St. Agusti: the whole organ stands at 403 Hz = 1.5 semitones under 440, just
+    // outside the window above - its pipes fell out of the estimate, and a tone 1.5 semitones under an 8' lies
+    // nearer to the seventh's 9 1/7' than to 8': "Flautat 4 4/7'", "Octava 2 2/7'", "Nazart 1 3/5'"; his order:
+    // the user sets how far from 440 Hz an organ may stand, up to +-12 semitones, default +-2). A COARSE look
+    // first: every pipe votes for the distances from 440 Hz at which it would be a common footage (an octave
+    // footage counts most - no organ is without them -, a fifth less, a third least); the distance most pipes
+    // agree on, within the range set, is where the organ stands. Only when that lies beyond what the window
+    // above can hold (1.35 semitones) is it used: the estimate is then the median around IT, and the retune
+    // limit judges a pipe by its distance from the organ (farDiapason). Every organ nearer to 440 Hz is
+    // analysed exactly as before.
+    bool farDiapason = false;
+    {
+        const double range = juce::jlimit(0.0, 12.0, (double)gDiapasonRange.load(std::memory_order_relaxed));
+        if (range > 1.35)
+        {
+            const double binWidth = 0.05;
+            const int bins = (int)std::floor(range / binWidth) * 2 + 1, middle = bins / 2;
+            std::vector<double> votes((size_t)bins, 0.0);
+            size_t voters = 0;
+            for (const auto& rd : data)
+                if (rd.valid)
+                    for (const auto& n : rd.notes)
+                    {
+                        ++voters;
+                        for (const int m : { 1, 3, 5 })
+                        {
+                            const double weight = m == 1 ? 1.0 : (m == 3 ? 0.6 : 0.4);
+                            const double base = 12.0 * std::log2((double)m);
+                            // the candidate of this kind on either side of the pipe, each octave of it
+                            const double k = std::round((n.raw - base) / 12.0);
+                            for (int step = -1; step <= 1; ++step)
+                            {
+                                const double r = n.raw - (base + 12.0 * (k + step));
+                                const int bin = middle + (int)std::lround(r / binWidth);
+                                if (std::abs(r) <= range && bin >= 0 && bin < bins) votes[(size_t)bin] += weight;
+                            }
+                        }
+                    }
+            if (voters >= 5)
+            {
+                const int reach = 5;   // +-0.25 semitone: the pipes of an organ scatter that much around its pitch
+                int best = -1;
+                double bestScore = 0.0;
+                for (int distance = 0; distance <= middle; ++distance)   // from 440 Hz outwards: of two equal answers the nearer one
+                    for (const int bin : { middle - distance, middle + distance })
+                    {
+                        double score = 0.0;
+                        for (int j = juce::jmax(0, bin - reach); j <= juce::jmin(bins - 1, bin + reach); ++j) score += votes[(size_t)j];
+                        if (score > bestScore * 1.0001) { bestScore = score; best = bin; }
+                    }
+                const double coarse = best >= 0 ? (double)(best - middle) * binWidth : 0.0;
+                if (std::abs(coarse) > 1.35)
+                {
+                    std::vector<double> around;
+                    for (const auto& rd : data)
+                        if (rd.valid)
+                            for (const auto& n : rd.notes)
+                                if (const auto* c = nearest(n.raw - coarse, true))
+                                {
+                                    const double r = n.raw - c->semitones;
+                                    if (std::abs(r - coarse) <= 1.4) around.push_back(r);
+                                }
+                    if (around.size() >= 5)
+                    {
+                        organ = median(around);
+                        farDiapason = true;
+                        CrashHandler::note("Tuning: the organ stands " + juce::String(organ, 2) + " semitones from 440 Hz (a1 = "
+                            + juce::String(440.0 * std::pow(2.0, organ / 12.0), 1) + " Hz, found within +-" + juce::String(range, 1)
+                            + " semitones; " + juce::String((int)around.size()) + " of " + juce::String((int)voters) + " pipes agree) - its footages and its"
+                              " faulty pipes are judged from there");
+                    }
+                }
+            }
+        }
+    }
 
     // 2. Per rank: the footage (or break) offset of every note relative to the
     //    organ's diapason, isolated mistuned pipes smoothed, then the corrections.
@@ -19227,7 +19340,12 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         rank->measuredDiapasonHz = (float)(440.0 * std::pow(2.0, rankDiapason / 12.0));
         // Notes without pitch data get the rank's diapason shift; measured notes
         // go exactly to (key + offset) in equal temperament at a1 = 440 Hz.
-        for (auto& cents : rank->tuning440Cents) cents = (float)juce::jlimit(-200.0, 200.0, -rankDiapason * 100.0);
+        // 0.9.214: an organ far from 440 Hz (farDiapason) - no pipe is held back at 200 cents, and the limit below
+        // counts from the organ's pitch (diapasonBaseCents = what every pipe of the organ needs to reach 440 Hz).
+        const double base = farDiapason ? -organ * 100.0 : 0.0;
+        rank->diapasonBaseCents = (float)base;
+        for (auto& cents : rank->tuning440Cents)
+            cents = (float)(farDiapason ? -rankDiapason * 100.0 : juce::jlimit(-200.0, 200.0, -rankDiapason * 100.0));
         // The retune limit (0.8.165): a note further off than it is a faulty sample
         // (never played, filled from the neighbours - computeFilledPipes); the
         // correction is clamped to the limit, the raw deviation kept for a new limit.
@@ -19238,8 +19356,8 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         {
             const double cents = -(rd.notes[i].raw - offsets[i]) * 100.0;
             rank->rawTuningCents[(size_t)rd.notes[i].note] = (float)cents;
-            if (std::abs(cents) > limit) rank->faultyPipes.set((size_t)rd.notes[i].note);
-            rank->tuning440Cents[(size_t)rd.notes[i].note] = (float)juce::jlimit(-limit, limit, cents);
+            if (std::abs(cents - base) > limit) rank->faultyPipes.set((size_t)rd.notes[i].note);
+            rank->tuning440Cents[(size_t)rd.notes[i].note] = (float)(base + juce::jlimit(-limit, limit, cents - base));
         }
         // Footage of the rank: the most common offset (mixtures with breaks
         // report their lowest, most frequent rank).

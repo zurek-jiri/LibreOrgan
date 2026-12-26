@@ -847,7 +847,11 @@ delay does; off = the value exactly. *Reset to 0 ms* beside the header; the
 right mouse button paints a value across the row. A transmission has the row
 too: its value is **added** to what the parent stop has for the pipe the key
 sounds, so a lazy pipe stays corrected there and the row only trims it for
-that transmission.
+that transmission. The tick box under a key's name is its **chiff**: ticked,
+the cut beginning still sounds beside the cut attack
+([Attack cut: the cut beginning still sounds](#attack-cut-the-cut-beginning-still-sounds));
+unticked, that key plays its cut attack alone. The box can be clicked only
+for a key whose attack is cut.
 
 ## 3.4 Transmissions and extensions
 
@@ -2405,6 +2409,16 @@ believed, as before, and a file without one sounds at its file number. Takes
 effect at the next load. Travels with the organ. The loading takes a second
 or two longer on a large organ.
 
+### Diapason of the organ: searched within
+
+How far from a1 = 440 Hz the organ may stand, either way (0 to 12 semitones,
+2 by default = 392 to 494 Hz). The program finds the pitch the organ stands
+at and judges the footages of the stops and the pipes that are out of tune
+from there; an organ further off than this setting is misread (an 8' stop
+shown as 9 1/7'). Keep it as small as the organ needs - with a wide search a
+lone mutation stop may be taken for another footage. The loaded organ is
+analysed again at once. Travels with the organ.
+
 ### Retune pipes off by more than
 
 A pipe further off its own rank's tuning than this is pulled to its key even
@@ -2479,7 +2493,8 @@ thirds fading to nothing. The chiff stays and the tone comes sooner. The cut is
 rounded to whole periods of the pipe (half a period at most) so that the two
 do not cancel each other; one more voice sounds for the cut length, and for a
 moment the pipe may be louder than it was. Off: the beginning is gone. Travels
-with the organ.
+with the organ. A single key can go without it: the tick box under its name in
+the [Attack per key](#attack-per-key) row.
 
 ### Voicing changes glide over
 
