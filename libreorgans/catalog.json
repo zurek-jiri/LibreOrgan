@@ -1521,6 +1521,57 @@
    "featured": false
   },
   {
+   "title": "Noordwolde, Huis - Freytag - Lohman",
+   "folder": "noordwolde-huis-freytag-lohman-organ",
+   "zip": "Noordwolde, Huis-Freytag-Lohman.portable.zip",
+   "zipBytes": 27350,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/noordwolde-huis-freytag-lohman-organ/Noordwolde%2C%20Huis-Freytag-Lohman.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/noordwolde-huis-freytag-lohman-organ/README.md",
+   "divisions": 3,
+   "stops": 22,
+   "routes": [
+    "Dry",
+    "Diffuse",
+    "Distant",
+    "Rear"
+   ],
+   "ramBytes": 7215030272,
+   "published": "2026-12-26",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/netherlands/noordwolde.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "002309/pipes/Noordwolde2nocPed",
+    "002308/pipes/Noordwolde2nocPed",
+    "002309/pipes/Noordwolde3nocHW",
+    "002308/pipes/Noordwolde3nocHW",
+    "002308/pipes/Noordwolde1nocRW",
+    "002309/pipes/Noordwolde1nocRW",
+    "002309/pipes/Noordwolde2nocPed_TREM",
+    "002308/pipes/Noordwolde2nocPed_TREM",
+    "002309/pipes/Noordwolde3nocHW_TREM",
+    "002308/pipes/Noordwolde3nocHW_TREM",
+    "002308/pipes/Noordwolde1nocRW_TREM",
+    "002309/pipes/Noordwolde1nocRW_TREM"
+   ],
+   "fingerprints": {
+    "002309/pipes/Noordwolde2nocPed": "Ped_Basuin16/02-suchy_Ped_Basuin16|53|3910340983147848484|-4234228926670013376;Ped_Octaaf4/02-suchy_Ped_Octaaf4|30|1258451224502848254|-4729840594792686676;Ped_Prestant8/05-rea_Ped_Prestant8|47|-7157437389438941502|-6689325042624382170",
+    "002308/pipes/Noordwolde2nocPed": "Ped_Cornet4/02-suchy_Ped_Cornet4|54|3120200131003755656|-2753499743893882985;Ped_Cornet4/04-ab_Ped_Cornet4|54|3120200131003755656|8883832087046045776;Ped_Cornet4/05-rea_Ped_Cornet4|54|3120200131003755656|-4565570806254064132",
+    "002309/pipes/Noordwolde3nocHW": "HW_Flaut4/02-suchy_HW_Flaut4|54|6249838454941355396|-1910975928254644797;HW_Gamba8/04-ab_HW_Gamba8|54|6249838454941355396|5290318789956399612;HW_Trump/05-rea_HW_Trump|154|1825023257502488830|419003929226319724",
+    "002308/pipes/Noordwolde3nocHW": "HW_Mixtuur/02-suchy_HW_Mixtuur|105|510828655989860771|4552255016984963723;HW_Octaaf4/04-ab_HW_Octaaf4|74|-5856899982830060934|-1608937398741084179;HW_Praestant8/05-rea_HW_Praestant8|83|-6497428312291520256|-6721177916679164641",
+    "002308/pipes/Noordwolde1nocRW": "RW_Flageolet1/02-suchy_RW_Flageolet1|54|6249838454941355396|-8313358281356865319;RW_Roerfluit4/02-suchy_RW_Roerfluit4|54|6249838454941355396|-1726570431452883025;RW_Speelfluit2/05-rea_RW_Speelfluit2|65|1307915744074643299|3039386192781543759",
+    "002309/pipes/Noordwolde1nocRW": "RW_Octaaf2/02-suchy_RW_Octaaf2|71|-4082822109035320891|-7194445788604624708;RW_Prestant4/04-ab_RW_Praestant4|76|-2357672063937222384|4224242605025978860;RW_VoxHumana8/05-rea_RW_VoxHumana8|84|-6336850499643411773|-1476099359690158348",
+    "002309/pipes/Noordwolde2nocPed_TREM": "Ped_Basuin16/02-suchy_Ped_Basuin16|30|1258451224502848254|1655786419341606906;Ped_Octaaf4/02-suchy_Ped_Octaaf4|30|1258451224502848254|6761964148182745527;Ped_Prestant8/05-rea_Ped_Prestant8|30|1258451224502848254|-355117781978869864",
+    "002308/pipes/Noordwolde2nocPed_TREM": "Ped_Cornet4/02-suchy_Ped_Cornet4|30|1258451224502848254|-8634123791540806352;Ped_Cornet4/04-ab_Ped_Cornet4|30|1258451224502848254|-8634123791540806352;Ped_Cornet4/05-rea_Ped_Cornet4|30|1258451224502848254|-8634123791540806352",
+    "002309/pipes/Noordwolde3nocHW_TREM": "HW_Flaut4/02-suchy_HW_Flaut4|54|6249838454941355396|-6288220084289242074;HW_Gamba8/04-ab_HW_Gamba8|54|6249838454941355396|-7335586506576583959;HW_Trump/05-rea_HW_Trump|54|6249838454941355396|2557978772741943836",
+    "002308/pipes/Noordwolde3nocHW_TREM": "HW_Mixtuur/02-suchy_HW_Mixtuur|54|6249838454941355396|6787340497990757004;HW_Octaaf4/04-ab_HW_Octaaf4|54|6249838454941355396|5384134154855833815;HW_Praestant8/05-rea_HW_Praestant8|54|6249838454941355396|6570536792647944946",
+    "002308/pipes/Noordwolde1nocRW_TREM": "RW_Flageolet1/02-suchy_RW_Flageolet1|54|6249838454941355396|-2016528183483397963;RW_Roerfluit4/02-suchy_RW_Roerfluit4|54|6249838454941355396|-6209448312739652852;RW_Speelfluit2/05-rea_RW_Speelfluit2|54|6249838454941355396|-1099293842160512936",
+    "002309/pipes/Noordwolde1nocRW_TREM": "RW_Octaaf2/02-suchy_RW_Octaaf2|54|6249838454941355396|3181607893681027285;RW_Prestant4/04-ab_RW_Praestant4|54|6249838454941355396|-7387914702812276179;RW_VoxHumana8/05-rea_RW_VoxHumana8|54|6249838454941355396|-2251210210240485907"
+   },
+   "featured": false
+  },
+  {
    "title": "Rural Organ - the demo",
    "folder": "rural-organ",
    "zip": "Rural-Organ.zip",
