@@ -51,6 +51,12 @@ body:
         - "kiedrich-kirchner-organ"
         - "krzeszow-engler-organ"
         - "leens-hinsz-organ"
+        - "litomysl-grygar-dry-organ"
+        - "litomysl-grygar-wet-organ"
+        - "luedingworth-arp-schnitger-organ"
+        - "menesterol-grenzing-dry-organ"
+        - "menesterol-grenzing-wet-organ"
+        - "noordbroek-schnitger-hinsz-freytag-organ"
         - "stralsund-st-jakobi-kr-wegscheider"
         - "yokota-centennial-g-silbermann"
     validations:

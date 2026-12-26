@@ -1292,6 +1292,235 @@
    "featured": false
   },
   {
+   "title": "Litomysl Grygar, Dry",
+   "folder": "litomysl-grygar-dry-organ",
+   "zip": "Litomysl Grygar Dry.portable.zip",
+   "zipBytes": 21423,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/litomysl-grygar-dry-organ/Litomysl%20Grygar%20Dry.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/litomysl-grygar-dry-organ/README.md",
+   "divisions": 5,
+   "stops": 52,
+   "routes": [
+    "default"
+   ],
+   "ramBytes": 1782374400,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/discontinued-organ-models/litomysl-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000322/pipe"
+   ],
+   "fingerprints": {
+    "000322/pipe": "iii_aeoline8|56|-6106681042705135255|4052435193958399571;iv_trompetaimperial32|56|-6106681042705135255|7123992031493936706;p_superoktavbas4|30|1258451224502848254|6566800497173598273"
+   },
+   "featured": false
+  },
+  {
+   "title": "Litomysl, Grygar Wet",
+   "folder": "litomysl-grygar-wet-organ",
+   "zip": "Litomysl Grygar Wet.portable.zip",
+   "zipBytes": 19284,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/litomysl-grygar-wet-organ/Litomysl%20Grygar%20Wet.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/litomysl-grygar-wet-organ/README.md",
+   "divisions": 5,
+   "stops": 52,
+   "routes": [
+    "default"
+   ],
+   "ramBytes": 2877865984,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/discontinued-organ-models/litomysl-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000318/pipe",
+    "000317/pipe",
+    "000311/pipe",
+    "000312/pipe",
+    "000313/pipe",
+    "000314/pipe",
+    "000315/pipe",
+    "000316/pipe"
+   ],
+   "fingerprints": {
+    "000318/pipe": "p_contraviola16|30|1258451224502848254|798449955892449674;p_quintbas10|30|1258451224502848254|4880526101949142071;p_superoktavbas4|30|1258451224502848254|-6523602943803435371",
+    "000317/pipe": "iv_trompetaimperial32|56|-6106681042705135255|-1553791353132815585;p_bombarde8|30|1258451224502848254|-1638848473126933167;p_cello8|30|1258451224502848254|7268796682935053954",
+    "000311/pipe": "i_bourdon16|56|-6106681042705135255|6478949144505455195;i_gemshorn8|56|-6106681042705135255|6160063211512752122;i_kleinmixtur1|56|-6106681042705135255|-3728629219816248359",
+    "000312/pipe": "i_konzertflete8|56|-6106681042705135255|-5041258887523678140;i_principal8|56|-6106681042705135255|4668142980193182290;i_traversflete4|56|-6106681042705135255|942701027865215562",
+    "000313/pipe": "ii_akuta|56|-6106681042705135255|1838765227476124863;ii_holzkrummhorn8|56|-6106681042705135255|-1837782004648575436;ii_principal4|56|-6106681042705135255|-17712972681255829",
+    "000314/pipe": "iii_aeoline8|56|-6106681042705135255|6432327381752953311;ii_quinte1|56|-6106681042705135255|-8488821439877073293;ii_sesquialtera3|56|-6106681042705135255|-8376646990002056815",
+    "000315/pipe": "iii_gemshorn4|56|-6106681042705135255|6161069766815964495;iii_oboe8|56|-6106681042705135255|-1845840583915064155;iii_scharf1|56|-6106681042705135255|-6916716784463797808",
+    "000316/pipe": "iii_terz1|56|-6106681042705135255|-1643650374885063886;iii_waldfloete2|56|-6106681042705135255|-9145394341595012652;iv_trompetachamarrant4|56|-6106681042705135255|5704974752587031174"
+   },
+   "featured": false
+  },
+  {
+   "title": "Luedingworth, Arp Schnitger",
+   "folder": "luedingworth-arp-schnitger-organ",
+   "zip": "Luedingworth Schnitger.portable.zip",
+   "zipBytes": 27143,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/luedingworth-arp-schnitger-organ/Luedingworth%20Schnitger.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/luedingworth-arp-schnitger-organ/README.md",
+   "divisions": 4,
+   "stops": 39,
+   "routes": [
+    "Direct",
+    "Diffuse",
+    "Rear"
+   ],
+   "ramBytes": 6914521677,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/germany/luedingworth-organ.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "002303/pipes/Luedingworth3nocPED",
+    "002302/pipes/Luedingworth3nocPED",
+    "002303/pipes/Luedingworth1nocRP",
+    "002302/pipes/Luedingworth1nocRP",
+    "002303/pipes/Luedingworth2nocHW",
+    "002302/pipes/Luedingworth2nocHW",
+    "002303/pipes/Luedingworth1-2nocBW",
+    "002303/pipes/Luedingworth3nocPED_TR",
+    "002302/pipes/Luedingworth3nocPED_TR",
+    "002303/pipes/Luedingworth1nocRP_TR",
+    "002302/pipes/Luedingworth1nocRP_TR",
+    "002303/pipes/Luedingworth2nocHW_TR",
+    "002302/pipes/Luedingworth2nocHW_TR",
+    "002303/pipes/Luedingworth1-2nocBW_TR"
+   ],
+   "fingerprints": {
+    "002303/pipes/Luedingworth3nocPED": "Ped_Cornet2/03-ortf_Ped_Cornet2|57|3473483097052252597|7791818055374510576;Ped_Princ8/03-ortf_Ped_Princ8|56|2993602060371018510|6367123528831492688;Ped_Trommet8/05-rea_Ped_Trommet8|57|3473483097052252597|2707316376719708242",
+    "002302/pipes/Luedingworth3nocPED": "Ped_Gedacht16/03-ortf_Ped_Gedacht16|54|-1621730951182582179|-2824142442719813280;Ped_Gedacht16/04-ab_Ped_Gedacht16|54|-1621730951182582179|-5508908904771927660;Ped_Gedacht16/05-rea_Ped_Gedacht16|54|-1621730951182582179|7365033461664624505",
+    "002303/pipes/Luedingworth1nocRP": "RP_Dulcian16/03-ortf_RP_Dulcian16|104|-3601273710646347511|3648588394254234498;RP_Princ4/03-ortf_RP_Princ4|106|-3989698258890963218|7342639407885076016;RP_Tertian/05-rea_RP_Tertian|110|269300413693363622|-213555915984819054",
+    "002302/pipes/Luedingworth1nocRP": "RP_Gedackt8/03-ortf_RP_Gedackt8|107|9010536512819966635|837733080198900715;RP_Spitzfl4/03-ortf_RP_Spitzfl4|55|4658869442175823433|-373252338825212603;RP_Waldfl2/05-rea_RP_Waldfl2|58|2788240168860943062|6056517711368651914",
+    "002303/pipes/Luedingworth2nocHW": "HW_Nahsat3/03-ortf_HW_Nahsat3|62|-8591457684776686598|9221168774239716664;HW_Rohrfl8/03-ortf_HW_Rohrfl8|104|-3601273710646347511|-7322446742720766181;HW_Zimmel/05-rea_HW_Zimmel|130|-855710455081624343|4340946877817830226",
+    "002302/pipes/Luedingworth2nocHW": "HW_Mixtur/03-ortf_HW_Mixtur|110|269300413693363622|-7596444686527251188;HW_Octave4/04-ab_HW_Octave4|76|5727806716929134920|-5086434279421484317;HW_Rauspfeife/05-rea_HW_Rauspfeife|152|-3238900350498544338|8498324359594907450",
+    "002303/pipes/Luedingworth1-2nocBW": "BW_Gedackt4/03-ortf_BW_Gedackt4|73|8042688911262300072|-4667170334561229252;BW_Octave2/03-ortf_BW_Octave2|100|1222995702319286657|725301524880094739;BW_Regal/05-rea_BW_Regal|103|-8108152522159605105|7454990656184375080",
+    "002303/pipes/Luedingworth3nocPED_TR": "Ped_Cornet2_tr/03-ortf_Ped_Cornet2_tr|30|1258451224502848254|7467187569541809503;Ped_Princ8_tr/03-ortf_Ped_Princ8_tr|30|1258451224502848254|-6237245476513812305;Ped_Trommet8_tr/05-rea_Ped_Trommet8_tr|30|1258451224502848254|-1633369312290938270",
+    "002302/pipes/Luedingworth3nocPED_TR": "Ped_Gedacht16_tr/03-ortf_Ped_Gedacht16_tr|30|1258451224502848254|2528442113991288124;Ped_Gedacht16_tr/04-ab_Ped_Gedacht16_tr|30|1258451224502848254|2528442113991267318;Ped_Gedacht16_tr/05-rea_Ped_Gedacht16_tr|30|1258451224502848254|7221251094788893030",
+    "002303/pipes/Luedingworth1nocRP_TR": "RP_Dulcian16_tr/03-ortf_RP_Dulcian16_tr|55|4658869442175823433|-3038840231982785408;RP_Princ4_tr/03-ortf_RP_Princ4_tr|55|4658869442175823433|-7708834598106711060;RP_Tertian_tr/05-rea_RP_Tertian_tr|55|4658869442175823433|-1426737629735155999",
+    "002302/pipes/Luedingworth1nocRP_TR": "RP_Gedackt8_tr/03-ortf_RP_Gedackt8_tr|55|4658869442175823433|-795725377262726511;RP_Spitzfl4_tr/03-ortf_RP_Spitzfl4_tr|55|4658869442175823433|492874335512274672;RP_Waldfl2_tr/05-rea_RP_Waldfl2_tr|55|4658869442175823433|7365178381786419577",
+    "002303/pipes/Luedingworth2nocHW_TR": "HW_Nahsat3_tr/03-ortf_HW_Nahsat3_tr|55|4658869442175823433|-2567359599936884746;HW_Rohrfl8_tr/03-ortf_HW_Rohrfl8_tr|55|4658869442175823433|-7241893009768439654;HW_Zimmel_tr/05-rea_HW_Zimmel_tr|54|6249838454941355396|2491284853559645601",
+    "002302/pipes/Luedingworth2nocHW_TR": "HW_Mixtur_tr/03-ortf_HW_Mixtur_tr|55|4658869442175823433|6927581750736084297;HW_Octave4_tr/04-ab_HW_Octave4_tr|55|4658869442175823433|4515037592985095954;HW_Rauspfeife_tr/05-rea_HW_Rauspfeife_tr|55|4658869442175823433|-3351726647232786928",
+    "002303/pipes/Luedingworth1-2nocBW_TR": "BW_Gedackt4_tr/03-ortf_BW_Gedackt4_tr|55|4658869442175823433|8527142769906229937;BW_Octave2_tr/04-ab_BW_Octave2_tr|55|4658869442175823433|9222835522484644875;BW_Regal_tr/05-rea_BW_Regal_tr|55|4658869442175823433|-1392977545682050365"
+   },
+   "featured": false
+  },
+  {
+   "title": "Menesterol Grenzing, Wet",
+   "folder": "menesterol-grenzing-wet-organ",
+   "zip": "Menesterol Grenzing Wet.portable.zip",
+   "zipBytes": 14101,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/menesterol-grenzing-wet-organ/Menesterol%20Grenzing%20Wet.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/menesterol-grenzing-wet-organ/README.md",
+   "divisions": 3,
+   "stops": 24,
+   "routes": [
+    "Direct",
+    "Diffuse",
+    "Rear"
+   ],
+   "ramBytes": 3247370240,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/france/menesterol-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000881/pipe/pist",
+    "000882/pipe/pist",
+    "000880/pipe/pist"
+   ],
+   "fingerprints": {
+    "000881/pipe/pist": "GrandOrgue/01-Dry_Burdon16|55|56119253166376812|6802828981228496285;pedal/01-Dry_Posaune6|34|261700217685108117|-2824833333190730130;recit/01-Dry_Sifflet1|55|-8611931524874964195|-8634023241780849285",
+    "000882/pipe/pist": "GrandOrgue/03-AB_Burdon16|55|56119253166376812|432742101791235636;pedal/03-AB_soubasse|31|-8038768197910502005|-7256285703066569363;recit/04-ORTF_Sifflet1|55|-8611931524874964195|-3138624624686026647",
+    "000880/pipe/pist": "GrandOrgue/01-Dry_Flute2|57|-3149909254160809753|1390604183394582922;recit/01-Dry_Burdon8|54|6249838454941355396|3108314376440661761;recit/04-ORTF_Quinte|55|-8574552909257857971|2667404811506861657"
+   },
+   "featured": false
+  },
+  {
+   "title": "Menesterol, Grenzing, Dry",
+   "folder": "menesterol-grenzing-dry-organ",
+   "zip": "Menesterol Genzing Dry.portable.zip",
+   "zipBytes": 10871,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/menesterol-grenzing-dry-organ/Menesterol%20Genzing%20Dry.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/menesterol-grenzing-dry-organ/README.md",
+   "divisions": 3,
+   "stops": 24,
+   "routes": [
+    "Dry"
+   ],
+   "ramBytes": 1601328048,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/france/menesterol-organ-model.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "000881/pipe/pist/pedal",
+    "000881/pipe/pist/GrandOrgue",
+    "000880/pipe/pist/GrandOrgue",
+    "000881/pipe/pist/recit",
+    "000880/pipe/pist/recit"
+   ],
+   "fingerprints": {
+    "000881/pipe/pist/pedal": "02-Dry_Flute2|31|2228045882823567213|8899051231842360830;02-Dry_Posaune6|33|-5900673339059028711|-2432835608010352440;02-Dry_soubasse|31|-8038768197910502005|3141573411310413950",
+    "000881/pipe/pist/GrandOrgue": "02-Dry_Burdon16|55|56119253166376812|-7202437131967974031;02-Dry_PleinJeu|54|6249838454941355396|2261491255494819697;02-Dry_Trompete8|54|6249838454941355396|6012353149737302627",
+    "000880/pipe/pist/GrandOrgue": "02-Dry_Flute2|57|-3149909254160809753|8018583605837247080;02-Dry_Montre|57|4016093445962983983|7692553566525644998;02-Dry_Prestant|54|6249838454941355396|1465829319297809750",
+    "000881/pipe/pist/recit": "02-Dry_Cymbala|54|6249838454941355396|-6536947874748028809;02-Dry_Dulzian|54|6249838454941355396|5690767634095268075;02-Dry_Sifflet1|55|-8611931524874964195|-160911827719716640",
+    "000880/pipe/pist/recit": "02-Dry_Burdon8|54|6249838454941355396|139875886212304510;02-Dry_Flute4|54|6249838454941355396|7962571358362511305;02-Dry_Quinte|55|-8574552909257857971|-4170713265464447702"
+   },
+   "featured": false
+  },
+  {
+   "title": "Noordbroek Schnitger-Hinsz-Freytag",
+   "folder": "noordbroek-schnitger-hinsz-freytag-organ",
+   "zip": "Noordbroek Schnitger-Hinsz-Freytag Organ.portable.zip",
+   "zipBytes": 13724,
+   "url": "https://raw.githubusercontent.com/zurek-jiri/LibreOrgan/main/libreorgans/noordbroek-schnitger-hinsz-freytag-organ/Noordbroek%20Schnitger-Hinsz-Freytag%20Organ.portable.zip",
+   "readme": "https://github.com/zurek-jiri/LibreOrgan/blob/main/libreorgans/noordbroek-schnitger-hinsz-freytag-organ/README.md",
+   "divisions": 3,
+   "stops": 26,
+   "routes": [
+    "Direct",
+    "Diffuse",
+    "Distant",
+    "Rear"
+   ],
+   "ramBytes": 8492724224,
+   "published": "2026-12-24",
+   "producer": "Sonus Paradisi",
+   "link": "https://www.sonusparadisi.cz/en/organs/netherlands/noordbroek-organ.html",
+   "rootName": "OrganInstallationPackages",
+   "rootRelative": "",
+   "trees": [
+    "002297/pipes/Ped",
+    "002296/pipes/HW",
+    "002297/pipes/HW",
+    "002297/pipes/rw",
+    "002297/pipes/PedTr",
+    "002296/pipes/HWTr",
+    "002297/pipes/HWTr",
+    "002297/pipes/rwTr"
+   ],
+   "fingerprints": {
+    "002297/pipes/Ped": "Ped_Basuin16/03-ortf_Ped_Basuin16|30|1258451224502848254|8049756449612412971;Ped_Ged8/05-rea_Ped_Ged8|30|1258451224502848254|7231689231022553288;Ped_Trompet8/07-JKNOS_Ped_Trompet8|30|1258451224502848254|5697936740060619785",
+    "002296/pipes/HW": "HW_Mixtuur/03-ortf_HW_Mixtuur|54|6249838454941355396|-8249367257635025177;HW_Quinta/03-ortf_HW_Quinta|54|6249838454941355396|-2388267398886813372;HW_Tromp8/07-JKNOS_HW_Tromp8|54|6249838454941355396|-3485829941904938066",
+    "002297/pipes/HW": "HW_Holpyp8/03-ortf_HW_Holpyp8|70|-6231845672662601593|-7325097284326156159;HW_VoxHum/03-ortf_HW_VoxHum|54|6249838454941355396|-7936035113075304451;HW_VoxHum/07-JKNOS_HW_VoxHum|54|6249838454941355396|5318254452202516166",
+    "002297/pipes/rw": "RW_Dulcian/03-ortf_RW_Dulcian|54|6249838454941355396|6013072639956216068;RW_octava2/05-rea_RW_octava2|54|6249838454941355396|-5045744334420217706;RW_Sesquialt/07-JKNOS_RW_Sesquialt|54|6249838454941355396|601486625555558547",
+    "002297/pipes/PedTr": "Ped_Basuin16/03-ortf_Ped_Basuin16TR|30|1258451224502848254|1906378161460691365;Ped_Ged8/05-rea_Ped_Ged8TR|30|1258451224502848254|8477589878307239396;Ped_Trompet8/07-JKNOS_Ped_Trompet8TR|30|1258451224502848254|4688375910871950080",
+    "002296/pipes/HWTr": "HW_Mixtuur/03-ortf_HW_MixtuurTr|54|6249838454941355396|-9055163465992908303;HW_Quinta/03-ortf_HW_QuintaTR|54|6249838454941355396|6391634151590635765;HW_Tromp8/07-JKNOS_HW_Tromp8TR|54|6249838454941355396|-6965136335000641529",
+    "002297/pipes/HWTr": "HW_Holpyp8/03-ortf_HW_Holpyp8Tr|54|6249838454941355396|2397927686941839403;HW_VoxHum/03-ortf_HW_VoxHumTR|54|6249838454941355396|6152213590766213372;HW_VoxHum/07-JKNOS_HW_VoxHumTR|54|6249838454941355396|-8073594903364417923",
+    "002297/pipes/rwTr": "RW_Dulcian/03-ortf_RW_DulcianTR|54|6249838454941355396|-1408622150837290630;RW_Octava2/05-rea_RW_Octava2TR|54|6249838454941355396|-6074671100345857948;RW_Sesquialt/07-JKNOS_RW_SesquialtTR|54|6249838454941355396|2897656847878769161"
+   },
+   "featured": false
+  },
+  {
    "title": "Rural Organ - the demo",
    "folder": "rural-organ",
    "zip": "Rural-Organ.zip",
