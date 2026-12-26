@@ -12,6 +12,37 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.213] - 2026-12-26
+
+### Changed
+- **MIDI hardware without "devices".** You see buttons, pedals and displays on a console, not devices - so the
+  window no longer has any. The left column only adds: a card of switches, of continuous controllers, a display, a
+  signal, a keyboard, or ready-made hardware (Tabula Magna, a Launchpad) as one card. **The ports are every card's
+  own**: *MIDI* in its heading (grey when they are fine, orange when one is missing) unfolds MIDI in, MIDI out and
+  the kind of LEDs; a click on a line chooses. A card's MIDI in is found by itself when its first switch is learned.
+  When another MIDI interface takes the place of the old one, the port's menu changes it for all cards that use it.
+- **Every card ends the same way, always**: *MIDI*, the fold sign, and the **red cross** that removes it - no mode
+  and no right click needed (the crosses of single switches stay in *Build the console*). An empty card goes at
+  once, one that holds learned things asks first; ready-made hardware goes whole. Every card folds to its heading.
+- **Cards that hold the same thing continue one another across the whole console**, whatever ports they are on:
+  the upper card first, of cards in one row the left one (it was per device: two jambs on two MIDI interfaces both
+  began with the same stops). The pages are the whole console's (< and > in the headings of the cards the organ
+  fills), and an organ's own places are kept for the console as a whole. A file of an earlier version opens as it
+  is; an organ's own places are carried over.
+
+### Added
+- **Undo** in the MIDI hardware window: what was removed last - a card, a switch, a controller, a keyboard - is
+  there again.
+
+### Fixed
+- **An organ that was never measured took the polyphony limit of the organ loaded before it - and kept it as its
+  own.** A limit measured once under special conditions (11 700 at a buffer of 128 samples) so became the limit of
+  every organ loaded afterwards. Now only a measured or a typed limit is an organ's own; an organ without one starts
+  at the highest limit an organ has on this computer. The limits that were only inherited (one figure standing
+  under several organs' names) are forgotten once.
+- MIDI hardware: a signal could not be removed outside *Build the console*; the console's first signal alone is the
+  amplifiers' (there was one for every device).
+
 ## [0.9.212] - 2026-12-24
 
 ### Added

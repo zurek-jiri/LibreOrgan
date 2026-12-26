@@ -240,6 +240,9 @@ private:
     // when that organ is loaded; an organ without an entry starts with the limit in force. Never in a
     // configuration file: the figure is this computer's (its processor, routes, drivers and buffers).
     std::map<juce::String, int> organPolyphony;
+    bool organPolyphonyChecked = false;   // 0.9.213: the inherited limits of older versions were taken out once (settings key)
+    juce::String limitCameForOrgan;   // 0.9.213: the organ the limit was set for at its load, and what it was then -
+    int limitWhenOrganCame = 0;       // only a limit changed since (typed) or measured becomes the organ's own
     // 0.9.127 THE NOISES (key action, drawknobs, couplers, tremulant, blower, calcant, rossignol ...): the model
     // is the configuration's "noises" object as it is saved (MainComponent.cpp, the last section, says its form).
     // noisesVersionWanted grows whenever the model changes (a configuration read, an import, an edit); the

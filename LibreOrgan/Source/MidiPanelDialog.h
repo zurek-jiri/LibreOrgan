@@ -875,10 +875,12 @@ public:
                 for (auto& q : p->positions) if (q.group == 0) empty = false;
                 if (!empty || p->groups.empty()) { p->groups.push_back({}); group = (int) p->groups.size() - 1; }
                 p->groups[(size_t) group].name = presetBox.getText().upToFirstOccurrenceOf(" (", false, false);
-                MidiPanelHost::makePositions(*p, presetBox.getSelectedId() - 1, juce::jlimit(1, 512, countEditor.getText().getIntValue()),
-                    juce::jmax(0, firstNumberEditor.getText().getIntValue()), juce::jmax(0, firstAddressEditor.getText().getIntValue()),
-                    juce::jlimit(1, 16, channelEditor.getText().getIntValue()), group);
-                p->organs.clear();   // the places changed: an own order of before no longer fits
+                {
+                    MidiPanelHost::OrderKeeper keep(host());   // 0.9.213: every organ's own places stay with their switches
+                    MidiPanelHost::makePositions(*p, presetBox.getSelectedId() - 1, juce::jlimit(1, 512, countEditor.getText().getIntValue()),
+                        juce::jmax(0, firstNumberEditor.getText().getIntValue()), juce::jmax(0, firstAddressEditor.getText().getIntValue()),
+                        juce::jlimit(1, 16, channelEditor.getText().getIntValue()), group);
+                }
                 host().changed();
                 refresh(); resized();
             }

@@ -266,6 +266,10 @@ struct Position
     // They follow the switch (on with it, off with it; a button that sends presses only flips each); the LED stays
     // the held thing's. A switch that holds nothing but has such things is theirs alone.
     juce::StringArray also;
+    // 0.9.213: what the switch is while the program runs (never saved; a copy is the same switch) - an organ's own
+    // order of the whole console finds its switches by it when switches come, go or change their card
+    static int freshUid() { static int last = 0; return ++last; }
+    int uid = freshUid();
     // 0.9.192: "gap" = a free place of a card (no switch stands there: nothing is sent or taken); "target:<MIDI target>"
     // = a switch learned by a right click on the console - it is that thing in every organ that has it
     bool isFree() const { return role.startsWith("free:"); }
@@ -352,6 +356,7 @@ struct Display
     // own colour (the colour of the thing it shows) and font size; a bar item is a drawn bar of `barSize`.
     int rows = 2, barSize = 100;
     int x = -1, y = -1;               // 0.9.192: its card on the canvas
+    bool folded = false;              // 0.9.213: its card shows the heading alone
     std::vector<Line> lines = std::vector<Line>(2);
     std::vector<Mark> marks;
     int lineCount() const { return kind == 3 ? 8 : kind == 4 ? juce::jlimit(1, 8, rows) : 2; }
@@ -376,6 +381,7 @@ struct Value
     Msg in, out;
     bool inverse = false;
     int x = -1, y = -1, group = -1, look = -1;
+    bool folded = false;              // 0.9.213: a controller with a card of its own: the heading alone
     float raw = -1.0f;
     // 0.9.212 THE ENDS OF ITS TRAVEL (a pedal seldom reaches 0 and 127): what the hardware sends at its two ends, 0..1 of
     // the message's range ("low" / "high" in the file, counted 0-127). `learningEnds`: the travel is being learned - the
@@ -394,7 +400,7 @@ struct Value
 struct ValueGroup { juce::String name = "Continuous controllers"; int x = -1, y = -1, columns = 0, look = 0; bool folded = false; };
 // 0.9.193 A physical keyboard of the console (hardware): which divisions it plays is ticked per organ; a division
 // listens to one keyboard (ManualConfig's device + channel), a keyboard may play as many divisions as wanted.
-struct Keyboard { juce::String name = "Keyboard", inName, identifier; int channel = 1, low = 36, high = 96, x = -1, y = -1; };
+struct Keyboard { juce::String name = "Keyboard", inName, identifier; int channel = 1, low = 36, high = 96, x = -1, y = -1; bool folded = false; };
 
 // The name of a slider that MIDI can move ("slider:global:pitch", "slider:division:2:tremulantRate", "slider:crescendo").
 inline juce::String divisionNumeral(int division);
@@ -423,7 +429,7 @@ inline juce::String sliderTargetName(const juce::String& target)
 // a state of the program holds (`when`: one of the marks' states - ready | recording | set | clipping | crescendo |
 // loading | messages). `on`: "note 5 99" (a switch: on / off) or raw hex; `off`: raw hex for the end, empty = the
 // same switch off. (The amplifiers' relay of a device is its readyHex / endHex, as before.)
-struct Signal { juce::String name = "Signal", when = "recording", on, off; int x = -1, y = -1; };
+struct Signal { juce::String name = "Signal", when = "recording", on, off; int x = -1, y = -1; bool folded = false; };
 
 struct Panel
 {
@@ -441,11 +447,13 @@ struct Panel
     int kind = 0;                                  // 0.9.193: 0 a custom console or panel, 1 a Tabula Magna, 2 a Novation Launchpad -
                                                    // ready-made hardware is what it is: nothing is added to it or taken from it
     int readyX = -1, readyY = -1;                  // the card of the amplifiers' signal (readyHex / endHex)
+    bool readyFolded = false;                      // 0.9.213
     std::vector<int> signalSent;                   // per signal: -1 unknown, 0 / 1 as sent
     std::map<juce::String, juce::StringArray> organs;   // the user's own order: organ -> the keys of pages x positions
     // --- running
     juce::String inIdentifier;
-    int port = -1, page = 0, pages = 1;
+    int marker = 0;                                // 0.9.213: to find a panel again after others were removed
+    int port = -1, page = 0, pages = 1;            // page / pages: the whole console's (MidiPanelHost::consolePage), kept here for the readers
     bool sendAll = true, problemNoted = false;
     std::vector<int> lampSent;
     std::vector<juce::String> labelSent, content;   // content: the key of what each position holds on this page
@@ -959,6 +967,7 @@ public:
                 panel.readyHex = p.getProperty("ready", {}).toString();
                 panel.endHex = p.getProperty("end", {}).toString();
                 panel.readyX = (int) p.getProperty("readyX", -1); panel.readyY = (int) p.getProperty("readyY", -1);
+                panel.readyFolded = (bool) p.getProperty("readyFolded", false);
                 if (const auto* signals = p.getProperty("signals", {}).getArray())
                     for (auto& s : *signals)
                     {
@@ -968,6 +977,7 @@ public:
                         signal.on = s.getProperty("on", {}).toString();
                         signal.off = s.getProperty("off", {}).toString();
                         signal.x = (int) s.getProperty("x", -1); signal.y = (int) s.getProperty("y", -1);
+                        signal.folded = (bool) s.getProperty("folded", false);
                         panel.signals.push_back(signal);
                     }
                 if (const auto* positions = p.getProperty("positions", {}).getArray())
@@ -1014,6 +1024,7 @@ public:
                         display.rows = juce::jlimit(1, 8, (int) d.getProperty("rows", 2));
                         display.barSize = juce::jlimit(1, 127, (int) d.getProperty("barSize", 100));
                         display.x = (int) d.getProperty("x", -1); display.y = (int) d.getProperty("y", -1);
+                        display.folded = (bool) d.getProperty("folded", false);
                         display.fit();
                         for (int n = 0; n < display.lineCount(); ++n)
                             readLine(d.getProperty(juce::Identifier("line" + juce::String(n + 1)), {}), display.lines[(size_t) n]);
@@ -1035,6 +1046,7 @@ public:
                         value.out = Msg::parse(v.getProperty("out", "-").toString());
                         value.inverse = (bool) v.getProperty("inverse", false);
                         value.x = (int) v.getProperty("x", -1); value.y = (int) v.getProperty("y", -1);
+                        value.folded = (bool) v.getProperty("folded", false);
                         value.target = v.getProperty("target", {}).toString();
                         value.group = (int) v.getProperty("group", -1);
                         value.look = juce::jlimit(-1, 1, (int) v.getProperty("look", -1));
@@ -1096,6 +1108,7 @@ public:
                 keyboard.low = juce::jlimit(0, 127, (int) k.getProperty("low", 36));
                 keyboard.high = juce::jlimit(0, 127, (int) k.getProperty("high", 96));
                 keyboard.x = (int) k.getProperty("x", -1); keyboard.y = (int) k.getProperty("y", -1);
+                keyboard.folded = (bool) k.getProperty("folded", false);
                 keyboards.push_back(keyboard);
             }
         if (const auto* organs = root.getProperty("plays", {}).getDynamicObject())
@@ -1103,6 +1116,49 @@ public:
                 if (const auto* divisions = organ.value.getDynamicObject())
                     for (auto& entry : divisions->getProperties())
                         plays[organ.name.toString()][entry.name.toString().getIntValue()] = (int) entry.value;
+        // 0.9.213 ONE CONSOLE: every organ's own order is one list over every switch of the console ("orders"); a file
+        // from before had one per device ("organs" of a panel) - they are put in a row, a device without one gets free places
+        consoleOrders.clear();
+        consolePage = 0; consolePages = 1;
+        foldedCards.clear();
+        if (const auto* folds = root.getProperty("folds", {}).getArray()) for (auto& name : *folds) foldedCards.insert(name.toString());
+        if (const auto* orders = root.getProperty("orders", {}).getDynamicObject())
+        {
+            for (auto& entry : orders->getProperties())
+            {
+                juce::StringArray keys;
+                if (const auto* k = entry.value.getArray()) for (auto& key : *k) keys.add(key.toString());
+                consoleOrders[entry.name.toString()] = keys;
+            }
+        }
+        else
+        {
+            std::set<juce::String> organs;
+            auto validFor = [](const Panel& panel, const juce::String& organ)
+            {
+                const auto found = panel.organs.find(organ);
+                const int n = (int) panel.positions.size();
+                return found != panel.organs.end() && n > 0 && found->second.size() >= n && found->second.size() % n == 0 ? found->second.size() / n : 0;
+            };
+            for (auto& panel : panels) for (auto& entry : panel.organs) if (validFor(panel, entry.first) > 0) organs.insert(entry.first);
+            for (auto& organ : organs)
+            {
+                int pages = 1;
+                for (auto& panel : panels) pages = juce::jmax(pages, validFor(panel, organ));
+                juce::StringArray keys;
+                for (int page = 0; page < pages; ++page)
+                    for (auto& panel : panels)
+                    {
+                        const int n = (int) panel.positions.size();
+                        const bool has = page < validFor(panel, organ);
+                        for (int i = 0; i < n; ++i) keys.add(has ? panel.organs[organ][page * n + i] : juce::String());
+                    }
+                consoleOrders[organ] = keys;
+            }
+        }
+        for (auto& panel : panels) panel.organs.clear();
+        // a device that holds nothing (a card was never drawn for it) is nothing the window shows: it goes
+        for (int i = (int) panels.size() - 1; i >= 0; --i) if (panelIsEmpty(panels[(size_t) i])) panels.erase(panels.begin() + i);
         rebuildInputMap();
     }
 
@@ -1156,6 +1212,7 @@ public:
             p->setProperty("ready", panel.readyHex);
             p->setProperty("end", panel.endHex);
             if (panel.readyX >= 0) { p->setProperty("readyX", panel.readyX); p->setProperty("readyY", panel.readyY); }
+            if (panel.readyFolded) p->setProperty("readyFolded", true);
             if (!panel.signals.empty())
             {
                 juce::Array<juce::var> signals;
@@ -1165,6 +1222,7 @@ public:
                     s->setProperty("name", signal.name); s->setProperty("when", signal.when);
                     s->setProperty("on", signal.on); s->setProperty("off", signal.off);
                     if (signal.x >= 0) { s->setProperty("x", signal.x); s->setProperty("y", signal.y); }
+                    if (signal.folded) s->setProperty("folded", true);
                     signals.add(juce::var(s));
                 }
                 p->setProperty("signals", signals);
@@ -1242,6 +1300,7 @@ public:
                 if (display.kind != 0) d->setProperty("kind", display.kind);
                 if (display.kind == 4) { d->setProperty("rows", display.rows); d->setProperty("barSize", display.barSize); }
                 if (display.x >= 0) { d->setProperty("x", display.x); d->setProperty("y", display.y); }
+                if (display.folded) d->setProperty("folded", true);
                 for (int n = 0; n < (int) display.lines.size(); ++n)
                     d->setProperty(juce::Identifier("line" + juce::String(n + 1)), writeLine(display.lines[(size_t) n]));
                 if (!display.marks.empty())
@@ -1269,6 +1328,7 @@ public:
                 v->setProperty("out", value.out.text());
                 if (value.inverse) v->setProperty("inverse", true);
                 if (value.x >= 0) { v->setProperty("x", value.x); v->setProperty("y", value.y); }
+                if (value.folded) v->setProperty("folded", true);
                 if (value.target.isNotEmpty()) v->setProperty("target", value.target);
                 if (value.group >= 0) v->setProperty("group", value.group);
                 if (value.look >= 0) v->setProperty("look", value.look);
@@ -1305,17 +1365,23 @@ public:
                 p->setProperty("valueGroups", valueGroups);
             }
             p->setProperty("kind", panel.kind);
-            auto* organs = new juce::DynamicObject();
-            for (auto& entry : panel.organs)
-            {
-                juce::Array<juce::var> keys;
-                for (auto& key : entry.second) keys.add(key);
-                organs->setProperty(entry.first, keys);
-            }
-            p->setProperty("organs", juce::var(organs));
             list.add(juce::var(p));
         }
         root->setProperty("panels", list);
+        {
+            // 0.9.213: every organ's own order over the whole console (pages x every switch, in the order of the panels)
+            auto* orders = new juce::DynamicObject();
+            for (auto& entry : consoleOrders)
+            {
+                juce::Array<juce::var> keys;
+                for (auto& key : entry.second) keys.add(key);
+                orders->setProperty(entry.first, keys);
+            }
+            root->setProperty("orders", juce::var(orders));
+            juce::Array<juce::var> folds;
+            for (auto& name : foldedCards) folds.add(name);
+            if (!folds.isEmpty()) root->setProperty("folds", folds);
+        }
         auto* placed = new juce::DynamicObject();
         for (auto& entry : places) placed->setProperty(entry.first, juce::String(entry.second.x) + "," + juce::String(entry.second.y));
         root->setProperty("places", juce::var(placed));
@@ -1326,6 +1392,7 @@ public:
             k->setProperty("name", keyboard.name); k->setProperty("in", keyboard.inName); k->setProperty("channel", keyboard.channel);
             k->setProperty("low", keyboard.low); k->setProperty("high", keyboard.high);
             if (keyboard.x >= 0) { k->setProperty("x", keyboard.x); k->setProperty("y", keyboard.y); }
+            if (keyboard.folded) k->setProperty("folded", true);
             keyboardList.add(juce::var(k));
         }
         root->setProperty("keyboards", keyboardList);
@@ -1557,6 +1624,7 @@ public:
         if (readyState != ready)
         {
             ready = readyState;
+            if (!ready) tidiedFor.clear();   // 0.9.213: the organ's own places are looked through again when it stands again
             for (auto& panel : panels) announceReady(panel, ready);
             CrashHandler::note(ready ? "MIDI panels: everything ready (status variable 38 = 1)" : "MIDI panels: not ready any more (status variable 38 = 0, sent first)");
         }
@@ -1564,6 +1632,7 @@ public:
         if (organ != lastOrgan)
         {
             lastOrgan = organ;
+            consolePage = 0;
             for (auto& panel : panels)
             {
                 panel.page = 0; resetSent(panel);
@@ -1571,10 +1640,10 @@ public:
             }
             ++version;
         }
+        layoutAll();   // 0.9.213: the whole console at once - cards that hold the same thing continue one another
         for (int index = 0; index < (int) panels.size(); ++index)
         {
             auto& panel = panels[(size_t) index];
-            layout(panel);
             updateTakes(index);
             if (!sender.isOpen(panel.port))
             {
@@ -1668,38 +1737,330 @@ public:
     void showDisplayAddress(Panel& panel, const MidiPanel::Display& display) { identifyDisplay(panel, display); }   // "Show its address"
     bool isLearning(int& position) const { position = learningPosition; return learningPanel >= 0; }
 
+    // 0.9.213: the page is the whole console's (the cards that hold the same thing page together)
     void turnPage(Panel& panel, int direction)
     {
-        const int page = juce::jlimit(0, juce::jmax(0, panel.pages - 1), panel.page + direction);
-        if (page == panel.page) return;
-        panel.page = page;
+        const int page = juce::jlimit(0, juce::jmax(0, consolePages - 1), consolePage + direction);
+        if (page == consolePage) return;
+        consolePage = page;
+        for (auto& each : panels) each.page = page;
         ++version;
-        CrashHandler::note("MIDI panel \"" + panel.name + "\": page " + juce::String(page + 1) + " of " + juce::String(panel.pages));
+        CrashHandler::note("MIDI hardware: page " + juce::String(page + 1) + " of " + juce::String(consolePages) + " (from \"" + panel.name + "\")");
     }
 
-    // the user's own order: the contents of two places of this page change places (kept for this organ)
-    void swapContents(Panel& panel, int positionA, int positionB)
+    // the user's own order: the contents of two places of this page change places (kept for this organ) - of one
+    // card or of two, whatever their ports
+    void swapContents(Panel& panelA, int positionA, Panel& panelB, int positionB)
     {
-        const int n = (int) panel.positions.size();
-        if (positionA < 0 || positionB < 0 || positionA >= n || positionB >= n || positionA == positionB) return;
-        if (!panel.positions[(size_t) positionA].isFree() || !panel.positions[(size_t) positionB].isFree()) return;
-        auto& keys = ownOrder(panel);
-        keys.getReference(panel.page * n + positionA).swapWith(keys.getReference(panel.page * n + positionB));
+        if (positionA < 0 || positionB < 0 || positionA >= (int) panelA.positions.size() || positionB >= (int) panelB.positions.size()) return;
+        if (&panelA == &panelB && positionA == positionB) return;
+        if (!panelA.positions[(size_t) positionA].isFree() || !panelB.positions[(size_t) positionB].isFree()) return;
+        auto& keys = ownOrder();
+        const int n = totalPositions();
+        keys.getReference(consolePage * n + slotOf(panelA, positionA)).swapWith(keys.getReference(consolePage * n + slotOf(panelB, positionB)));
         save();
         ++version;
     }
+    void swapContents(Panel& panel, int positionA, int positionB) { swapContents(panel, positionA, panel, positionB); }
 
     // `keepOthers` (0.9.192): the thing stands on this switch AS WELL - its other places keep it
     void setContent(Panel& panel, int position, const juce::String& key, bool keepOthers = false)
     {
-        const int n = (int) panel.positions.size();
-        if (position < 0 || position >= n || !panel.positions[(size_t) position].isFree()) return;
-        auto& keys = ownOrder(panel);
+        if (position < 0 || position >= (int) panel.positions.size() || !panel.positions[(size_t) position].isFree()) return;
+        auto& keys = ownOrder();
         if (key.isNotEmpty() && !keepOthers)
             for (auto& k : keys) if (k == key) k = "-";   // a thing stands in one place
-        keys.set(panel.page * n + position, key.isEmpty() ? juce::String("-") : key);
+        keys.set(consolePage * totalPositions() + slotOf(panel, position), key.isEmpty() ? juce::String("-") : key);
         save();
         ++version;
+    }
+
+    //==========================================================================
+    // 0.9.213 ONE CONSOLE (the user: "zadne zarizeni" - he sees buttons, pedals and displays, not devices; cards that
+    // hold the same thing continue one another across the whole console). Inside, the cards of one MIDI in + MIDI out
+    // are still one Panel (a port pair with what goes through it); the window shows the ports on every card.
+    // An organ's own order is ONE list over every switch of the console: pages x (the switches of every panel in a row).
+    std::map<juce::String, juce::StringArray> consoleOrders;
+    int consolePage = 0, consolePages = 1;
+    std::set<juce::String> foldedCards;   // the cards of the whole console that show their heading alone ("colours", "bindings")
+
+    int totalPositions() const { int n = 0; for (auto& p : panels) n += (int) p.positions.size(); return n; }
+    int slotOf(const Panel& panel, int position) const
+    {
+        int offset = 0;
+        for (auto& p : panels) { if (&p == &panel) return offset + position; offset += (int) p.positions.size(); }
+        return 0;
+    }
+    std::vector<int> allUids() const
+    {
+        std::vector<int> list;
+        for (auto& p : panels) for (auto& q : p.positions) list.push_back(q.uid);
+        return list;
+    }
+
+    // While switches come, go or change their card: every organ's own order is kept by the switches themselves
+    // (their uid), whatever happens to their places. The outermost keeper of nested ones does the work.
+    struct OrderKeeper
+    {
+        explicit OrderKeeper(MidiPanelHost& hostToUse) : host(hostToUse)
+        {
+            if (host.keeping++ > 0) return;
+            host.kept.clear();
+            const auto uids = host.allUids();
+            const int n = (int) uids.size();
+            for (auto& entry : host.consoleOrders)
+            {
+                const auto& keys = entry.second;
+                if (n == 0 || keys.size() < n || keys.size() % n != 0) continue;
+                auto& pages = host.kept[entry.first];
+                for (int page = 0; page < keys.size() / n; ++page)
+                {
+                    pages.emplace_back();
+                    for (int i = 0; i < n; ++i) if (keys[page * n + i].isNotEmpty()) pages.back()[uids[(size_t) i]] = keys[page * n + i];
+                }
+            }
+        }
+        ~OrderKeeper()
+        {
+            if (--host.keeping > 0) return;
+            const auto uids = host.allUids();
+            host.consoleOrders.clear();
+            for (auto& entry : host.kept)
+            {
+                juce::StringArray fresh;
+                bool any = false;
+                for (auto& page : entry.second)
+                    for (int uid : uids)
+                    {
+                        const auto found = page.find(uid);
+                        fresh.add(found != page.end() ? found->second : juce::String());
+                        any = any || found != page.end();
+                    }
+                if (any) host.consoleOrders[entry.first] = fresh;
+            }
+            host.kept.clear();
+        }
+        MidiPanelHost& host;
+    };
+    int keeping = 0;
+    std::map<juce::String, std::vector<std::map<int, juce::String>>> kept;
+    juce::String tidiedFor;   // the organ whose own places were looked through since it stands
+
+    // The places of some switches are free again in the organs' own orders (they were marked for something else):
+    // what fits them now comes by itself. `onlyOrgan` empty = in every organ's order.
+    void freePlacesOf(const Panel& panel, const std::vector<int>& list, const juce::String& onlyOrgan = {})
+    {
+        const int n = totalPositions();
+        for (auto& entry : consoleOrders)
+        {
+            if (onlyOrgan.isNotEmpty() && entry.first != onlyOrgan) continue;
+            auto& keys = entry.second;
+            if (n == 0 || keys.size() < n || keys.size() % n != 0) continue;
+            for (int page = 0; page < keys.size() / n; ++page)
+                for (int i : list) if (i >= 0 && i < (int) panel.positions.size()) keys.set(page * n + slotOf(panel, i), juce::String());
+        }
+    }
+
+    // --- ports belong to a card
+    bool panelIsEmpty(const Panel& p) const
+    {
+        if (p.kind != 0 || !p.positions.empty() || !p.values.empty() || !p.displays.empty() || !p.signals.empty() || !p.valueGroups.empty()) return false;
+        if (p.readyHex.trim().isNotEmpty() || p.readyX >= 0) return false;
+        for (auto& g : p.groups) if (g.x >= 0) return false;   // a card that was drawn and holds no switch yet
+        return true;
+    }
+    // how many cards the window shows of a panel
+    int cardsOf(const Panel& p) const
+    {
+        if (p.kind != 0) return 1;
+        int count = (int) p.valueGroups.size() + (int) p.displays.size() + (int) p.signals.size() + (p.readyHex.trim().isNotEmpty() || p.readyX >= 0 ? 1 : 0);
+        for (auto& v : p.values) if (v.group < 0) ++count;
+        for (int g = 0; g < (int) p.groups.size(); ++g)
+        {
+            bool any = p.groups[(size_t) g].x >= 0;
+            for (auto& q : p.positions) if (q.group == g) any = true;
+            if (any) ++count;
+        }
+        return count;
+    }
+    // The custom panel of a MIDI in + MIDI out (`lamps` -1 = whatever its LEDs are); made when there is none.
+    // NOTE: it may add a panel - references to panels do not hold over this call.
+    int panelWithPorts(const juce::String& in, const juce::String& out, int lamps)
+    {
+        for (int i = 0; i < (int) panels.size(); ++i)
+        {
+            const auto& p = panels[(size_t) i];
+            if (p.kind == 0 && p.inName == in && p.outName == out && (lamps < 0 || p.lamps == lamps)) return i;
+        }
+        Panel panel;
+        panel.name = in.isNotEmpty() ? in : out.isNotEmpty() ? out : juce::String("Console");
+        panel.inName = in; panel.outName = out; panel.lamps = juce::jmax(0, lamps);
+        panel.groups.push_back({});
+        panels.push_back(std::move(panel));
+        return (int) panels.size() - 1;
+    }
+    void pruneEmptyPanels()
+    {
+        for (int i = (int) panels.size() - 1; i >= 0; --i)
+            if (panelIsEmpty(panels[(size_t) i]))
+            {
+                CrashHandler::note("MIDI hardware: nothing uses the ports \"" + panels[(size_t) i].inName + "\" / \"" + panels[(size_t) i].outName + "\" any more");
+                panels.erase(panels.begin() + i);
+            }
+    }
+    void removePanel(int index)
+    {
+        if (index < 0 || index >= (int) panels.size()) return;
+        endAnyLearning(); endLearning();
+        { OrderKeeper keep(*this); panels.erase(panels.begin() + index); }
+        changed();
+    }
+
+    // A card goes to the panel of other ports. kind: 0 a card of switches (index = its group), 1 a card of controllers
+    // (its value group), 2 one controller with a card of its own, 3 a display, 4 a signal (-1 = the amplifiers').
+    // Returns its index in the panel `to`.
+    int moveCardToPanel(int kind, int from, int index, int to)
+    {
+        if (from == to || from < 0 || to < 0 || from >= (int) panels.size() || to >= (int) panels.size()) return index;
+        OrderKeeper keep(*this);
+        auto& a = panels[(size_t) from];
+        auto& b = panels[(size_t) to];
+        int target = index;
+        if (kind == 0 && index >= 0 && index < (int) a.groups.size())
+        {
+            if (b.groups.size() == 1 && b.groups[0].x < 0 && b.positions.empty()) target = 0;   // the panel's first card, never drawn
+            else { b.groups.push_back({}); target = (int) b.groups.size() - 1; }
+            b.groups[(size_t) target] = a.groups[(size_t) index];
+            for (auto& q : a.positions) if (q.group == index) { auto moved = q; moved.group = target; b.positions.push_back(moved); }
+            a.positions.erase(std::remove_if(a.positions.begin(), a.positions.end(), [index](const Position& q) { return q.group == index; }), a.positions.end());
+            if (a.groups.size() > 1)
+            {
+                a.groups.erase(a.groups.begin() + index);
+                for (auto& q : a.positions) if (q.group > index) --q.group;
+            }
+            else a.groups[0] = MidiPanel::Group();
+        }
+        else if (kind == 1 && index >= 0 && index < (int) a.valueGroups.size())
+        {
+            b.valueGroups.push_back(a.valueGroups[(size_t) index]);
+            target = (int) b.valueGroups.size() - 1;
+            for (auto& v : a.values) if (v.group == index) { auto moved = v; moved.group = target; b.values.push_back(moved); }
+            a.values.erase(std::remove_if(a.values.begin(), a.values.end(), [index](const MidiPanel::Value& v) { return v.group == index; }), a.values.end());
+            a.valueGroups.erase(a.valueGroups.begin() + index);
+            for (auto& v : a.values) if (v.group > index) --v.group;
+        }
+        else if (kind == 2 && index >= 0 && index < (int) a.values.size())
+        {
+            b.values.push_back(a.values[(size_t) index]);
+            b.values.back().group = -1;
+            a.values.erase(a.values.begin() + index);
+            target = (int) b.values.size() - 1;
+        }
+        else if (kind == 3 && index >= 0 && index < (int) a.displays.size())
+        {
+            b.displays.push_back(a.displays[(size_t) index]);
+            a.displays.erase(a.displays.begin() + index);
+            target = (int) b.displays.size() - 1;
+        }
+        else if (kind == 4 && index >= 0 && index < (int) a.signals.size())
+        {
+            b.signals.push_back(a.signals[(size_t) index]);
+            a.signals.erase(a.signals.begin() + index);
+            target = (int) b.signals.size() - 1;
+        }
+        else if (kind == 4 && index < 0)
+        {
+            if (b.readyHex.trim().isEmpty() && b.readyX < 0)
+            {
+                b.readyHex = a.readyHex; b.endHex = a.endHex; b.readyX = a.readyX; b.readyY = a.readyY; b.readyFolded = a.readyFolded;
+                target = -1;
+            }
+            else
+            {
+                // those ports have their amplifiers' signal already: this one is a signal that is on while everything is ready
+                MidiPanel::Signal s;
+                s.name = "Amplifiers"; s.when = "ready"; s.on = a.readyHex; s.off = a.endHex; s.x = a.readyX; s.y = a.readyY; s.folded = a.readyFolded;
+                b.signals.push_back(s);
+                target = (int) b.signals.size() - 1;
+            }
+            a.readyHex.clear(); a.endHex.clear(); a.readyX = a.readyY = -1; a.readyFolded = false;
+        }
+        resetSent(a); resetSent(b);
+        return target;
+    }
+
+    // What the window calls when a port of a card is chosen. which: 0 its MIDI in, 1 its MIDI out, 2 its LEDs (`lamps`).
+    // A card that is alone on its ports (and ready-made hardware, which is one card) has them changed in place; else it
+    // moves to the panel of the new ports. Returns where the card is now: (panel, index).
+    std::pair<int, int> setCardPort(int kind, int panelIndex, int index, int which, const juce::String& port, int lamps = 0)
+    {
+        if (panelIndex < 0 || panelIndex >= (int) panels.size()) return { panelIndex, index };
+        endAnyLearning(); endLearning();
+        auto& p = panels[(size_t) panelIndex];
+        juce::String in = p.inName, out = p.outName;
+        int leds = p.lamps;
+        if (which == 0) in = port; else if (which == 1) out = port; else leds = juce::jlimit(0, 2, lamps);
+        CrashHandler::note("MIDI hardware: a card of \"" + p.name + "\" - " + (which == 0 ? "MIDI in " + (in.isEmpty() ? juce::String("(none)") : in) : which == 1 ? "MIDI out " + (out.isEmpty() ? juce::String("(none)") : out) : "LEDs " + juce::String(leds)));
+        if (p.kind != 0 || cardsOf(p) <= 1)
+        {
+            p.inName = in; p.outName = out; p.lamps = leds;
+            if (p.kind == 0 && (which == 0 || p.name.isEmpty())) p.name = in.isNotEmpty() ? in : out.isNotEmpty() ? out : p.name;
+            changed();
+            return { panelIndex, index };
+        }
+        // the panel it goes to: of exactly those ports; a display or a signal only needs the MIDI out
+        int to = -1;
+        if (kind >= 3)
+            for (int i = 0; i < (int) panels.size() && to < 0; ++i)
+                if (i != panelIndex && panels[(size_t) i].kind == 0 && panels[(size_t) i].outName == out) to = i;
+        if (to < 0) to = panelWithPorts(kind >= 3 && which == 1 ? juce::String() : in, out, kind == 0 ? leds : -1);
+        if (to == panelIndex) { panels[(size_t) to].lamps = leds; changed(); return { panelIndex, index }; }
+        const int target = moveCardToPanel(kind, panelIndex, index, to);
+        const int marker = ++panelMarker;
+        panels[(size_t) to].marker = marker;
+        pruneEmptyPanels();
+        for (int i = 0; i < (int) panels.size(); ++i) if (panels[(size_t) i].marker == marker) to = i;
+        changed();
+        return { to, target };
+    }
+
+    // "... for every card that used the old port" (another MIDI interface took the place of the old one)
+    int replacePortEverywhere(bool input, const juce::String& old, const juce::String& fresh)
+    {
+        int count = 0;
+        endAnyLearning(); endLearning();
+        for (auto& p : panels)
+        {
+            auto& name = input ? p.inName : p.outName;
+            if (name == old) { name = fresh; count += cardsOf(p); }
+        }
+        if (input) for (int k = 0; k < (int) keyboards.size(); ++k) if (keyboards[(size_t) k].inName == old) { setKeyboardInput(k, fresh); ++count; }
+        CrashHandler::note("MIDI hardware: " + juce::String(count) + " card(s) that used the MIDI " + (input ? "in " : "out ") + old + " use " + (fresh.isEmpty() ? juce::String("(none)") : fresh) + " now");
+        changed();
+        return count;
+    }
+    int panelMarker = 0;
+
+    // --- one step back: the whole description as it was before the last removal
+    juce::String undoText, undoWhat;
+    void keepForUndo(const juce::String& what)
+    {
+        save();
+        undoText = file.loadFileAsString();
+        undoWhat = what;
+    }
+    bool undo()
+    {
+        if (undoText.isEmpty()) return false;
+        endAnyLearning(); endLearning();
+        file.replaceWithText(undoText);
+        undoText.clear();
+        load();
+        for (auto& panel : panels) for (auto& position : panel.positions) position.forOrgan(organKey());
+        playsAppliedFor = juce::String();
+        changed();
+        CrashHandler::note("MIDI hardware: one step back - " + undoWhat + " is there again");
+        return true;
     }
 
     //==========================================================================
@@ -1724,7 +2085,7 @@ public:
             int back = 0;
             for (int i : list)
                 if (i >= 0 && i < (int) panel.positions.size() && panel.positions[(size_t) i].own) { auto& q = panel.positions[(size_t) i]; q.setMarkOfHardware(q.markOfHardware(), organ); ++back; }
-            panel.organs.erase(organ);
+            freePlacesOf(panel, list, organ);   // 0.9.213: those switches fill themselves anew (the rest of the console keeps its places)
             changed();
             CrashHandler::note("MIDI hardware: " + juce::String(back) + " switch(es) of \"" + panel.name + "\" hold what the hardware's mark says again (the own marks of the organ " + organ + " taken away)");
             return;
@@ -1752,7 +2113,7 @@ public:
         }
         if (forThisOrgan)
         {
-            panel.organs.erase(organ);   // this organ's switches fill themselves anew by its own marks
+            freePlacesOf(panel, list, organ);   // this organ's marked switches fill themselves anew by its own marks
             for (int g : groups) if (g >= 0 && g < (int) panel.groups.size()) panel.groups[(size_t) g].undecided = false;
             changed();
             CrashHandler::note("MIDI hardware: " + juce::String(place) + " switch(es) of \"" + panel.name + "\" marked for the organ " + organ + " alone: " + holds);
@@ -1775,7 +2136,7 @@ public:
                 panel.groups[(size_t) g].undecided = false;
             }
         }
-        panel.organs.clear();   // the switches fill themselves anew
+        freePlacesOf(panel, list);   // the marked switches fill themselves anew, in every organ
         changed();
         CrashHandler::note("MIDI hardware: " + juce::String(place) + " switch(es) of \"" + panel.name + "\" marked: " + holds + (continuing && prefix.isNotEmpty() ? " from " + juce::String(next) : juce::String()));
     }
@@ -1785,7 +2146,7 @@ public:
     {
         if (index < 0 || index >= (int) panel.positions.size()) return;
         panel.positions[(size_t) index].setMarkOfHardware(role, organKey());
-        panel.organs.clear();
+        freePlacesOf(panel, { index });
         changed();
     }
 
@@ -1910,6 +2271,22 @@ public:
         ++version;
     }
 
+    // 0.9.213: a keyboard's MIDI in chosen on its card - the divisions that listened to it follow it
+    void setKeyboardInput(int keyboard, const juce::String& inName)
+    {
+        if (keyboard < 0 || keyboard >= (int) keyboards.size()) return;
+        auto& k = keyboards[(size_t) keyboard];
+        std::vector<int> played;
+        for (int d = 0; d < SamplerEngine::maxManuals; ++d) if (keyboardPlays(keyboard, d)) played.push_back(d);
+        k.inName = inName;
+        const auto identifier = keyboardIdentifier(k);
+        for (int d : played) { owner.manualConfigs[(size_t) d].deviceIdentifier = identifier; owner.manualConfigs[(size_t) d].midiChannel = k.channel; }
+        if (!played.empty()) owner.saveSettings();
+        CrashHandler::note("MIDI hardware: the keyboard \"" + k.name + "\" - MIDI in " + (inName.isEmpty() ? juce::String("(none)") : inName) + " (" + juce::String((int) played.size()) + " division(s) follow it)");
+        save();
+        ++version;
+    }
+
     // "Learn" of a keyboard's card: its lowest key, then its highest (midiIn hands them over).
     void beginKeyboardHardwareLearning(int keyboard)
     {
@@ -2027,13 +2404,8 @@ public:
         const auto* item = itemOf(key);
         if (item == nullptr) return;
         const auto caption = item->caption;
-        if (fromPanel == toPanel && !also) { swapContents(a, fromPosition, toPosition); }
-        else
-        {
-            const auto there = b.content[(size_t) toPosition];
-            setContent(b, toPosition, key, also);
-            if (!also) setContent(a, fromPosition, itemOf(there) != nullptr ? there : juce::String(), false);   // the two change places across the devices
-        }
+        if (!also) swapContents(a, fromPosition, b, toPosition);   // 0.9.213: the two change places, on one card or across the console
+        else setContent(b, toPosition, key, true);
         // 0.9.194 (the user: "Holds by mělo následovat place the stops"): a switch takes over what was put on it
         switchFollowsContent(b, toPosition);
         if (!also) switchFollowsContent(a, fromPosition);
@@ -2091,7 +2463,7 @@ public:
                             : kind >= 2 ? (launchpad == (kind == 4 ? 2 : 1) && !input.containsIgnoreCase("DAW")) : false;
             if (fits && !taken && panel.inName.isEmpty()) { panel.inName = input; panel.outName = outputNameFor(input); }
         }
-        panels.push_back(std::move(panel));
+        { OrderKeeper keep(*this); panels.push_back(std::move(panel)); }   // 0.9.213: its switches join the console - every organ's own places stay
         changed();
         CrashHandler::note("MIDI hardware: device \"" + name + "\" added (" + juce::String((int) panels.back().positions.size()) + " switch(es); MIDI in "
                            + (panels.back().inName.isEmpty() ? juce::String("not found by its name - choose it") : panels.back().inName) + ")");
@@ -2131,16 +2503,7 @@ public:
         if ((int) order.size() != n) return;
         std::vector<Position> fresh;
         for (int old : order) fresh.push_back(panel.positions[(size_t) old]);
-        for (auto& entry : panel.organs)
-        {
-            auto& keys = entry.second;
-            if (n == 0 || keys.size() < n || keys.size() % n != 0) { keys.clear(); continue; }
-            juce::StringArray moved;
-            for (int page = 0; page < keys.size() / n; ++page) for (int old : order) moved.add(keys[page * n + old]);
-            keys = moved;
-        }
-        panel.positions = fresh;
-        dropEmptyOrders(panel);
+        { OrderKeeper keep(*this); panel.positions = fresh; }   // 0.9.213: the organs' own orders follow the switches themselves
         fitRoles(panel);
         changed();
     }
@@ -2248,47 +2611,18 @@ public:
 
     //==========================================================================
     // 0.9.189 SWITCHES COME AND GO WITH EVERY ORGAN'S OWN ORDER KEPT (its keys are pages x positions).
+    // 0.9.213: the order is the whole console's (consoleOrders) and follows the switches by themselves (OrderKeeper).
     void appendPosition(Panel& panel, const Position& position)
     {
-        const int n = (int) panel.positions.size();
-        for (auto& entry : panel.organs)
-        {
-            auto& keys = entry.second;
-            if (n == 0 || keys.size() < n || keys.size() % n != 0) { keys.clear(); continue; }
-            juce::StringArray fresh;
-            for (int page = 0; page < keys.size() / n; ++page)
-            {
-                for (int i = 0; i < n; ++i) fresh.add(keys[page * n + i]);
-                fresh.add({});
-            }
-            keys = fresh;
-        }
-        panel.positions.push_back(position);
-        dropEmptyOrders(panel);
+        { OrderKeeper keep(*this); panel.positions.push_back(position); }
         resetSent(panel);
     }
 
     void erasePosition(Panel& panel, int index)
     {
-        const int n = (int) panel.positions.size();
-        if (index < 0 || index >= n) return;
-        for (auto& entry : panel.organs)
-        {
-            auto& keys = entry.second;
-            if (keys.size() < n || keys.size() % n != 0) { keys.clear(); continue; }
-            juce::StringArray fresh;
-            for (int slot = 0; slot < keys.size(); ++slot) if (slot % n != index) fresh.add(keys[slot]);
-            keys = fresh;
-        }
-        panel.positions.erase(panel.positions.begin() + index);
-        dropEmptyOrders(panel);
+        if (index < 0 || index >= (int) panel.positions.size()) return;
+        { OrderKeeper keep(*this); panel.positions.erase(panel.positions.begin() + index); }
         resetSent(panel);
-    }
-
-    static void dropEmptyOrders(Panel& panel)
-    {
-        for (auto it = panel.organs.begin(); it != panel.organs.end();)
-            if (it->second.isEmpty()) it = panel.organs.erase(it); else ++it;
     }
 
     // --- groups: the switches that stand together on the console
@@ -2336,13 +2670,18 @@ public:
         if (group < 0 || group >= (int) panel.groups.size()) return;
         panel.groups[(size_t) group].role = role;
         int place = 0;
-        for (auto& position : panel.positions)
+        std::vector<int> members;
+        for (int i = 0; i < (int) panel.positions.size(); ++i)
+        {
+            auto& position = panel.positions[(size_t) i];
             if (position.group == group)
             {
                 if (role != "functions" || position.isFree()) position.role = roleInGroup(panel, group, place);
+                members.push_back(i);
                 ++place;
             }
-        panel.organs.clear();
+        }
+        freePlacesOf(panel, members);
         changed();
     }
 
@@ -2631,11 +2970,12 @@ public:
         return list;
     }
 
-    bool hasOwnOrder(const Panel& panel) const { return panel.organs.count(organKey()) != 0; }
+    bool hasOwnOrder(const Panel&) const { return consoleOrders.count(organKey()) != 0; }
+    // 0.9.213: the whole console's (one order for an organ); `panel` only says whose marks that came by themselves go
     void automaticOrder(Panel& panel)
     {
         const auto organ = organKey();
-        panel.organs.erase(organ);
+        consoleOrders.erase(organ);
         // 0.9.195: the organ's own marks that came by themselves with a dragged stop go with the places; marks set on purpose stay
         for (auto& q : panel.positions)
             if (q.followed.count(organ) != 0) q.setMarkOfHardware(q.markOfHardware(), organ);
@@ -3074,25 +3414,89 @@ private:
         return {};
     }
 
-    // Works out what every position holds on the panel's page: the user's own order when there is one (new things
-    // of the organ join it in free places), else the automatic one.
-    void layout(Panel& panel)
+    // 0.9.213 THE WHOLE CONSOLE AT ONCE. Works out what every switch holds on the console's page: the user's own
+    // order when there is one (new things of the organ join it in free places), else the automatic one - a thing goes
+    // to the switches marked for it, and cards marked for the same thing continue one another across the console
+    // (whatever ports they are on): the upper card first, of cards in one row the left one.
+    void layout(Panel&) { layoutAll(); }
+
+    // in which order cards continue one another: (panel, group) -> its rank by where it stands on the canvas
+    std::map<std::pair<const Panel*, int>, int> cardRanks() const
     {
-        const int n = (int) panel.positions.size();
-        panel.content.assign((size_t) n, {});
-        panel.captions.assign((size_t) n, {});
-        panel.lit.assign((size_t) n, false);
-        if ((int) panel.lampSent.size() != n) resetSent(panel);
-        if (n == 0) { panel.pages = 1; panel.page = 0; return; }
+        struct CardAt { const Panel* panel; int group, x, y, row; };
+        std::vector<CardAt> list;
+        for (auto& p : panels)
+            for (int g = 0; g < (int) p.groups.size(); ++g)
+                list.push_back({ &p, g, juce::jmax(0, p.groups[(size_t) g].x), juce::jmax(0, p.groups[(size_t) g].y), 0 });
+        std::stable_sort(list.begin(), list.end(), [](const CardAt& a, const CardAt& b) { return a.y < b.y; });
+        int row = 0, rowTop = list.empty() ? 0 : list.front().y;
+        for (auto& c : list)
+        {
+            if (c.y > rowTop + 80) { ++row; rowTop = c.y; }   // a card within 80 px of the row's first stands in that row
+            c.row = row;
+        }
+        std::stable_sort(list.begin(), list.end(), [](const CardAt& a, const CardAt& b) { return a.row != b.row ? a.row < b.row : a.x < b.x; });
+        std::map<std::pair<const Panel*, int>, int> ranks;
+        for (int i = 0; i < (int) list.size(); ++i) ranks[{ list[(size_t) i].panel, list[(size_t) i].group }] = i;
+        return ranks;
+    }
+
+    void layoutAll()
+    {
+        struct Place { Panel* panel; int index; };
+        std::vector<Place> places;
+        for (auto& panel : panels)
+        {
+            const int n = (int) panel.positions.size();
+            panel.content.assign((size_t) n, {});
+            panel.captions.assign((size_t) n, {});
+            panel.lit.assign((size_t) n, false);
+            if ((int) panel.lampSent.size() != n) resetSent(panel);
+            for (int i = 0; i < n; ++i) places.push_back({ &panel, i });
+        }
+        const int n = (int) places.size();
+        auto finish = [this] { for (auto& panel : panels) { panel.page = consolePage; panel.pages = consolePages; } };
+        if (n == 0) { consolePages = 1; consolePage = 0; finish(); return; }
+        auto roleAt = [&places](int slot) -> const juce::String& { return places[(size_t) slot].panel->positions[(size_t) places[(size_t) slot].index].role; };
+        auto freeAt = [&places](int slot) { return places[(size_t) slot].panel->positions[(size_t) places[(size_t) slot].index].isFree(); };
         juce::StringArray fields;
-        for (auto& position : panel.positions) if (position.isFree()) fields.addIfNotAlreadyThere(position.role);
-        const auto own = panel.organs.find(organKey());
-        if (own != panel.organs.end() && own->second.size() >= n && own->second.size() % n == 0)
+        for (int slot = 0; slot < n; ++slot) if (freeAt(slot)) fields.addIfNotAlreadyThere(roleAt(slot));
+        const auto own = consoleOrders.find(organKey());
+        if (own != consoleOrders.end() && own->second.size() >= n && own->second.size() % n == 0)
         {
             auto& keys = own->second;
-            // what the organ gained since: into the first free place of its field, else a new page
+            // what the organ gained since: into the first free place of its field, else a new page.
+            // 0.9.213: only once the organ stands (`ready`) - while it LOADS the grid's things come piece by piece and
+            // under passing names (the rows of a stop folder as stops, no transmissions yet), and each was written
+            // into the order for good: places taken by things that are gone a second later, pages of nothing.
+            if (ready && tidiedFor != organKey())
+            {
+                // once per load of the organ, when it stands whole: the places of things the organ does not have (the
+                // passing things an earlier version wrote down while organs loaded) are free again, and the pages that
+                // hold nothing at the end go
+                tidiedFor = organKey();
+                if (!owner.engine.lastLoadWasMemoryLimited() && !owner.engine.lastLoadWasCancelled())
+                {
+                    int gone = 0;
+                    for (int slot = 0; slot < keys.size(); ++slot)
+                        if (keys[slot].isNotEmpty() && keys[slot] != "-" && itemOf(keys[slot]) == nullptr) { keys.set(slot, juce::String()); ++gone; }
+                    int pagesGone = 0;
+                    while (keys.size() > n)
+                    {
+                        bool holds = false;
+                        for (int i = keys.size() - n; i < keys.size(); ++i) if (keys[i].isNotEmpty() && keys[i] != "-") holds = true;
+                        if (holds) break;
+                        keys.removeRange(keys.size() - n, n);
+                        ++pagesGone;
+                    }
+                    if (gone > 0 || pagesGone > 0)
+                        CrashHandler::note("MIDI hardware: the own places of the organ " + organKey() + " - " + juce::String(gone) + " place(s) of things the organ does not have are free again, "
+                                           + juce::String(pagesGone) + " empty page(s) at the end gone");
+                }
+            }
             for (auto& item : items)
             {
+                if (!ready) break;
                 if (keys.contains(item.key)) continue;
                 const auto field = fieldFor(item, fields);
                 if (field.isEmpty()) continue;
@@ -3100,63 +3504,83 @@ private:
                 for (int pass = 0; pass < 2 && !placed; ++pass)
                 {
                     for (int slot = 0; slot < keys.size() && !placed; ++slot)
-                        if (keys[slot].isEmpty() && panel.positions[(size_t) (slot % n)].role == field) { keys.set(slot, item.key); placed = true; }
+                        if (keys[slot].isEmpty() && roleAt(slot % n) == field) { keys.set(slot, item.key); placed = true; }
                     if (!placed && pass == 0) for (int i = 0; i < n; ++i) keys.add({});
                 }
             }
-            panel.pages = juce::jmax(1, keys.size() / n);
-            panel.page = juce::jlimit(0, panel.pages - 1, panel.page);
-            for (int i = 0; i < n; ++i)
-                if (panel.positions[(size_t) i].isFree()) panel.content[(size_t) i] = keys[panel.page * n + i];
+            consolePages = juce::jmax(1, keys.size() / n);
+            consolePage = juce::jlimit(0, consolePages - 1, consolePage);
+            for (int slot = 0; slot < n; ++slot)
+                if (freeAt(slot)) places[(size_t) slot].panel->content[(size_t) places[(size_t) slot].index] = keys[consolePage * n + slot];
         }
         else
         {
-            int pages = 1;
-            for (auto& field : fields)
+            const auto ranks = cardRanks();
+            std::vector<int> fieldOfItem;   // per item: the index of its field, -1 = none
+            for (auto& item : items) fieldOfItem.push_back(fields.indexOf(fieldFor(item, fields)));
+            std::vector<std::vector<int>> slotsOf((size_t) fields.size());
+            for (int f = 0; f < fields.size(); ++f)
             {
-                std::vector<int> places;
-                for (int i = 0; i < n; ++i) if (panel.positions[(size_t) i].role == field) places.push_back(i);
-                std::vector<const Item*> mine;
-                for (auto& item : items) if (fieldFor(item, fields) == field) mine.push_back(&item);
-                const int perPage = (int) places.size();
-                pages = juce::jmax(pages, ((int) mine.size() + perPage - 1) / juce::jmax(1, perPage));
+                auto& slots = slotsOf[(size_t) f];
+                for (int slot = 0; slot < n; ++slot) if (roleAt(slot) == fields[f]) slots.push_back(slot);
+                auto rankOf = [&](int slot)
+                {
+                    const auto& place = places[(size_t) slot];
+                    const auto found = ranks.find({ place.panel, place.panel->positions[(size_t) place.index].group });
+                    return found != ranks.end() ? found->second : 0;
+                };
+                std::stable_sort(slots.begin(), slots.end(), [&](int a, int b) { return rankOf(a) < rankOf(b); });
             }
-            panel.pages = pages;
-            panel.page = juce::jlimit(0, pages - 1, panel.page);
-            for (auto& field : fields)
+            int pages = 1;
+            std::vector<int> countOf((size_t) fields.size(), 0);
+            for (int f : fieldOfItem) if (f >= 0) ++countOf[(size_t) f];
+            for (int f = 0; f < fields.size(); ++f)
             {
-                std::vector<int> places;
-                for (int i = 0; i < n; ++i) if (panel.positions[(size_t) i].role == field) places.push_back(i);
-                int k = 0;
-                for (auto& item : items)
-                    if (fieldFor(item, fields) == field)
-                    {
-                        const int slot = k++ - panel.page * (int) places.size();
-                        if (slot >= 0 && slot < (int) places.size()) panel.content[(size_t) places[(size_t) slot]] = item.key;
-                    }
+                const int perPage = juce::jmax(1, (int) slotsOf[(size_t) f].size());
+                pages = juce::jmax(pages, (countOf[(size_t) f] + perPage - 1) / perPage);
+            }
+            consolePages = pages;
+            consolePage = juce::jlimit(0, pages - 1, consolePage);
+            std::vector<int> next((size_t) fields.size(), 0);
+            for (size_t i = 0; i < items.size(); ++i)
+            {
+                const int f = fieldOfItem[i];
+                if (f < 0) continue;
+                const auto& slots = slotsOf[(size_t) f];
+                const int at = next[(size_t) f]++ - consolePage * (int) slots.size();
+                if (at >= 0 && at < (int) slots.size())
+                {
+                    const auto& place = places[(size_t) slots[(size_t) at]];
+                    place.panel->content[(size_t) place.index] = items[i].key;
+                }
             }
         }
+        finish();
     }
 
-    // the order the user changes: the automatic one written down for this organ
-    juce::StringArray& ownOrder(Panel& panel)
+    // the order the user changes: the automatic one written down for this organ (the whole console's)
+    juce::StringArray& ownOrder()
     {
-        const int n = (int) panel.positions.size();
-        auto& keys = panel.organs[organKey()];
-        if (keys.size() >= n && n > 0 && keys.size() % n == 0) return keys;
-        keys.clear();
-        const int page = panel.page;
-        panel.organs.erase(organKey());
-        juce::StringArray all;
-        for (panel.page = 0; panel.page < juce::jmax(1, panel.pages); ++panel.page)
+        const int n = totalPositions();
         {
-            layout(panel);
-            for (int i = 0; i < n; ++i) all.add(panel.content[(size_t) i]);
+            const auto found = consoleOrders.find(organKey());
+            if (found != consoleOrders.end() && n > 0 && found->second.size() >= n && found->second.size() % n == 0) return found->second;
         }
-        panel.page = page;
-        auto& fresh = panel.organs[organKey()];
+        consoleOrders.erase(organKey());
+        const int page = consolePage;
+        layoutAll();
+        const int pages = juce::jmax(1, consolePages);
+        juce::StringArray all;
+        for (int p = 0; p < pages; ++p)
+        {
+            consolePage = p;
+            layoutAll();
+            for (auto& panel : panels) for (auto& key : panel.content) all.add(key);
+        }
+        consolePage = page;
+        auto& fresh = consoleOrders[organKey()];
         fresh = all;
-        layout(panel);
+        layoutAll();
         return fresh;
     }
 
@@ -4250,7 +4674,7 @@ private:
         else if (act == "learnvalue") beginLearning(0, -f[2].getIntValue(), false);
         else if (act == "make")   // "<s>|make|<preset 0-5>": the panel's positions made anew as the window's "New positions" does
         {
-            panel.positions.clear(); panel.organs.clear();
+            panel.positions.clear(); consoleOrders.clear();
             makePositions(panel, f[2].getIntValue(), 40, 0, 1, 1);
             changed();
         }

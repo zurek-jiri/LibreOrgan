@@ -9432,6 +9432,81 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   hardware, Temperaments); kerneltest 0; 0 crash files. NOT run: every popup menu by a real mouse (also / program /
   plays / ends items), the classic binding's ends (no hook for a continuous learn), the "error" state ON, a NRPN
   14-bit controller's ends, real hardware, the Shut down PC target, Linux / macOS.
+  v0.9.212 RELEASED: commit dd59885, tag v0.9.212, CI green on all five at the first attempt, five archives, Intel mac
+  "late symbols: 0"; C:\LibreOrgan\LibreOrgan_0.9.212.exe is the LOCAL build. (This line is not committed yet.)
+  26 Dec 2026, HIS QUESTIONS (answered from his log, NOTHING coded - his word): (1) "Litomysl polyphony very low": measured
+  by him 24 Dec 09:52 ("Litomysl Full Set 24 bit", 51 stops, 10 routes on ASIO Fireface at 128 frames, IR on all 10 routes,
+  16-bit / 32 kHz / halved releases / PACKING ON, full kernel from 1930 Hz, measurement limit 83 %): 11 700 (broke at
+  12 350 on a callback of 83 % with the cores 61 % busy; a voice 1491 ns per block = kernel 931 + unpack 480); the limit
+  before was 36 500 (its settings not in the log). FOUND: A NEVER-MEASURED ORGAN INHERITS THE LAST LIMIT - loadSettings
+  sets maxPolyphony from the settings, an organ without an entry in organPolyphony keeps it, and saveSettingsNow then
+  REMEMBERS it under that organ's name (log: Litomysl Dry Set, Grygar Dry, Luedingworth, Menesterol, Midwolda,
+  Noordbroek all "on this computer: 11700" - none measured). Proposed: an organ without its own entry starts at the
+  default and nothing is remembered for it until a measurement or a typed limit. (2) "DSP 15 % at rest" (he wrote
+  "-15": the cell cannot be negative - jmax of two loads): the DSP cell = the longest whole driver callback of the
+  busiest card as a share of the period, held 3 s; his measurement's idle line: 6 % over 2 s, 11-14 % at 170-370
+  voices; 15 % of 2.67 ms = 0.4 ms of fixed work of 10-15 route callbacks (NOT split by measurement now).
+  (3) MIDI HARDWARE, PROPOSAL 9 (picture F:\temp\navrh27_midi_ramecky.png by %TEMP%\mock_devices27.py): no left
+  column; a device = a coloured FRAME on the canvas with MIDI in / out / LEDs, "+ Add" (into THAT device), fold and a
+  red cross in its heading; every card always has fold + red cross at its right (no mode, no right click); switch
+  crosses stay Build-mode only; a keyboard = a card inside the frame of the device it plays from; ready-made hardware
+  = a frame of fixed shape; whole-console things (Colours) outside frames without a cross; Undo of the last removal.
+  FACTS READ: today crosses are drawn only in mode 1 (`removable(c)`), fold only for switches / values cards, keyboards
+  are host-level (no panel, no dot); his MidiPanels.json holds "Custom console" (empty) and "Custom console 2" on the
+  same loop ports, Tabula Magna without ports, "microKEY2 Air" with one controller.
+  HE REFUSED THE FRAMES the same hour ("zařízení" is nothing the user sees: he sees buttons; "žádné zařízení"): HIS DESIGN =
+  NO DEVICES IN THE WINDOW - every card carries its own unfoldable MIDI in / MIDI out, the left column keeps only the
+  add buttons (cards + ready-made Tabula Magna / Launchpads), modes and the rest. PROPOSAL 10 drawn on it
+  (F:\temp\navrh28_midi_karty.png by %TEMP%\mock_devices28.py): a "MIDI" mark in every heading (grey = fine, orange = a
+  port is missing; click unfolds MIDI in / out / LEDs; a card shows only the ports it needs), fold + red cross always,
+  Undo. Told him what follows in the model (panels stay inside as "cards of one port pair"; filling and pages are per
+  panel today -> console-wide continuation of cards with the same "holds" is the consistent rule and the larger part
+  of the work; a port changed on one card offers "for every card that used the old port"). NOT coded - his word.
+  0.9.213 = PROPOSAL 10 BUILT (26 Dec 2026, his word: "ano, souhlasím. Včetně navazování přes celou konzoli! Ano, všecko
+  oprav. A dej na gitHub."). NO DEVICES IN THE WINDOW: a `Panel` (MidiPanel.h) lives on as "the cards of one MIDI in / out
+  pair" and is never shown; EVERY card has in its heading "MIDI" (grey = fine, orange = a port missing or not there; a
+  click unfolds a box UNDER the heading with MIDI in / MIDI out / LEDs rows, each a menu incl. "For all N cards that use
+  X"), a fold box and a RED CROSS, always (no mode, no right click); the left column = add buttons alone ("Add to the
+  console": Switches, Continuous controllers, Display, Signal, Keyboard; "Add ready-made hardware": Tabula Magna,
+  Launchpad X / Mini Mk3 / Pro, Launchpad Mk2, Launchpad / S / Mini), the three modes, Automatic order, Display numbers,
+  Refresh, Undo, Cards normal / compact, MIDI monitor, List view, Save / Load. HOST: `Position::uid` (runtime),
+  `consoleOrders` (organ -> keys of pages x EVERY switch of the console in panel order; file root "orders"; the old
+  per-panel "organs" are migrated at load), `consolePage / consolePages`, `layoutAll()` (automatic: cards of one "holds"
+  continue one another over the WHOLE console in reading order - `cardRanks()`: rows = cards within 80 px of the row's
+  first y, then by x; own order: the organ's keys), `OrderKeeper` (RAII around every structural change - append / erase
+  / reorder positions, a panel pushed, makePositions: the orders are kept by switch uid; a NEW place that changes
+  positions or panels needs it), `panelWithPorts(in, out, lamps)` (may push a panel: no reference into `panels` holds
+  over the call), `moveCardToPanel`, `setCardPort` (in place when the panel is ready-made or holds that card alone,
+  else the card moves to the panel of the new pair), `replacePortEverywhere`, `pruneEmptyPanels` / `panelIsEmpty`,
+  `removePanel`, `setKeyboardInput`, Undo = `keepForUndo(what)` (the saved JSON text) / `undo()` (ONE step), folded
+  flags of every card kind ("folded", "readyFolded", root "folds"). Canvas hit parts 17 MIDI mark, 18 / 19 page back /
+  on (the page arrows "< 1/2 >" stand in the heading of switch cards; ONE page for the whole console); a new card joins
+  the panel of the card clicked last (else the first custom panel); the console's first signal is the Amplifiers;
+  ready-made hardware goes whole (asked), an empty card at once. Test acts: canvas|ports|<card>, canvas|port|<card>|
+  in/out/leds|<value>[|all], canvas|foldcard|<card>, canvas|removecard|<card>, canvas|turn|<card>|+-1, canvas|undo,
+  canvas|ready|<1-4>; canvas|state prints every card with its ports ("MISSING", "FOLDED") and the page.
+  TWO FAULTS FOUND BY THE TEST WITH AN OWN ORDER (%TEMP%\t0213\make_panels.py <out> plain|own): (1) an own order
+  "gained" things WHILE THE ORGAN LOADED (a folder's rows as stops, no transmissions yet) - stale keys and empty pages
+  (his own file: Bellevue's Tabula order 560 keys = 14 pages, written so by the versions before); now things are added
+  only while the organ is READY, and once per ready organ the keys of things it does not have are cleared and trailing
+  empty pages dropped (`tidiedFor`; never after a memory-limited or cancelled load); (2) addDevice pushed a panel
+  without the keeper = the own order lost. RULE: a per-organ record is never updated from a half-loaded organ.
+  POLYPHONY LIMIT PER ORGAN: an organ without an entry of its own in `organPolyphony` starts at the HIGHEST limit an
+  organ has on this computer (30 000 when none; `organPolyphony["*"]` after the migration) and NOTHING is remembered
+  for it until it is measured or its limit is typed (`limitCameForOrgan / limitWhenOrganCame`); one-time migration
+  (settings key `organPolyphonyChecked`): entries whose value several organs share are dropped (they were inherited).
+  HIS settings.json edited by my hand BEFORE his first start of 0.9.213 (backup F:\temp\settings_pred_0.9.213): the 11
+  inherited entries of 11 700 removed so that the one MEASURED entry ("litomysl full set 24 bit", 24 Dec) is unique and
+  survives the migration. RUN (Rural + mock, tags t0213a-e): plain file - fill continues Left jamb -> Right jamb -> a
+  card on other ports, page 1 of 2, pages turned, a swap across two port pairs, a card's MIDI out changed (it moved to
+  a new pair), a signal removed and Undo, fold, the ports box pictured; own-order file - 2 pages without stale keys,
+  the order kept after Tabula was added, Tabula removed (question) and Undo, a display's cross by a mouse click and
+  Undo; a copy of his own MidiPanels.json (the empty "Custom console" pruned; pictured) and the Lomnice file (29
+  cards) open; the List view opens; kerneltest 0; 0 crash files. NOT run: a real mouse (the port menus are PopupMenus:
+  not drivable in a background process), real hardware, an organ whose own order is tidied with stale keys in HIS
+  file (Bellevue was not loaded), the Launchpad buttons (only Tabula), the limit rule after a real measurement,
+  Linux / macOS. DIFFERENT FROM THE PICTURE navrh28, told him: the ports unfold as a box under the heading lying over
+  the card (the card keeps its shape).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

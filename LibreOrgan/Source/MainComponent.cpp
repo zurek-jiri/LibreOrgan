@@ -18107,7 +18107,7 @@ namespace
         static const juce::StringArray keys{ "windowX", "windowY", "windowWidth", "windowHeight", "windowMaximised", "secondWindowMaximised", "twoWindows",
             "divisionScreen", "dialogBounds", "uiScalePercent", "copyCacheFolder", "copyCacheEnabled",
             "renderThreads", "renderThreadPreset", "renderThreadsWasapi", "showUnusableAudioDevices", "showDirectAlsaDevices", "configEditorCollapsed", "configurationFile",
-            "loadLastConfigurationAtStartup", "maxPolyphony", "measurementShareLimit", "irProcessing", "irLightAuto", "unpackArchiveShownOnce", "renderThreadPresetChosen",
+            "loadLastConfigurationAtStartup", "maxPolyphony", "organPolyphonyChecked", "measurementShareLimit", "irProcessing", "irLightAuto", "unpackArchiveShownOnce", "renderThreadPresetChosen",
             "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "midiLearnLeds", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
         return keys;
     }
@@ -32227,6 +32227,25 @@ void MainComponent::loadSettings()
         for (const auto& prop : organs->getProperties()) organMemory[prop.name.toString()] = prop.value.toString();
     if (auto* limits = parsed.getProperty("organPolyphony", juce::var()).getDynamicObject())   // 0.9.127
         for (const auto& prop : limits->getProperties()) organPolyphony[prop.name.toString()] = (int)prop.value;
+    // 0.9.213, once: until now the limit in force was written under the name of EVERY organ that was loaded, measured
+    // or not - so one figure stands under many names. Of organs that share a figure none can be told as the measured
+    // one: those entries go; the highest figure of all stays as "*" (what this computer has shown it can do - an organ
+    // without a limit of its own starts there).
+    if (!(bool)parsed.getProperty("organPolyphonyChecked", false))   // (a file that is read again before it was written is looked at again: the same result)
+    {
+        std::map<int, int> sharedBy;
+        int highest = 0, dropped = 0;
+        for (const auto& entry : organPolyphony) { ++sharedBy[entry.second]; highest = juce::jmax(highest, entry.second); }
+        for (auto it = organPolyphony.begin(); it != organPolyphony.end();)
+            if (it->first != "*" && sharedBy[it->second] > 1) { it = organPolyphony.erase(it); ++dropped; } else ++it;
+        if (dropped > 0)
+        {
+            organPolyphony["*"] = juce::jmax(highest, organPolyphony.count("*") != 0 ? organPolyphony["*"] : 0);
+            CrashHandler::note("Polyphony limits: " + juce::String(dropped) + " organ(s) carried a limit that was only inherited from the organ loaded before them (one figure under several names) - "
+                               "those are forgotten; an organ without a measured limit starts at " + juce::String(organPolyphony["*"]) + ", the highest this computer had");
+        }
+        organPolyphonyChecked = true;
+    }
     outputDiscontinuityDetector.store(parsed.getProperty("outputDiscontinuityDetector", true));   // 0.8.227: on by default while the crackle is hunted
     engine.setOutputDiscontinuityDetector(outputDiscontinuityDetector.load());
     manualFontScale = juce::jlimit(0.6f, 2.5f, (float)(double)parsed.getProperty("manualFontScale", 1.0));   // 0.8.213
@@ -32457,12 +32476,31 @@ void MainComponent::loadSettings()
     engine.setGlobalPitchCents((float)globalPitch);
     engine.setMaxPolyphony((int)parsed.getProperty("maxPolyphony", 30000));
     // 0.9.127 (#264): the limit this organ had on this computer, when it was loaded here before.
+    // 0.9.213 (the user's Litomysl: a limit of 11 700 measured once at a small buffer became the limit of every organ
+    // loaded afterwards, each remembered under its own name): an organ that was never measured here does NOT take the
+    // limit of the organ before it - it starts at the highest limit an organ has on this computer (what the computer
+    // has shown it can do; 30 000 when none was measured), and nothing is remembered for it until it is measured or
+    // its limit is typed.
     if (const auto organ = currentConfigurationName.replace(".portable", "", true).trim().toLowerCase(); organ.isNotEmpty())
+    {
         if (const auto known = organPolyphony.find(organ); known != organPolyphony.end() && known->second > 0)
         {
             engine.setMaxPolyphony(known->second);
             CrashHandler::note("Polyphony limit of \"" + currentConfigurationName + "\" on this computer: " + juce::String(known->second));
         }
+        else
+        {
+            int best = 0;
+            for (const auto& entry : organPolyphony) best = juce::jmax(best, entry.second);
+            if (best <= 0) best = 30000;
+            engine.setMaxPolyphony(best);
+            if (organ != limitCameForOrgan)
+                CrashHandler::note("Polyphony limit: \"" + currentConfigurationName + "\" was never measured on this computer - it starts at " + juce::String(engine.getMaxPolyphony())
+                                   + " (the highest limit an organ has here) until it is measured or its limit is typed");
+        }
+        limitCameForOrgan = organ;
+        limitWhenOrganCame = engine.getMaxPolyphony();
+    }
     measurementShareLimit =juce::jlimit(0.6f, 1.0f, (float)(double)parsed.getProperty("measurementShareLimit", 0.85));
 
     const double attackMinimum = parsed.getProperty("attackMinimumTimeMs", 80.0);
@@ -33256,13 +33294,16 @@ void MainComponent::saveSettingsNow()
     const int limitNow = pendingMaxPolyphony > 0 ? pendingMaxPolyphony : engine.getMaxPolyphony();
     obj->setProperty("maxPolyphony", limitNow);
     // 0.9.127 (#264): remembered for the loaded organ (never while a measurement holds the limit out of the way).
+    // 0.9.213: only an organ that has a limit of its own (measured), or whose limit was changed while it was loaded (typed)
     if (const auto organ = currentConfigurationName.replace(".portable", "", true).trim().toLowerCase();
-        organ.isNotEmpty() && limitNow > 0 && limitNow < SamplerEngine::maxVoices && !engine.getStops().isEmpty())
+        organ.isNotEmpty() && limitNow > 0 && limitNow < SamplerEngine::maxVoices && !engine.getStops().isEmpty()
+        && (organPolyphony.count(organ) != 0 || (organ == limitCameForOrgan && limitNow != limitWhenOrganCame)))
         organPolyphony[organ] = limitNow;
     {
         juce::DynamicObject::Ptr limits = new juce::DynamicObject();
         for (const auto& [organ, limit] : organPolyphony) limits->setProperty(juce::Identifier(organ), limit);
         obj->setProperty("organPolyphony", juce::var(limits.get()));
+        if (organPolyphonyChecked) obj->setProperty("organPolyphonyChecked", true);
     }
     obj->setProperty("measurementShareLimit", (double)measurementShareLimit);
     obj->setProperty("releaseFadeOutMs", releaseFadeOutSlider.getValue());
@@ -33804,7 +33845,7 @@ void MainComponent::saveSettingsNow()
         // properties in insertion order, so the string compares reliably.
         juce::DynamicObject::Ptr essential = new juce::DynamicObject();
         static const std::set<juce::String> volatileKeys{ "windowWidth", "windowHeight", "windowX", "windowY",
-            "windowMaximised", "secondWindowMaximised", "dialogBounds", "configurationFile", "configurationName", "organMemory", "organPolyphony", "defaultCard" };
+            "windowMaximised", "secondWindowMaximised", "dialogBounds", "configurationFile", "configurationName", "organMemory", "organPolyphony", "organPolyphonyChecked", "defaultCard" };
         for (const auto& property : obj->getProperties())
             if (volatileKeys.count(property.name.toString()) == 0) essential->setProperty(property.name, property.value);
         // Opening a voicing or unfolding its key rows is not a change worth asking about.
@@ -39642,6 +39683,9 @@ void MainComponent::finishPolyphonyMeasurement(bool cancelled)
                    << " and measured again, if you want to see.";
         }
     }
+    // 0.9.213: the measured limit is this organ's own from now on (the one way, with a typed limit, an organ gets one)
+    if (const auto organ = currentConfigurationName.replace(".portable", "", true).trim().toLowerCase(); organ.isNotEmpty() && newLimit > 0)
+        organPolyphony[organ] = newLimit;
     CrashHandler::note("Polyphony measurement done: limit set to " + juce::String(newLimit) + " (highest clean held level "
         + juce::String(highestCleanKeys) + " keys, " + juce::String(state->highestCleanPeak) + " voices; best clean second "
         + juce::String(state->cleanSecondPeak) + " voices at " + juce::String(state->cleanSecondKeys) + " keys / " + juce::String(state->cleanSecondStrikes)

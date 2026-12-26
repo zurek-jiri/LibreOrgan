@@ -599,7 +599,9 @@ over the last seconds (*PEAK*), the *DSP* load (the time the busiest audio
 thread needed for its last block, as a share of the block; above 100 % the
 sound breaks - [Getting the most polyphony](#57-getting-the-most-polyphony)), the memory the program holds
 (*RAM GB*; orange when the computer is nearly full) and the polyphony *LIMIT*
-(editable; the measurement writes its verdict there). The DSP cell shows
+(editable; the measurement writes its verdict there - a measured or typed
+limit is that organ's own on this computer; an organ never measured starts
+at the highest limit an organ has here). The DSP cell shows
 "!N" in orange when the program found N clicks in its own output
 ([The discontinuity detector](#1010-the-discontinuity-detector)) and "no
 audio" when a device is open but silent. Every cell has a tooltip.
@@ -1776,33 +1778,34 @@ encoding Tabula Magna reads - hardware built for either works here.
 **The console is described once, for this computer** - never organ by organ.
 The window shows it as it stands:
 
-- At the left the **devices**: each one MIDI in and one MIDI out. *+ Add
-  device* (in *Build the console*) makes **ready-made hardware** whole - a
-  Tabula Magna, a Novation Launchpad: one card, drawn as it stands, its ports
-  found by their name; nothing is added to it or taken from it - or a
-  **custom** console or panel, which is built and learned. A custom device
-  also makes itself: by the first press that comes from a MIDI input no
-  device has yet.
+- At the left the buttons that **add**: a card of switches, of continuous
+  controllers, a display, a signal, a keyboard - or **ready-made hardware**
+  (a Tabula Magna, a Novation Launchpad) as one card, drawn as it stands;
+  nothing is added to that or taken from it.
 - At the right the **cards**: every part of the console is one, and you drag
-  it by its heading to where it stands - switches, continuous controllers,
-  displays, signals, the keyboards, the colours. The dot in a card's heading
-  is its device's; the sign at the heading's right folds the card to one
-  line; *Size* makes all cards compact. Cards never lie over one another: a
-  card dropped on another stands at the nearest free place.
+  it by its heading to where it stands. Every heading ends the same way:
+  **MIDI**, the fold sign, and the **red cross** that removes the card
+  (*Undo* at the left brings back what was removed last). Cards never lie
+  over one another; *Cards: compact* makes them small.
+- **The ports are the card's own.** A click on *MIDI* unfolds them under the
+  heading - MIDI in, MIDI out, the kind of LEDs - and a click on a line
+  chooses. Grey: they are fine; orange: one is missing. A card's MIDI in is
+  found by itself when its first switch is learned, its MIDI out by the
+  port's name. When another MIDI interface takes the place of the old one,
+  the port's menu changes it *for all cards that use it* at once.
 
 Three modes (the button, or a right click; a click beside ends one). Outside
 them nothing moves. The buttons that add hardware are always there and
 switch *Build the console* on by themselves:
 
-**Build the console** - the hardware of a custom device. *+ Switches ...*:
+**Build the console** - the hardware. *+ Switches ...*:
 say how many in a row and how many rows (or draw the shape on the free
 console), then press the switches one after another: each press fills the
 next place; a click on a waiting place skips it. On the card: *In a row*
 with - and + (counted by columns: *In a column*), the arrow counts by rows
 or by columns, *+ Learn more*; pull the card's right edge, bottom edge or
 corner and its switches are laid out to that shape; the red cross of a
-switch removes it, the cross in a heading the
-card; a switch is dragged to another place or card, or onto the free console,
+switch removes it; a switch is dragged to another place or card, or onto the free console,
 where it begins a card of its own. A double click on a heading names the
 card.
 
@@ -1819,7 +1822,7 @@ card.
   a right click on the organ's console has the same in its menu). A card is
   drawn as knobs or as faders (the heading's box).
 - *+ Keyboard* - a physical keyboard: press its lowest key, then its highest;
-  the device, the channel and the range are taken. Then click **plays** on
+  its MIDI in, the channel and the range are taken. Then click **plays** on
   its card and choose the divisions - as many as you like, a console has
   fewer keyboards than an organ has divisions. They are remembered for each
   organ. The
@@ -1829,15 +1832,16 @@ card.
 **Mark what the switches hold.** Drag the mouse over any switches - in any
 shape; Shift adds, a click takes one - release, and choose: the stops and
 tremulant of a division, the couplers of a keyboard, the combinations 0, 1,
-2 ... (or going on after the ones the device has), the
+2 ... (or going on after the ones there are), the
 [divisional combinations](#divisional-combinations) of a division, the
 functions (Set, Cancel, <<, >>, the bank, Tutti, the pages, HR), tremulants,
 noises, anything, nothing - and whether *each press flips* (buttons that
 send presses only). The marked switches get an outline and the colour of
 what they hold, with a small tag; a card may hold several things. The box
-**Holds** in a card's heading marks all its switches at once. Switches of
-one device that hold the same thing continue one another, wherever they
-stand.
+**Holds** in a card's heading marks all its switches at once. **Cards that
+hold the same thing continue one another across the whole console**,
+whatever ports they are on: the upper card first, of cards in one row the
+left one.
 
 A mark is the hardware's - *For every organ*, a full outline - or, with
 *Only this organ* chosen under the mode's button, the loaded organ's own: a
@@ -1850,9 +1854,10 @@ organ's own mark away again.
 is loaded. Load any organ and the console shows it by itself: the switches
 fill with that organ's stops, couplers and tremulants, the LEDs follow what
 is on - whoever switched it, the crescendo included. An organ with more than
-the switches hold is shown in pages (the device's < and >, or two switches
-with the functions *Page -* and *Page +*). For one organ you may put things
-elsewhere: drag a stop onto another switch, of any device; with Shift or the
+the switches hold is shown in pages - of the whole console: < and > in the
+headings of the cards the organ fills, or two switches with the functions
+*Page -* and *Page +*. For one organ you may put things
+elsewhere: drag a stop onto another switch, of any card; with Shift or the
 right button it stands there *as well*. The red cross takes it off its
 switch, a click on a free switch offers the list. A stop put on a switch
 that is marked for something else - another division - gives that switch a
@@ -1861,10 +1866,10 @@ other organ. *Automatic order* takes the places and those marks back.
 
 **Learning on the organ's own console builds the hardware too.** Right-click
 a stop, a coupler, a combination, a swell - *Learn* - and press the switch
-or move the pedal: when the message is a switch of a device, the thing is
+or move the pedal: when the message is a switch of a card, the thing is
 put on it for this organ; when it is not, the switch is added to the card
-*Learned on the console* of the device it came from (made when that MIDI
-input is no device yet), holding what it was learned for, its LED answered.
+*Learned on the console* of the MIDI in it came from, holding what it was
+learned for, its LED answered.
 
 **One switch, several things; everything of the program.** A click on a
 switch in *Mark what the switches hold* offers *This one switch is* - a
@@ -1892,9 +1897,10 @@ set the scanner of the switches to a MIDI channel no keyboard uses; or learn
 the switch on another note; or, if the keyboard has no such key, narrow its
 compass.
 
-**Text displays.** *+ Display* adds one to the custom device chosen at the
-left (a Tabula Magna's five panel displays stand on its own card, along the
-bottom). A display's card reads what the display reads now, every line a row
+**Text displays.** *+ Display* adds one; it takes the MIDI out of the card
+clicked last (*MIDI* in its heading changes it). A Tabula Magna's five panel
+displays stand on its own card, along the
+bottom. A display's card reads what the display reads now, every line a row
 of its own with what it shows at its right. Click a line and tick what it
 shows - the organ's name or the loading in per cent,
 the combination, the temperament, the crescendo or a swell as per cent or as
@@ -1906,8 +1912,8 @@ player moved last - a swell, the crescendo, the combination, the bank;
 what kind of display it is and its number. A display sends nothing, so it is
 not learned: *Display numbers* makes each one read its own number for six
 seconds - on the hardware and on its card - and a line's menu does it for
-one display. The cards read what the displays would read also while the
-device has no MIDI out. A display of two lines has one colour for both: of
+one display. The cards read what the displays would read also while they
+have no MIDI out. A display of two lines has one colour for both: of
 the line that changed last.
 *Combination: the number alone* and *Bank: the number alone* are for
 displays that show nothing else; the combination reads as on the console -
@@ -1939,7 +1945,7 @@ is set there too (the menu of what they hold > *The colour of*) - one
 setting, whichever way you reach it. LEDs and names that can show a colour take it; a display
 takes the colour of the thing it shows that changed last.
 
-**Novation Launchpad.** *+ Add device* makes it a device of its own, drawn as
+**Novation Launchpad.** Its button at the left adds it as one card, drawn as
 it stands: the 64 pads for the organ, the top row for <<, >>, the bank, Set,
 cancel and the pages, the right column for combinations 0 to 7. A pad has no
 LED but a colour: that of what it holds, bright when it is on, dim when it
@@ -1948,12 +1954,12 @@ into their programmer mode by the program; their *MIDI* port is the one, the
 second of the two, not *DAW*. The first Launchpads (Launchpad, S, Mini) have
 red, green and amber alone.
 
-**Signals: amplifiers, lamps.** Every device gets the status message
+**Signals: amplifiers, lamps.** Every MIDI out in use gets the status message
 "everything ready" when the organ is loaded and the audio runs, and "not
 ready" as the very first thing when the organ or the program goes. A relay
 or a lamp that listens to a switch instead has a card of its own (*+
-Signal*, of a custom device - for a relay on a MIDI output of its own, a
-custom device with that MIDI out alone): the first one of a device is its
+Signal*; its MIDI out is chosen by *MIDI* in its heading - a relay may have
+an output of its own): the console's first one is the
 **Amplifiers** - it comes with `note 16 127`; click *sends* to choose
 another usual message or to
 write the switch as the other organ program of that console sends it,
@@ -1965,7 +1971,7 @@ Set, the crescendo, clipping, loading, a new message, the program runs, an
 organ is loaded, an error waits). The card's lamp shows
 the state now; *ON now* and *OFF now* try it.
 
-Nothing has to be switched on first: when a device's port appears, or with
+Nothing has to be switched on first: when a port appears, or with
 *Refresh LEDs and displays*, everything is sent anew (hardware that shows
 the right state already does not change). The details of the messages:
 [The MIDI panels on the wire](#1014-the-midi-panels-on-the-wire).
