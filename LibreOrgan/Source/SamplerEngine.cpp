@@ -19194,6 +19194,8 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         // B and C# at the bottom carry pitches a third low, and the C between them
         // was swallowed into their "break", so every C came out a semitone off).
         // It takes the value of its longer neighbouring run.
+        auto joinShortRuns = [&offsets]
+        {
         for (int pass = 0; pass < 8; ++pass)
         {
             bool changed = false;
@@ -19220,6 +19222,44 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 i = j;
             }
             if (!changed) break;
+        }
+        };
+        joinShortRuns();
+        // A break leads to an octave, a fifth or a third - never to a seventh or
+        // a ninth (0.9.215). Those footages belong to a rank that IS a seventh or
+        // a ninth: most of its pipes stand there (it may break to a fifth or an
+        // octave at the top), or at least an octave of them in a row. A few pipes
+        // in a row that lie nearer to a seventh than to anything else are
+        // mistuned pipes (Palma's pedal Contres: C and D far flat and their
+        // short-octave copies on C# and D# made "C 17 7/9' | E 16'", and the
+        // pipes were then pulled to that footage). They take the nearest of the
+        // usual footages and are judged as pipes off their rank.
+        {
+            auto usual = [&](double offset)
+            {
+                const auto* c = nearest(offset, false);
+                return c == nullptr || c->common;
+            };
+            size_t unusual = 0;
+            for (const double offset : offsets) if (!usual(offset)) ++unusual;
+            if (unusual > 0 && unusual * 2 < offsets.size())
+            {
+                bool changed = false;
+                size_t i = 0;
+                while (i < offsets.size())
+                {
+                    size_t j = i;
+                    while (j < offsets.size() && std::abs(offsets[j] - offsets[i]) < 1.0e-9) ++j;
+                    if (!usual(offsets[i]) && j - i < 12)
+                    {
+                        for (size_t k = i; k < j; ++k)
+                            if (const auto* c = nearest(rd.notes[k].raw - organ, true)) offsets[k] = c->semitones;
+                        changed = true;
+                    }
+                    i = j;
+                }
+                if (changed) joinShortRuns();
+            }
         }
         // Residual of every measured note relative to the organ's diapason (cents).
         std::vector<double> residualCents(rd.notes.size()), trendCents(rd.notes.size(), 0.0);

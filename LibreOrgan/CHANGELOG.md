@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.215] - 2026-12-27
+
+### Fixed
+- **A few mistuned pipes in a row were taken for a break to a seventh.** Palma's pedal Contres has its C and D pipes
+  65 and 146 cents flat, and their short-octave copies stand on C# and D#: three keys in a row lay nearer to a seventh
+  footage than to 16', the stop read "17 7/9'" and its four lowest keys were pulled to that footage (about a whole
+  tone low). A break now leads to an octave, a fifth or a third only. A seventh or a ninth is the footage of a rank
+  that is one: most of its pipes stand there, or at least an octave of them in a row (such a rank may still break to
+  a fifth or an octave at the top). Anything less is mistuned pipes: they are judged against the rank's usual footage
+  and retuned or replaced by the two "pipes off by more than" settings.
+
 ## [0.9.214] - 2026-12-26
 
 ### Added

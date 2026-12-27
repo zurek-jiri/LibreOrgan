@@ -9560,6 +9560,39 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   voicer.json "attackChiffOff": [40, 43]; kerneltest 0; 0 crash files. NOT run: a box of a key that is not cut
   pictured (disabled), a transmission's boxes, Load Voicing / a combination with the flags, the bake with a flag,
   the Editor slider moved with an organ loaded (setDiapasonRange's re-analysis), range 12, Linux / macOS.
+  v0.9.214 WAS PUSHED AND RELEASED the same day on his word (commit a7e5d91 + merge 57ffac1, tag v0.9.214, five
+  archives; the Intel mac "late symbols" check NOT done). CORRECTION of the note above: the auto-transposition by
+  the name's footage (loadRankSamples ~18205: only rows WITHOUT a transposition = folders without a definition,
+  `difference = roundToInt(medianRaw - named)`, acts from |2|) goes wrong for an organ >= 1.5 semitones off 440
+  whose folder names carry a footage. PROPOSED to him, NOT answered, NOT coded: explain the difference as whole
+  octaves + the organ's pitch (nearest multiple of 12; a remainder within "Diapason of the organ: searched within"
+  = the organ's pitch, transpose by the octaves alone), else today's rule.
+  0.9.215 (27 Dec 2026, his "Palma se opět načetla se špatnými délkami. Pedal contres furt 17 7/9. Proč?" -> cause
+  measured, rule proposed, his "ano ... beru vše" with the remark that a seventh / ninth rank may break at the top to
+  a fifth or octave; LOCAL commit, NOT pushed - his word): MEASURED in the files (%TEMP%\palma\f0.py <folder>: smpl
+  and the sound agree): Contres C 28.84 Hz (-65 c against 16' at 403 Hz), D 30.90 (-146 c), E -26, F -16, G -13,
+  A +24, A# +7, B +2; C# and D# are copies of C and D (short octave) = one more semitone low. Three keys in a row
+  (C#, D, D#) lay nearer to the SEVENTH candidate (m = 7: -14.31 st, shown rounded as "17 7/9'") than to -12; the
+  0.8.159 rule "three pipes in a row are a break" made "C 17 7/9' | E 16'", the lone C joined them, and the mistune
+  rule pulled the pipes TO that footage (rendered: key C 26.12 Hz, D 29.34). NOW (computeTuning440, after the
+  short-run joining, which is the lambda `joinShortRuns`): when the notes at an UNUSUAL offset (candidate not
+  `common`: sevenths, ninths) are fewer than half of the rank, every run of them shorter than 12 notes takes the
+  nearest COMMON candidate of its raw value, then joinShortRuns again. A real seventh / ninth rank (most pipes
+  there, or an octave in a row) is untouched and may break to common footages anywhere. RUN (%TEMP%\palma\
+  tune_lines.ps1 -Exe -Tree -Stop -Key -OutFile = render self-test + the "raw k" lines of selftest.txt; old =
+  0.9.214 exe): F:\temp\palma_ped (copies of the two pedal folders): Contres "-12st x12, footage 16'" (was -14st x4
+  -12st x8), rendered C 28.85 Hz, D 32.74, E 36.95 unchanged; synthetic F:\temp\sept_test\tree (make_sept_tree.py):
+  septime (36 of 48 pipes a seventh, top octave 2') and septimeearly (18 sevenths in a row, then 2') identical to
+  0.9.214, badflute8 (three pipes -150 c in a row) 8' (was "C 9 1/7' | E 8'"); Schorndorf Siebenquart copy, Adlington
+  002707\pipes, Rural TA: every line identical; kerneltest 0. SEEN, told him, not changed: with the flat pipes now in
+  the 16' segment the Contres rank's own diapason (median over ALL keys, the short-octave copies counted) sits 32 c
+  low, so A and A# (recorded +39 / +24 c) are "pulled" DOWN by 71 / 56 c and D# (-230 c) is replaced - a rank
+  diapason that leaves out the pipes far from the first median would cure it (every organ's analysis would have to
+  be compared first). NOT run: the real Palma import with 0.9.215, by ear, Linux / macOS. CADIRETA QUINZENA (his
+  "taky vyzkoumej"): the page says "[1' + 2/3']"; MEASURED (%TEMP%\palma\ranks.py <a1> <folder> <keys> = the lines of
+  a file as multiples of the key's 8' pitch): C..c2 lines at 6x and 8x (1 1/3' + 1', no 4x), from cis2 4x and 6x
+  (2' + 1 1/3'); the chunks name 6x / 4x - the program's "1 1/3'" (lowest sounding rank) is what the files hold,
+  the page differs from the samples. Flautat 4' and Octava 2' of the same division confirm file number = key.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
