@@ -9627,7 +9627,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   pictured, a set whose bass keys borrow from ABOVE other than Palma's two stops, St. Carlo (the 0.9.10 case: its
   bass sharps should now be recognised too), Linux / macOS. KNOWN: at a "Pipe detune" other than 100 % a borrowed
   key has no detune pull while its pipe has; ii_quinzena 42 / 44 were not recognised (pitch or length apart) and go
-  the old way (pulled).
+  the old way (pulled). v0.9.216 PUSHED AND TAGGED (commit 733a6ef; CI run 52082728131 - result not read yet).
+  HE REFUSED TWO THINGS OF 0.9.216 the same hour ("ne, nemáme dělat výjimky. Program musí automaticky nastavit Max.
+  retune by na správnou hodnotu ... nesmí být pedál o 15 c dolů než manuály ... Celé varhany mají vždy jedno
+  ladění, není každý stroj zvlášť"): (a) no per-key exception "always, whatever the settings say"; (b) a pulled
+  pipe must not land on its RANK's own median (Contres' is 15 c under the manuals). PROPOSED, NOT ANSWERED, NOT
+  CODED: 1. one pitch for the whole organ (estimated once over every division after the load); 2. a pipe off by
+  more than "Retune pipes off by more than" is pulled to its key at the ORGAN's pitch (price told: a pulled reed
+  pipe leaves its rank's 405 Hz for 403; the alternative = the rank's pitch without its far-off pipes); 3. the
+  borrowed keys go the ordinary way (threshold + limit); 4. "Replace pipes off by more than" is RAISED by the
+  program itself to what the farthest borrowed key needs (Palma: Contres D# 246 c -> 270), shown, saved, a Messages
+  line, never lowered; 5. borrowed keys stay out of the pitch statistics.
+  0.9.217 (27 Dec 2026, his "automatická transpozice složek: ano, udělej"; LOCAL commit, NOT pushed - his word):
+  loadRankSamples' automatic transposition: `exact = medianRaw - named`; the nearest whole octaves first - when
+  |exact - octaves| <= gDiapasonRange + 0.25 the difference IS the octaves (0 = no transposition; a log line when
+  the old rule would have acted), else the old rounded difference from 2 semitones. RUN (synthetic trees by
+  %TEMP%\palma\make_autotr_tree.py <root> <organ's semitones>: Montre8, Prestant4, Bourdon8 numbered an octave
+  low, Flute8 numbered a fifth off): at -1.52 and -2.00 Montre / Prestant no transposition (0.9.216: "transposed by
+  2"), Bourdon -12 (was -10); at 0.00 identical to 0.9.216 (Bourdon -12, Flute 7); Adlington, Rural, the Palma pedal
+  copy: every tuning line identical; kerneltest 0. KNOWN: numbering off by another interval than octaves on an
+  organ far from 440 (Flute8 at -1.52: "transposed by 9", true 7) cannot be told from the pitch - as before.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

@@ -18241,7 +18241,29 @@ void SamplerEngine::loadRankSamples(Stop* rank)
         for (const double raw : raws) if (std::abs(raw - medianRaw) < 1.0) ++agreeing;
         int named = 0;
         const bool nameKnown = footageFromName(displayFolderName(rank->folder.getFileName()), named) || footageFromName(rank->name, named);
-        const int difference = juce::roundToInt(medianRaw - named);
+        // 0.9.217: WHOLE OCTAVES OF NUMBERING + THE ORGAN'S PITCH. This runs before the organ's pitch is known, and
+        // a difference rounded to semitones took an organ that stands 1.5 semitones and more from 440 Hz for a
+        // transposition (392 Hz: every stop "transposed" by two semitones - the key C played the file of D; 409 Hz
+        // with the files numbered an octave off: 13 semitones instead of 12). The cases this rule exists for are
+        // whole octaves (the file of key 36 numbered 024). So: the nearest whole number of octaves first; when
+        // what is left lies within "Diapason of the organ: searched within" (and the quarter of a semitone an
+        // organ's pipes scatter), it is the organ's pitch and the files move by the octaves alone - or not at
+        // all. Anything else as before: the rounded difference, from two semitones on.
+        const double exact = medianRaw - named;
+        int difference = juce::roundToInt(exact);
+        {
+            const double octaves = 12.0 * std::round(exact / 12.0);
+            const double range = juce::jlimit(0.0, 12.0, (double)gDiapasonRange.load(std::memory_order_relaxed));
+            if (std::abs(exact - octaves) <= range + 0.25 && difference != (int)octaves)
+            {
+                if (nameKnown && measured >= 3 && agreeing * 10 >= measured * 7 && std::abs(difference) >= 2)
+                    CrashHandler::note("Transposition of \"" + rank->name + "\" (" + rank->folder.getFileName() + "): the files sound "
+                        + juce::String(exact, 2) + " semitones from the name's " + footageLabel(named) + " on their own numbers - "
+                        + juce::String(exact - octaves, 2) + " of it taken for the organ's pitch (within \"Diapason of the organ: searched within\"), "
+                        + ((int)octaves == 0 ? juce::String("no transposition") : "transposed by whole octaves alone"));
+                difference = (int)octaves;
+            }
+        }
         const int sounding = named + difference;
         if (nameKnown && measured >= 3 && agreeing * 10 >= measured * 7 && std::abs(difference) >= 2)
         {

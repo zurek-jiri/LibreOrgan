@@ -12,6 +12,18 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.217] - 2026-12-27
+
+### Fixed
+- **Folders loaded without a definition were transposed by the organ's pitch.** The automatic transposition (the
+  footage in a folder's name against the pitch its files have on their own numbers) rounded the difference to
+  semitones before the organ's pitch was known: an organ 1.5 semitones and more from 440 Hz had every such stop
+  "transposed" by two semitones (the key C played the file of D), and files numbered an octave off on an organ at
+  409 Hz by 13 semitones instead of 12. The difference is now read as whole octaves of numbering plus the organ's
+  pitch: what is left beside the nearest whole octaves, when it lies within *Diapason of the organ: searched
+  within*, is the organ's pitch, and the files move by the octaves alone - or not at all. Any other difference is
+  handled as before.
+
 ## [0.9.216] - 2026-12-27
 
 ### Added
