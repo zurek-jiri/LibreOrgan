@@ -9593,6 +9593,41 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   a file as multiples of the key's 8' pitch): C..c2 lines at 6x and 8x (1 1/3' + 1', no 4x), from cis2 4x and 6x
   (2' + 1 1/3'); the chunks name 6x / 4x - the program's "1 1/3'" (lowest sounding rank) is what the files hold,
   the page differs from the samples. Flautat 4' and Octava 2' of the same division confirm file number = key.
+  0.9.216 (27 Dec 2026, the same morning; his words: "na skutečných varhanách vůbec Cis, Dis, Fis, Gis nejsou! Jen
+  proto jsou nakopírované zvuky C, D, F, G na tyto imaginární půltóny ... Měl by s tím LibreOrgan počítat a prostě
+  to přeladit ... automaticky ... Pro všechny varhany světa. Udělej, pak teprve na GitHub"; 0.9.215 stayed a local
+  commit and a deployed exe, never pushed by itself): KEYS THE ORGAN DOES NOT HAVE. `Stop::repeatsKey[128]` (int8,
+  -1 = a pipe of its own, else the key whose pipe the file is; copied in the adopt lambda). computeTuning440:
+  `NoteData {note, raw, trueRaw, repeats, runStart, leftOut}`; after a rank's notes are read: two or three
+  NEIGHBOURING keys with the same absolute pitch (< 0.1 semitone) and the first takes' numFrames within a twentieth
+  = one recording (`runStart`; longer rows are left alone = chunks nobody filled). The organ's estimate is the
+  lambda `estimateOrgan(announce)` (skips `leftOut` notes in all three loops): with shared recordings it runs twice
+  - first without every member, then the PIPE of each run is the member nearest to a footage (usual footages only,
+  all of them only in a rank whose other pipes are mostly a seventh / ninth; ties: the lower key), the others get
+  `repeats`, `raw` := the pipe's raw (analysed as the pipe), repeatsKey, a log line "Tuning X: N key(s) the organ
+  does not have ...: 37 (the pipe of 36), ..." - then again without the borrowers alone. Per rank: borrowers are
+  left out of the celeste statistics (absOwn / typical) and of the rank's diapason (ownPipes), take no part in the
+  temperament sums, scatter 0; faulty WITH their pipe, never by themselves; rawTuningCents = true value,
+  tuning440 = the pipe's (clamped) + the keys' distance; rankDeviationCents = true, mistuneCents = the pipe's + the
+  distance ALWAYS (also with "Retune pipes off by more than" 0). The same in setRetuneLimitCents,
+  setMistuneCorrectCents, EngineRetune's plan (faulty judged by the pipe); voicing key tooltip "The organ has no
+  pipe for this key (a short octave): the file is the recording of key N, played 100 cents higher here, always".
+  FOUND BY THE FIRST RUN: with the pedal's pitch right (-1.40) the Contres residuals were one-signed and the
+  celeste test took the rank for a celeste ("celeste -0.00 beats/s") - the borrowers counted as pipes; and the
+  first length rule (half a per cent) missed Contrabaixons 039 (cut 0.9 % longer than 038). RUN: pedal copy
+  (F:\temp\palma_ped): 4 + 4 keys recognised, pedal "-1.40 semitones (405.8 Hz), 15 of 16 pipes" (was -1.67 / 399.5),
+  Contres pulled 36 (+50.4), 38 (+130) only (A / A# no longer pulled down, D# no longer replaced); rendered
+  (peak.py): C 29.70 Hz, D 33.35, F# 42.01, G# 46.99, A# 53.62 as recorded; with 440: F# 46.26, D 36.74 = exact;
+  REAL IMPORT of Palma by the hook (test_0127b.ps1 -Tag palma216): every manual stop's 37 / 39 / 42 / 44 recognised
+  (iii_flautatdefusta and iii_tapadet: 37 and 39 are both the pipe of 38; i_quinzena 40 the pipe of 41), organ
+  -1.52 / -1.51 / -1.52 as before, the Stop List dump differs from 0.9.214's in ONE cell: "Pedal Contres 16'";
+  only 7 "pulled" lines left in the whole organ; his own Palma file untouched; sept_test, Siebenquart copy,
+  Adlington, Rural: every tuning line identical to 0.9.215; kerneltest 0. NOT run: by ear, the Editor's two "pipes
+  off" sliders moved with such an organ loaded (the two setters), the retune tool with borrowed keys, the tooltip
+  pictured, a set whose bass keys borrow from ABOVE other than Palma's two stops, St. Carlo (the 0.9.10 case: its
+  bass sharps should now be recognised too), Linux / macOS. KNOWN: at a "Pipe detune" other than 100 % a borrowed
+  key has no detune pull while its pipe has; ii_quinzena 42 / 44 were not recognised (pitch or length apart) and go
+  the old way (pulled).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

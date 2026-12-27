@@ -11382,9 +11382,17 @@ void SamplerEngine::setRetuneLimitCents(float cents)
                 const float raw = rank->rawTuningCents[(size_t)note];
                 if (raw == 0.0f && rank->tuning440Cents[(size_t)note] != 0.0f) continue;   // a note without pitch data keeps the diapason shift
                 const float base = rank->diapasonBaseCents;   // 0.9.214: 0 but for an organ far from 440 Hz
+                if (rank->repeatsKey[(size_t)note] >= 0) continue;   // 0.9.216: a key that plays the pipe below - after its pipe
                 if (std::abs(raw - base) > cents) rank->faultyPipes.set((size_t)note);
                 rank->tuning440Cents[(size_t)note] = base + juce::jlimit(-cents, cents, raw - base);
             }
+            for (int note = 0; note < 128; ++note)
+                if (const int from = rank->repeatsKey[(size_t)note]; from >= 0 && rank->hasNote(note) && rank->tuningInfoAvailable)
+                {
+                    if (rank->faultyPipes.test((size_t)from)) rank->faultyPipes.set((size_t)note);
+                    rank->tuning440Cents[(size_t)note] = rank->tuning440Cents[(size_t)from]
+                        + (rank->rawTuningCents[(size_t)note] - rank->rawTuningCents[(size_t)from]);
+                }
         };
         for (auto* stop : stops) { apply(stop); for (auto& rank : stop->ranks) apply(rank.get()); }
         refillAllStops();
@@ -17777,6 +17785,7 @@ void SamplerEngine::commitPendingDivisions()
                 rank->faultyPipes = source->faultyPipes;         // the retune limit's verdict travels with the samples (0.8.183:
                 rank->rawTuningCents = source->rawTuningCents;   // lost on adoption - the faulty pipe played itself again after a reload)
                 rank->diapasonBaseCents = source->diapasonBaseCents;   // 0.9.214
+                rank->repeatsKey = source->repeatsKey;                 // 0.9.216
                 // 0.9.210: so were these (0.9.10) - after a reload that kept the samples, a pipe pulled to its key
                 // played as recorded again and the random detune's ceiling saw no recorded deviation.
                 rank->rankDeviationCents = source->rankDeviationCents;
@@ -18788,7 +18797,10 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         return n % 2 == 1 ? values[n / 2] : 0.5 * (values[n / 2 - 1] + values[n / 2]);
     };
 
-    struct NoteData { int note; double raw; };   // raw = recorded pitch - written key (semitones)
+    // raw = recorded pitch - written key (semitones). 0.9.216: a key that plays the pipe of the key below
+    // (repeats = that key's place in the list) is analysed as that pipe - raw is the pipe's own, trueRaw what the
+    // key's file really has (a semitone less); inRun = one of neighbouring keys with the same recording.
+    struct NoteData { int note; double raw; double trueRaw = 0.0; int repeats = -1; int runStart = -1; bool leftOut = false; };
     struct RankData { Stop* rank; std::vector<NoteData> notes; bool valid = false; };
     std::vector<RankData> data;
     // 0.9.142: the list holds every stop followed by its perspective ranks - one pipe in several recordings. The
@@ -19078,6 +19090,37 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 if (std::abs(n.raw + n.note - firstAbsolute) > 1.0e-6) allSameAbsolute = false;
             rd.valid = !allSameAbsolute;
         }
+        // 0.9.216 KEYS THE ORGAN DOES NOT HAVE (the user: "na skutečných varhanách vůbec Cis, Dis, Fis, Gis
+        // nejsou! Jen proto jsou nakopírované zvuky C, D, F, G na tyto imaginární půltóny"): two or three
+        // neighbouring keys whose files hold the same recording - the same pitch (within a tenth of a semitone,
+        // where neighbours stand a whole one apart) and about the same length. Which of them is the pipe and which the
+        // keys that borrow it is decided below, once the organ's pitch is known. Longer rows of one pitch are
+        // left alone (chunks nobody filled, not a short octave).
+        rank->repeatsKey.fill(-1);
+        for (auto& n : rd.notes) n.trueRaw = n.raw;
+        if (rd.valid)
+        {
+            auto framesOf = [rank](int note)
+            {
+                const auto& takes = rank->samplesByNote[(size_t)note];
+                return takes.empty() || takes[0] == nullptr ? (int64_t)0 : takes[0]->numFrames;
+            };
+            auto sameRecording = [&](const NoteData& a, const NoteData& b)
+            {
+                if (std::abs((a.raw + a.note) - (b.raw + b.note)) >= 0.1) return false;
+                const int64_t fa = framesOf(a.note), fb = framesOf(b.note);
+                return fa > 0 && fb > 0 && std::abs(fa - fb) * 20 <= std::max(fa, fb);   // within a twentieth: the same take, cut a little differently
+            };
+            size_t i = 0;
+            while (i < rd.notes.size())
+            {
+                size_t j = i + 1;
+                while (j < rd.notes.size() && rd.notes[j].note == rd.notes[j - 1].note + 1 && sameRecording(rd.notes[i], rd.notes[j])) ++j;
+                if (j - i == 2 || j - i == 3)
+                    for (size_t k = i; k < j; ++k) rd.notes[k].runStart = (int)i;
+                i = j;
+            }
+        }
         data.push_back(std::move(rd));
     }
 
@@ -19085,16 +19128,25 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
     //    thirds): their offsets are at least 3.1 semitones apart, so a residual
     //    within +-1.4 semitones identifies the footage even when the organ is
     //    tuned a semitone away from 440 Hz (Chorton, 415 Hz sets...).
+    // 0.9.216: the keys that borrow the pipe of the key below take no part (NoteData::leftOut) - four keys of a
+    // twelve-key pedal a semitone "flat" pulled the pedal's pitch down. The estimate is made twice when such
+    // keys exist: first without any of the keys that share a recording, to tell the pipe from its borrowers
+    // (the one that stands nearer to its own key), then without the borrowers alone.
+    double organ = 0.0;
+    bool farDiapason = false;
+    auto estimateOrgan = [&](bool announce)
+    {
+    farDiapason = false;
     std::vector<double> organResiduals;
     for (const auto& rd : data)
         if (rd.valid)
             for (const auto& n : rd.notes)
-                if (const auto* c = nearest(n.raw, true))
+                if (const auto* c = n.leftOut ? nullptr : nearest(n.raw, true))
                 {
                     const double r = n.raw - c->semitones;
                     if (std::abs(r) <= 1.4) organResiduals.push_back(r);
                 }
-    double organ = organResiduals.size() >= 5 ? median(organResiduals) : 0.0;
+    organ = organResiduals.size() >= 5 ? median(organResiduals) : 0.0;
     // 0.9.214 (the user's Palma, St. Agusti: the whole organ stands at 403 Hz = 1.5 semitones under 440, just
     // outside the window above - its pipes fell out of the estimate, and a tone 1.5 semitones under an 8' lies
     // nearer to the seventh's 9 1/7' than to 8': "Flautat 4 4/7'", "Octava 2 2/7'", "Nazart 1 3/5'"; his order:
@@ -19105,7 +19157,6 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
     // above can hold (1.35 semitones) is it used: the estimate is then the median around IT, and the retune
     // limit judges a pipe by its distance from the organ (farDiapason). Every organ nearer to 440 Hz is
     // analysed exactly as before.
-    bool farDiapason = false;
     {
         const double range = juce::jlimit(0.0, 12.0, (double)gDiapasonRange.load(std::memory_order_relaxed));
         if (range > 1.35)
@@ -19118,6 +19169,7 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 if (rd.valid)
                     for (const auto& n : rd.notes)
                     {
+                        if (n.leftOut) continue;
                         ++voters;
                         for (const int m : { 1, 3, 5 })
                         {
@@ -19152,7 +19204,7 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                     for (const auto& rd : data)
                         if (rd.valid)
                             for (const auto& n : rd.notes)
-                                if (const auto* c = nearest(n.raw - coarse, true))
+                                if (const auto* c = n.leftOut ? nullptr : nearest(n.raw - coarse, true))
                                 {
                                     const double r = n.raw - c->semitones;
                                     if (std::abs(r - coarse) <= 1.4) around.push_back(r);
@@ -19161,7 +19213,7 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                     {
                         organ = median(around);
                         farDiapason = true;
-                        CrashHandler::note("Tuning: the organ stands " + juce::String(organ, 2) + " semitones from 440 Hz (a1 = "
+                        if (announce) CrashHandler::note("Tuning: the organ stands " + juce::String(organ, 2) + " semitones from 440 Hz (a1 = "
                             + juce::String(440.0 * std::pow(2.0, organ / 12.0), 1) + " Hz, found within +-" + juce::String(range, 1)
                             + " semitones; " + juce::String((int)around.size()) + " of " + juce::String((int)voters) + " pipes agree) - its footages and its"
                               " faulty pipes are judged from there");
@@ -19169,6 +19221,63 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
                 }
             }
         }
+    }
+    };
+    {
+        bool anyShared = false;
+        for (auto& rd : data)
+            for (auto& n : rd.notes) { n.leftOut = n.runStart >= 0; anyShared = anyShared || n.leftOut; }
+        if (anyShared)
+        {
+            estimateOrgan(false);
+            for (auto& rd : data)
+            {
+                if (!rd.valid) continue;
+                // The pipe of a shared recording is the key that stands nearest to a footage; the others borrow
+                // it. Judged against the usual footages (a pipe may itself be far flat - Palma's Contres D by 146
+                // cents - and would land on a seventh), against all of them only in a rank that IS a seventh or
+                // a ninth by most of its other pipes.
+                size_t others = 0, unusualOthers = 0;
+                for (const auto& n : rd.notes)
+                    if (n.runStart < 0)
+                    {
+                        ++others;
+                        if (const auto* c = nearest(n.raw - organ, false); c != nullptr && !c->common) ++unusualOthers;
+                    }
+                const bool usualOnly = !(others > 0 && unusualOthers * 2 > others);
+                juce::StringArray told;
+                size_t i = 0;
+                while (i < rd.notes.size())
+                {
+                    if (rd.notes[i].runStart != (int)i) { ++i; continue; }
+                    size_t j = i;
+                    while (j < rd.notes.size() && rd.notes[j].runStart == (int)i) ++j;
+                    size_t pipe = i;
+                    double nearestDistance = 1.0e9;
+                    for (size_t k = i; k < j; ++k)
+                        if (const auto* c = nearest(rd.notes[k].raw - organ, usualOnly))
+                            if (const double distance = std::abs(rd.notes[k].raw - organ - c->semitones); distance < nearestDistance - 1.0e-6)
+                            { nearestDistance = distance; pipe = k; }
+                    for (size_t k = i; k < j; ++k)
+                        if (k != pipe)
+                        {
+                            rd.notes[k].repeats = (int)pipe;
+                            rd.notes[k].raw = rd.notes[pipe].raw;   // analysed as its pipe; trueRaw is what the file has
+                            rd.rank->repeatsKey[(size_t)rd.notes[k].note] = (int8_t)rd.notes[pipe].note;
+                            told.add(juce::String(rd.notes[k].note) + " (the pipe of " + juce::String(rd.notes[pipe].note) + ")");
+                        }
+                    i = j;
+                }
+                if (!told.isEmpty())
+                    CrashHandler::note("Tuning " + rd.rank->name + (rd.rank->perspective.isNotEmpty() ? " [" + rd.rank->perspective + "]" : juce::String())
+                        + ": " + juce::String(told.size()) + " key(s) the organ does not have - their files are the recording of a neighbouring key"
+                          " (a short octave); each plays that pipe at its own key's distance from it, is never replaced and takes no part in the"
+                          " organ's or the rank's pitch: " + told.joinIntoString(", "));
+            }
+            for (auto& rd : data)
+                for (auto& n : rd.notes) n.leftOut = n.repeats >= 0;
+        }
+        estimateOrgan(true);
     }
 
     // 2. Per rank: the footage (or break) offset of every note relative to the
@@ -19278,15 +19387,22 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             // not spoil the trend test: notes whose detune lies far from the rank's
             // typical detune (median +- 4 MADs, at least 6 cents) are left out of
             // the statistics; the fitted trend is applied to every note afterwards.
-            std::vector<double> absAll;
-            for (const double cents : residualCents) absAll.push_back(std::abs(cents));
-            const double medianAbs = median(absAll);
+            // 0.9.216: a key that borrows a neighbouring key's pipe is no pipe of its own - it takes no part here
+            // (Palma's pedal Contres: eight pipes, four borrowed keys; counted twice, its flat bass pipes passed
+            // for an undulation that shrinks towards the treble).
+            std::vector<double> absAll, absOwn;
+            for (size_t i = 0; i < rd.notes.size(); ++i)
+            {
+                absAll.push_back(std::abs(residualCents[i]));
+                if (rd.notes[i].repeats < 0) absOwn.push_back(absAll.back());
+            }
+            const double medianAbs = median(absOwn);
             std::vector<double> deviations;
-            for (const double a : absAll) deviations.push_back(std::abs(a - medianAbs));
+            for (const double a : absOwn) deviations.push_back(std::abs(a - medianAbs));
             const double window = juce::jmax(6.0, 4.0 * median(deviations));
             std::vector<char> typical(rd.notes.size(), 1);
             for (size_t i = 0; i < rd.notes.size(); ++i)
-                typical[i] = std::abs(absAll[i] - medianAbs) <= window ? 1 : 0;
+                typical[i] = rd.notes[i].repeats < 0 && std::abs(absAll[i] - medianAbs) <= window ? 1 : 0;
 
             int positive = 0, negative = 0;
             double sumAbs = 0.0, sumNote = 0.0, sumAbsNote = 0.0, sumNote2 = 0.0, sumAbs2 = 0.0, count = 0.0;
@@ -19376,7 +19492,9 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         // (a celeste's real mean pitch is the organ's, not its detuned one).
         std::vector<double> detrended(rd.notes.size());
         for (size_t i = 0; i < rd.notes.size(); ++i) detrended[i] = (residualCents[i] - trendCents[i]) / 100.0;
-        const double rankDiapason = organ + median(detrended);   // semitones off 440
+        std::vector<double> ownPipes;   // 0.9.216: without the keys that borrow a neighbouring key's pipe
+        for (size_t i = 0; i < rd.notes.size(); ++i) if (rd.notes[i].repeats < 0) ownPipes.push_back(detrended[i]);
+        const double rankDiapason = organ + median(ownPipes.empty() ? detrended : ownPipes);   // semitones off 440
         rank->measuredDiapasonHz = (float)(440.0 * std::pow(2.0, rankDiapason / 12.0));
         // Notes without pitch data get the rank's diapason shift; measured notes
         // go exactly to (key + offset) in equal temperament at a1 = 440 Hz.
@@ -19398,6 +19516,14 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             rank->rawTuningCents[(size_t)rd.notes[i].note] = (float)cents;
             if (std::abs(cents - base) > limit) rank->faultyPipes.set((size_t)rd.notes[i].note);
             rank->tuning440Cents[(size_t)rd.notes[i].note] = (float)(base + juce::jlimit(-limit, limit, cents - base));
+            // 0.9.216: a key that borrows a pipe was judged as that pipe just now (faulty with it, corrected with
+            // it); what the key itself needs is the keys' distance more, whatever the limit.
+            if (rd.notes[i].repeats >= 0)
+            {
+                const double more = (rd.notes[i].raw - rd.notes[i].trueRaw) * 100.0;
+                rank->rawTuningCents[(size_t)rd.notes[i].note] = (float)(cents + more);
+                rank->tuning440Cents[(size_t)rd.notes[i].note] += (float)more;
+            }
         }
         // Footage of the rank: the most common offset (mixtures with breaks
         // report their lowest, most frequent rank).
@@ -19542,7 +19668,16 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
             // C#, D#, F#, G# are the neighbouring naturals' files - a whole semitone off; Adlington's
             // third-low pipes lie beyond the retune limit and stay faulty = replaced).
             if (correctFrom > 0.0 && std::abs(deviation) > correctFrom && !rank->faultyPipes.test(note))
-            { rank->mistuneCents[note] = (float)-deviation; ++corrected; }
+            { rank->mistuneCents[note] = (float)-deviation; if (rd.notes[i].repeats < 0) ++corrected; }
+            // 0.9.216: a key that borrows a pipe was the pipe up to here; now what its own file has - the keys'
+            // distance under the pipe - and the correction that goes with the pipe's. No part in the temperament.
+            if (rd.notes[i].repeats >= 0)
+            {
+                const double more = (rd.notes[i].raw - rd.notes[i].trueRaw) * 100.0;
+                rank->rankDeviationCents[note] = (float)(deviation - more);
+                rank->mistuneCents[note] += (float)more;
+                continue;
+            }
             // A pipe far off (a wrong unity note, a pipe a third low - Adlington's
             // bottom B and C#) is a mistuned pipe, never the temperament (0.8.159).
             if (std::abs(deviation) > 50.0) continue;
@@ -19556,6 +19691,7 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         {
             const size_t pc = (size_t)(((rd.notes[i].note % 12) + 12) % 12), note = (size_t)rd.notes[i].note;
             const double deviation = (double)rank->rankDeviationCents[note];
+            if (rd.notes[i].repeats >= 0) { rank->scatterCents[note] = 0.0f; continue; }   // 0.9.216: a borrowed pipe has no scatter of its own
             rank->scatterCents[note] = count[pc] > 0.0 ? (float)(deviation - sum[pc] / count[pc]) : std::abs(deviation) > 50.0 ? (float)deviation : 0.0f;
         }
         int classes = 0;
@@ -19575,7 +19711,7 @@ void SamplerEngine::computeTuning440(const std::vector<Stop*>& ranksOfOrgan)
         {
             juce::String list;
             for (int note = 0; note < 128; ++note)
-                if (rank->mistuneCents[(size_t)note] != 0.0f)
+                if (rank->mistuneCents[(size_t)note] != 0.0f && rank->repeatsKey[(size_t)note] < 0)
                     list << (list.isEmpty() ? "" : ", ") << note << " (" << (rank->mistuneCents[(size_t)note] > 0 ? "+" : "") << juce::String(rank->mistuneCents[(size_t)note], 0) << " c)";
             CrashHandler::note("Tuning " + rank->name + " [" + rank->perspective + "]: " + juce::String(corrected) + " pipe(s) off the rank by more than "
                 + juce::String(correctFrom, 0) + " cents pulled to their keys without the 440 mode: " + list);
@@ -19624,6 +19760,11 @@ void SamplerEngine::setMistuneCorrectCents(float cents)
             const float deviation = rank->rankDeviationCents[(size_t)note];
             rank->mistuneCents[(size_t)note] = cents > 0.0f && std::abs(deviation) > cents && !rank->faultyPipes.test((size_t)note) ? -deviation : 0.0f;
         }
+        // 0.9.216: a key that plays the pipe of the key below goes with that pipe, the keys' distance higher.
+        for (int note = 0; note < 128; ++note)
+            if (const int from = rank->repeatsKey[(size_t)note]; from >= 0)
+                rank->mistuneCents[(size_t)note] = rank->mistuneCents[(size_t)from]
+                    + (rank->rankDeviationCents[(size_t)from] - rank->rankDeviationCents[(size_t)note]);
     };
     for (auto* stop : stops) { apply(stop); for (auto& rank : stop->ranks) apply(rank.get()); applyDetunePull(stop); }   // 0.9.210: a pipe pulled to its key has no scatter to scale
 }

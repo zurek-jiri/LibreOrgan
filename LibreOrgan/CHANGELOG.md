@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.216] - 2026-12-27
+
+### Added
+- **Keys the organ does not have are recognised** (a short octave: no C#, D#, F#, G# in the bass; the sample folders
+  give those keys the recording of the key below). Two or three neighbouring keys whose files hold the same
+  recording - the same pitch and the same length - are one pipe; the key that stands in its place is the pipe, the
+  others borrow it. A borrowing key is no mistuned pipe any more: it always plays its pipe a semitone higher (with
+  whatever correction the pipe itself gets, in both tuning modes), it is never replaced from a neighbour however far
+  its file lies from its key, and it takes no part in the pitch of the organ or of its stop - four such keys of a
+  twelve-key pedal had pulled Palma's pedal a quarter of a semitone low. The key's tooltip in the voicing says so.
+
 ## [0.9.215] - 2026-12-27
 
 ### Fixed

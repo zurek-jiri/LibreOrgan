@@ -2454,7 +2454,10 @@ static const char* const kManualText_part12 =
     "says so. Travels with the organ. An attack - the plain one or a velocity\n"
     "layer - plays as it is recorded; a release whose recorded pitch differs from\n"
     "the attack that sounded is always tuned to that attack, silently, whatever\n"
-    "this setting says.\n"
+    "this setting says. Keys the organ does not have (a short octave: the bass C#,\n"
+    "D#, F#, G# carry the recording of the key below) are recognised by\n"
+    "themselves and always play that pipe a semitone higher, whatever this and the\n"
+    "next setting say.\n"
     "\n"
     "### Replace pipes off by more than\n"
     "\n"
@@ -2623,11 +2626,11 @@ static const char* const kManualText_part12 =
     "stay.\n"
     "\n"
     "### Filled pipes cache folder\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "*Choose...* picks another folder (a big drive); the files are moved there.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "## 8.4 Console\n"
     "\n"
     "### Interface size\n"
@@ -2825,11 +2828,11 @@ static const char* const kManualText_part13 =
     "## 8.5 Folder name patterns (one per line)\n"
     "\n"
     "The three lists travel with the organ and belong to this computer as well:\n"
+    ;
+static const char* const kManualText_part14 =
     "every pattern you add is kept in `Patterns.json` beside the settings and\n"
     "merged into every organ you load; a pattern you remove is removed there too.\n"
     "The \"?\" of the pattern dialogs opens these chapters.\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "### One-shot stops (folder contains)\n"
     "\n"
@@ -3027,11 +3030,11 @@ static const char* const kManualText_part14 =
     "sag.\n"
     "\n"
     "---\n"
+    ;
+static const char* const kManualText_part15 =
     "\n"
     "## 8.7 Plug-ins (VST3)\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "### Plug-ins\n"
     "\n"
     "*Scan* looks for VST3 plug-ins (Audio Units too on macOS) in the system's\n"
@@ -3229,11 +3232,11 @@ static const char* const kManualText_part15 =
     "another's place by its last folder name alone - only by the same path below\n"
     "the root. What is found is taken silently and the root noted as a location;\n"
     "the list is `Locations.txt` (the folders, and the archives you chose - only\n"
+    ;
+static const char* const kManualText_part16 =
     "those are read, never another archive lying beside them).\n"
     "\n"
     "**You decide which storage wins.** `Locations.txt` has a marker line. Write\n"
-    ;
-static const char* const kManualText_part16 =
     "your own lines **above** it - folders and `.rar` archives, one per line: they\n"
     "are looked through from the top before anything else, and the first place\n"
     "that holds an organ's sample folders is the one it plays from (copy an organ\n"
@@ -3431,11 +3434,11 @@ static const char* const kManualText_part16 =
     "sample); *Full kernel from* on a processor without AVX2\n"
     "divides it by two to five; two-core laptops scatter by a third between runs\n"
     "(take the median of three); Aggregated WASAPI renders every route on its own\n"
+    ;
+static const char* const kManualText_part17 =
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
     "\n"
-    ;
-static const char* const kManualText_part17 =
     "What it cannot see: a dropout made after the program's buffer - the\n"
     "system's shared mixer with many streams on one endpoint, a USB card starved\n"
     "by the system, an endpoint's \"audio enhancements\" boosting every quiet stream\n"
@@ -3633,11 +3636,11 @@ static const char* const kManualText_part17 =
     "  temperament selected in *Temperaments*: the file's number in equal\n"
     "  temperament at a1 = 440 Hz, mutations pure above their key, a celeste with\n"
     "  its undulation - plus a tenth of a cent, because a smpl chunk whose fraction\n"
+    ;
+static const char* const kManualText_part18 =
     "  is exactly 0 is garbled by some programs. A file beyond *Replace pipes off\n"
     "  by more than* is left as it is and listed.\n"
     "- **Resampling.** Every file is resampled by its own shift and keeps its\n"
-    ;
-static const char* const kManualText_part18 =
     "  width and kind; a release takes the ratio of the attack of its name. An\n"
     "  over is repaired - the take and its releases lowered together - and listed.\n"
     "- **Loops** are not searched anew. Their points go along and their length is\n"

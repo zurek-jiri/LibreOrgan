@@ -601,6 +601,13 @@ struct Stop
     // The retune limit then judges a pipe by its distance from the organ's pitch, not from 440 Hz. 0 for every
     // organ the older analysis handled: nothing changes there.
     float diapasonBaseCents = 0.0f;
+    // 0.9.216: KEYS THE ORGAN DOES NOT HAVE. A short octave has no C#, D#, F#, G# in the bass; a sample set
+    // gives those keys the file of the key below (the same recording, the same pitch). repeatsKey[key] is the
+    // key whose pipe it is (-1: a pipe of its own). Such a key is no mistuned pipe: it is left out of the
+    // organ's and the rank's pitch, never replaced, and always plays its pipe a semitone (the keys' distance)
+    // higher - with whatever correction that pipe itself gets, in both tuning modes, whatever the two
+    // "pipes off by more than" settings say.
+    std::array<int8_t, 128> repeatsKey = [] { std::array<int8_t, 128> a; a.fill(-1); return a; }();
     // 0.9.10: how far every measured pipe lies from its OWN rank's tuning (the rank's diapason and
     // temperament, a celeste's trend removed), cents; and the correction played without "Equal at
     // 440 Hz" for a pipe off its rank by more than the threshold (St. Carlo's bass C#/D#/F#/G# are

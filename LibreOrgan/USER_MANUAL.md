@@ -2426,7 +2426,10 @@ with *Equal at 440 Hz* off (default 50 cents, 0 = never); the key's tooltip
 says so. Travels with the organ. An attack - the plain one or a velocity
 layer - plays as it is recorded; a release whose recorded pitch differs from
 the attack that sounded is always tuned to that attack, silently, whatever
-this setting says.
+this setting says. Keys the organ does not have (a short octave: the bass C#,
+D#, F#, G# carry the recording of the key below) are recognised by
+themselves and always play that pipe a semitone higher, whatever this and the
+next setting say.
 
 ### Replace pipes off by more than
 

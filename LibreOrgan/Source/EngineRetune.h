@@ -1547,7 +1547,9 @@ SamplerEngine::RetunePlan SamplerEngine::makeRetunePlan()
                     // file number + the rank's pure harmonic (what computeTuning440 brings the pipe to), then the
                     // undulation and the temperament of the key
                     r.target[(size_t)note] = sum / count + (double)rank->rawTuningCents[(size_t)note] / 100.0 + (double)r.extra[(size_t)note] / 100.0;
-                    if (std::abs((double)rank->rawTuningCents[(size_t)note] - (double)rank->diapasonBaseCents) > limit) r.faulty.set((size_t)note);   // 0.9.214: from the organ's pitch
+                    // 0.9.214: from the organ's pitch; 0.9.216: a key that plays the pipe of the key below is judged by that pipe
+                    const int judged = rank->repeatsKey[(size_t)note] >= 0 ? (int)rank->repeatsKey[(size_t)note] : note;
+                    if (std::abs((double)rank->rawTuningCents[(size_t)judged] - (double)rank->diapasonBaseCents) > limit) r.faulty.set((size_t)note);
                 }
                 for (const auto& sample : rank->samplesByNote[(size_t)note])
                     if (sample != nullptr)
