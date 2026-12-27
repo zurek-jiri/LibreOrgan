@@ -12,6 +12,20 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.219] - 2026-12-27
+
+### Fixed
+- **The pipe coupling pulled pipes out of the organ's temperament.** What the coupling shrinks is a pipe's own
+  detune - but the figure it took held the rank's temperament too. On an organ tuned unequally (St. Michel en
+  Thierache: every F 12 cents above equal temperament, every F sharp 12 below) a coupled pipe was pulled to equal
+  temperament while the pipes the coupling left alone stayed where the organ has them: two stops on one key up to 15
+  cents apart, chords out of tune (measured: Montre 8 + Bourdon 8 on the key F, +11 / +15 cents as recorded with the
+  coupling off, both at -3 with it on). The coupling, and the random detune's count of what a recording already
+  has, now take the pipe's distance from where its rank's tuning AND temperament put the key. Organs in equal
+  temperament are not affected.
+- A pipe pulled to its key (*Retune pipes off by more than*) goes where the rank's temperament puts that key, at the
+  organ's pitch - not to equal temperament.
+
 ## [0.9.218] - 2026-12-27
 
 ### Changed

@@ -9684,6 +9684,35 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   ~4944: device empty or != source -> skipped); his five keyboards come through five ports of one USB interface on
   channels 1-5, the Windows identifier holds the USB socket; PROPOSED to the user, not coded: an "(any device)" item
   (identifier "*") for a division's keyboard - and then for swell pedals and learned bindings.
+  v0.9.218 PUSHED AND TAGGED (commit 2632ce5; CI was still building when 0.9.219 followed).
+  0.9.219 (27 Dec 2026, his "strašně rozladěné ... z jeho wav ukázky, že pipe coupling naopak rozlaďovalo ... Je to
+  tak?" on issue #395; then "coupling mi zněl dobře!" - both true): THE COUPLING PULLED PIPES OUT OF THE ORGAN'S
+  TEMPERAMENT. The reporter's F3G3.wav (fetched through the transfer service's public API into a fresh temp folder;
+  %TEMP%\palma\lines_time.py <wav> <a1> <keys> = the lines near each harmonic per 1.5 s window): on one key two
+  voices 15 c apart, one at -2 c and one at +13 c against equal temperament at 392.5 Hz - while the files of the
+  stops stand 3-4 c apart at +11.5..+14.7 (%TEMP%\palma\smpl_keys.py). MEASURED IN THE PROGRAM (St. Michel, a copy
+  of the imported configuration with division 2's table cut to GO_montre + GO_burdon8 by craft_michel.py - the OTHER
+  divisions' tables must stay as they are: with them emptied the automatic rules loaded every folder under other
+  names; ORGAN_TEST_RECORD "2|77|100|6|<wav>|GO_|notune", ORGAN_TEST_RECORD_DELAY=10): coupling OFF -> +11 and +15 c
+  in 0.9.213 and 0.9.218 alike (as recorded); coupling ON -> both merge at -2 / -3 c in both versions. CAUSE
+  (startRank ~7893, in the code since 0.9.56): `recorded = rankDeviationCents + mistune + detunePull` is what the
+  coupling shrinks to 0-20 % - and rankDeviationCents HOLDS THE RANK'S TEMPERAMENT (the class mean; noted in 0.9.210,
+  which made scatterCents for "Pipe detune" and left the coupling as it was): a coupled pipe went to equal
+  temperament at its rank's pitch, the pipes the coupling leaves alone (one in ten, partners beyond 14 c, no
+  coupling situation) stayed in the organ's temperament. Inaudible on organs in (nearly) equal temperament - why it
+  sounded good to him. FIX: `recordedDetuneCents(stop, rank, note)` (anonymous namespace before
+  effectiveRandomCents) = 0 with tuneTo440 or a pulled pipe, else scatterCents + detunePullCents - used by the
+  coupling's `recorded` and by effectiveRandomCents' ceiling; a pulled pipe's mistuneCents += the class mean of its
+  rank (computeTuning440's scatter loop; setMistuneCorrectCents recomputes the class means from rankDeviationCents)
+  = pulled to where the rank's temperament puts the key, at the organ's pitch. AFTER: coupling ON -> the two stops
+  merge at +10 c. RULE: "the rank's tuning" always means its pitch AND its temperament - rankDeviationCents alone is
+  never the pipe's detune. NOT measured: the third stop through a coupler (his Positif Bourdon), chords, by ear,
+  temperament mode 2 with a selected temperament that differs from the recorded one. Hauptwerk "any input": I had
+  told the user Hauptwerk has it WITHOUT checking - taken back; never state what another program offers from memory.
+  PROPOSED to him, NOT coded: several keyboards per division (a list; MIDI hardware keyboard cards tick "plays" for
+  the same division on several keyboards, "Learn a further keyboard" on the grid; no "any device"); the MIDI model
+  stays ONE with several views (keyboards already: manualConfigs[d].deviceIdentifier / midiChannel written by
+  Divisions, the Editor, the grid's learn and setKeyboardPlays).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
