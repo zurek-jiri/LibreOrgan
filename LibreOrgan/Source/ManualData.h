@@ -2449,15 +2449,16 @@ static const char* const kManualText_part12 =
     "\n"
     "### Retune pipes off by more than\n"
     "\n"
-    "A pipe further off its own rank's tuning than this is pulled to its key even\n"
-    "with *Equal at 440 Hz* off (default 50 cents, 0 = never); the key's tooltip\n"
-    "says so. Travels with the organ. An attack - the plain one or a velocity\n"
+    "A pipe further off its own rank's tuning than this is pulled to its key, at\n"
+    "the pitch the organ stands at, even with *Equal at 440 Hz* off (default 50\n"
+    "cents, 0 = never); the key's tooltip says so. The organ has one pitch, found\n"
+    "from all its divisions together. Travels with the organ. An attack - the plain one or a velocity\n"
     "layer - plays as it is recorded; a release whose recorded pitch differs from\n"
     "the attack that sounded is always tuned to that attack, silently, whatever\n"
     "this setting says. Keys the organ does not have (a short octave: the bass C#,\n"
-    "D#, F#, G# carry the recording of the key below) are recognised by\n"
-    "themselves and always play that pipe a semitone higher, whatever this and the\n"
-    "next setting say.\n"
+    "D#, F#, G# carry the recording of a neighbouring key) are recognised by\n"
+    "themselves; they are retuned like any pipe off its key, and the program\n"
+    "raises the next setting by itself when they need more.\n"
     "\n"
     "### Replace pipes off by more than\n"
     "\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "*Remove them* deletes the files of ranks not loaded now; the loaded organ's\n"
     "stay.\n"
     "\n"
-    "### Filled pipes cache folder\n"
     ;
 static const char* const kManualText_part13 =
+    "### Filled pipes cache folder\n"
     "\n"
     "*Choose...* picks another folder (a big drive); the files are moved there.\n"
     "\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "\n"
     "## 8.5 Folder name patterns (one per line)\n"
     "\n"
-    "The three lists travel with the organ and belong to this computer as well:\n"
     ;
 static const char* const kManualText_part14 =
+    "The three lists travel with the organ and belong to this computer as well:\n"
     "every pattern you add is kept in `Patterns.json` beside the settings and\n"
     "merged into every organ you load; a pattern you remove is removed there too.\n"
     "The \"?\" of the pattern dialogs opens these chapters.\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "The other divisions fed from this wind: they receive half of this division's\n"
     "sag.\n"
     "\n"
-    "---\n"
     ;
 static const char* const kManualText_part15 =
+    "---\n"
     "\n"
     "## 8.7 Plug-ins (VST3)\n"
     "\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "(`<folder>\\HauptwerkSampleSetsAndComponents\\<root>`). A tree never takes\n"
     "another's place by its last folder name alone - only by the same path below\n"
     "the root. What is found is taken silently and the root noted as a location;\n"
-    "the list is `Locations.txt` (the folders, and the archives you chose - only\n"
     ;
 static const char* const kManualText_part16 =
+    "the list is `Locations.txt` (the folders, and the archives you chose - only\n"
     "those are read, never another archive lying beside them).\n"
     "\n"
     "**You decide which storage wins.** `Locations.txt` has a marker line. Write\n"
@@ -3433,9 +3434,9 @@ static const char* const kManualText_part16 =
     "has it, and the kernel still reads the unpacked pieces slower than a plain\n"
     "sample); *Full kernel from* on a processor without AVX2\n"
     "divides it by two to five; two-core laptops scatter by a third between runs\n"
-    "(take the median of three); Aggregated WASAPI renders every route on its own\n"
     ;
 static const char* const kManualText_part17 =
+    "(take the median of three); Aggregated WASAPI renders every route on its own\n"
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
     "\n"
@@ -3635,9 +3636,9 @@ static const char* const kManualText_part17 =
     "- **The target** of a file is what *Equal at 440 Hz* plays it at with the\n"
     "  temperament selected in *Temperaments*: the file's number in equal\n"
     "  temperament at a1 = 440 Hz, mutations pure above their key, a celeste with\n"
-    "  its undulation - plus a tenth of a cent, because a smpl chunk whose fraction\n"
     ;
 static const char* const kManualText_part18 =
+    "  its undulation - plus a tenth of a cent, because a smpl chunk whose fraction\n"
     "  is exactly 0 is garbled by some programs. A file beyond *Replace pipes off\n"
     "  by more than* is left as it is and listed.\n"
     "- **Resampling.** Every file is resampled by its own shift and keeps its\n"

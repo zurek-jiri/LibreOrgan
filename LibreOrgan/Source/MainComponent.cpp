@@ -36174,6 +36174,22 @@ void MainComponent::timerCallback()
     }
    #endif
     watchMemoryAfterLoad();
+    // 0.9.218: "Replace pipes off by more than" raised by the program for the loaded organ (keys the organ does
+    // not have - a short octave - lie further from their keys than the limit allowed): the setting follows, so
+    // the Editor shows it and a save keeps it; said once in the Messages.
+    {
+        juce::String why;
+        const float raised = engine.takeRaisedRetuneLimit(why);
+        if (raised > 0.0f)
+        {
+            const float before = retuneLimitCents;
+            retuneLimitCents = raised;
+            noteMessage("Replace pipes off by more than", "Raised from " + juce::String(juce::roundToInt(before)) + " to "
+                + juce::String(juce::roundToInt(raised)) + " cents by the program: this organ has keys without a pipe of their own (a short octave) -"
+                  " their files are the recording of a neighbouring key and must be retuned further than the limit allowed (" + why + ").");
+            refreshConfigurationEditor();
+        }
+    }
     // 0.9.123 (the user: quietly, a line in the Messages): the copies of filled pipes
     // the memory did not let be built - said once per stop and load, no box. Those
     // pipes play from the plain sample of their neighbour until the copies fit.

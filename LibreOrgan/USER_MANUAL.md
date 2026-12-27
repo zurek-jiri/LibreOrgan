@@ -2421,15 +2421,16 @@ analysed again at once. Travels with the organ.
 
 ### Retune pipes off by more than
 
-A pipe further off its own rank's tuning than this is pulled to its key even
-with *Equal at 440 Hz* off (default 50 cents, 0 = never); the key's tooltip
-says so. Travels with the organ. An attack - the plain one or a velocity
+A pipe further off its own rank's tuning than this is pulled to its key, at
+the pitch the organ stands at, even with *Equal at 440 Hz* off (default 50
+cents, 0 = never); the key's tooltip says so. The organ has one pitch, found
+from all its divisions together. Travels with the organ. An attack - the plain one or a velocity
 layer - plays as it is recorded; a release whose recorded pitch differs from
 the attack that sounded is always tuned to that attack, silently, whatever
 this setting says. Keys the organ does not have (a short octave: the bass C#,
-D#, F#, G# carry the recording of the key below) are recognised by
-themselves and always play that pipe a semitone higher, whatever this and the
-next setting say.
+D#, F#, G# carry the recording of a neighbouring key) are recognised by
+themselves; they are retuned like any pipe off its key, and the program
+raises the next setting by itself when they need more.
 
 ### Replace pipes off by more than
 

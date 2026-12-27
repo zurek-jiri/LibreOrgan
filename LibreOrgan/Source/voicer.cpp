@@ -1123,8 +1123,8 @@ StopRow::StopRow(Stop* stop, SamplerEngine& engine, int noteMin, int noteMax, in
                             if (const int from = rank->repeatsKey[(size_t)pipe]; from >= 0)
                             {
                                 tip << ". The organ has no pipe for this key (a short octave): the file is the recording of key "
-                                    << juce::String(from) << ", played " << juce::String(std::abs(pipe - from) * 100) << " cents "
-                                    << (pipe > from ? "higher" : "lower") << " here, always";
+                                    << juce::String(from) << ", retuned by " << (c > 0 ? "+" : "") << juce::String(c, 0)
+                                    << " cents to this key (\"Retune pipes off by more than\", Configuration Editor)";
                                 break;
                             }
                             tip << ". Corrected by " << (c > 0 ? "+" : "") << juce::String(c, 0) << " cents: the file sounds "

@@ -9647,6 +9647,43 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   2"), Bourdon -12 (was -10); at 0.00 identical to 0.9.216 (Bourdon -12, Flute 7); Adlington, Rural, the Palma pedal
   copy: every tuning line identical; kerneltest 0. KNOWN: numbering off by another interval than octaves on an
   organ far from 440 (Flute8 at -1.52: "transposed by 9", true 7) cannot be told from the pitch - as before.
+  0.9.218 (27 Dec 2026, his "kurva, proč neuděláš všecko? ... platím tě ... 'bez vaší odpovědi jsem je nedělal'. Co
+  tedy?" - LESSON: when he answers ONE of several open proposals with "ano, udělej", the others he had asked "Návrh?"
+  for are wanted too; ask in the SAME breath only what truly needs his choice, and build the rest): the five points
+  of the note above, all in. (1) ONE PITCH: `computeTuning440(ranks, scope)` - 0 a part of the loaded organ (takes
+  gOrganPitch / gOrganPitchFar when gOrganPitchKnown), 1 the whole organ (estimates, stores), 2 a folder tree while
+  it loads (estimates for now, the pitch-dependent log lines are left to the whole pass), 3 the whole organ, quiet;
+  `SamplerEngine::analyseWholeOrgan()` (control lock held: quiet pass -> the limit -> the pass that speaks ->
+  refillStopPipes(stop, false) + copiesIncomplete for stops whose faulty pipes changed -> celeste tables of stops
+  whose detected beats changed, unless set by hand) called at the END OF commitPendingDivisions and by
+  setDiapasonRange (it was division by division). (2) PULL TARGET: `Stop::diapasonOffsetCents` = (rank's own middle -
+  organ) x 100 (copied in the adopt lambda); mistuneCents = -(rankDeviationCents + diapasonOffsetCents) in
+  computeTuning440 and setMistuneCorrectCents = the key at the ORGAN's pitch (a celeste's trend kept); WHICH pipe is
+  off is still judged against its rank. (3) the borrowed keys (repeatsKey) have NO playing rule of their own any
+  more: left out of the organ's estimate, the celeste statistics, the rank's middle and the temperament, their
+  FOOTAGE is their pipe's (`borrowersFollow()` after every step that sets offsets - without it four borrowed keys of
+  the twelve-key Contres lay nearer to a seventh and outvoted the pipes: "-14st x9", found by the first run), and
+  the two "pipes off by more than" settings do the rest. (4) `retuneLimitRaisedTo` / `takeRaisedRetuneLimit(why)`:
+  analyseWholeOrgan raises retuneLimitCents (+ gRetuneLimitCents) to ceil((farthest borrowed key + 10) / 10) x 10
+  when it is below; MainComponent's 1 s timer takes it into its `retuneLimitCents` member (Editor shows it, a save
+  keeps it; NOT marked dirty), noteMessage "Replace pipes off by more than". A LATENT BUG FOUND BY THE TEST AND FIXED:
+  every later look at a rank reset `lowestFootageSemitones` to the plain footage (the sounding-harmonic block ran
+  once, `soundingMeasured`) - with the whole pass ALWAYS following, Palma's Contrabaixons read 16' instead of 8':
+  `Stop::soundingOffsetsKey` (hash of notes + rounded offsets; adopt lambda) - same footages = the result kept and
+  the caption's footage put back from soundingHarmonic, other footages = measured again. RUN: pedal copy alone:
+  "raised from 200 to 270 ... key 39 lies 257 cents", Contres pulled 36 +77.5, 37 +177, 38 +157, 39 +257, 42 / 44
+  +127, rendered C 30.17 Hz, D 33.87, F# 42.68, G# 47.73 (the organ's pitch there 405.8); REAL PALMA IMPORT: "the
+  organ stands -1.52 (403.1 Hz), 1325 of 1326 pipes", limit 200 -> 260 (settings_after "retuneLimitCents": 260),
+  Stop List = 0.9.216's (Contrabaixons 8', Contres 16'); ST. MICHEL EN THIERACHE SURROUND imported (issue #395,
+  phjo33 on 0.9.213 "horribly out of tune" = Palma's fault: his log reads a1 448 Hz, Montre "9 1/7'"): "-1.98
+  semitones (392.5 Hz), 2754 of 2754 pipes", every footage right; sept_test, Siebenquart copy, Adlington, Rural:
+  tuning lines identical to 0.9.216; kerneltest 0. NOT run: by ear, a reload (adopted ranks through the whole
+  pass), setDiapasonRange / the two sliders moved with an organ loaded, a merge, Linux / macOS. KNOWN / told him: a
+  pulled reed pipe goes to the organ's 403 Hz while its rank stands at 405. ISSUE #394 (pasztor63, "an option to
+  select all devices (any input)" in Divisions): a division plays only from the ONE input it was set to (routing
+  ~4944: device empty or != source -> skipped); his five keyboards come through five ports of one USB interface on
+  channels 1-5, the Windows identifier holds the USB socket; PROPOSED to the user, not coded: an "(any device)" item
+  (identifier "*") for a division's keyboard - and then for swell pedals and learned bindings.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

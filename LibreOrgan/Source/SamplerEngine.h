@@ -602,12 +602,15 @@ struct Stop
     // organ the older analysis handled: nothing changes there.
     float diapasonBaseCents = 0.0f;
     // 0.9.216: KEYS THE ORGAN DOES NOT HAVE. A short octave has no C#, D#, F#, G# in the bass; a sample set
-    // gives those keys the file of the key below (the same recording, the same pitch). repeatsKey[key] is the
-    // key whose pipe it is (-1: a pipe of its own). Such a key is no mistuned pipe: it is left out of the
-    // organ's and the rank's pitch, never replaced, and always plays its pipe a semitone (the keys' distance)
-    // higher - with whatever correction that pipe itself gets, in both tuning modes, whatever the two
-    // "pipes off by more than" settings say.
+    // gives those keys the file of a neighbouring key (the same recording, the same pitch). repeatsKey[key] is
+    // the key whose pipe it is (-1: a pipe of its own). Such a key takes no part in the organ's or the rank's
+    // pitch. 0.9.218 (the user: no exceptions): it is retuned like any pipe off its key - by the two "pipes off
+    // by more than" settings -, and the program raises "Replace pipes off by more than" itself to what the
+    // farthest such key needs, so that none of them is replaced.
     std::array<int8_t, 128> repeatsKey = [] { std::array<int8_t, 128> a; a.fill(-1); return a; }();
+    // 0.9.218: how far the middle of this rank's own pipes stands from the pitch of the organ (cents). A pipe
+    // off its rank is pulled to its key at the ORGAN's pitch: mistuneCents = -(rankDeviationCents + this).
+    float diapasonOffsetCents = 0.0f;
     // 0.9.10: how far every measured pipe lies from its OWN rank's tuning (the rank's diapason and
     // temperament, a celeste's trend removed), cents; and the correction played without "Equal at
     // 440 Hz" for a pipe off its rank by more than the threshold (St. Carlo's bass C#/D#/F#/G# are
@@ -762,6 +765,7 @@ struct Stop
     int lowestFootageSemitones = 0;   // offset of that harmonic above the key (the name shows it)
     int soundingHarmonic = 1;         // harmonic number in the lowest segment (1 = the fundamental sounds)
     bool soundingMeasured = false;    // measured once per rank (the samples do not change)
+    uint32_t soundingOffsetsKey = 0;  // 0.9.218: ... for the footages it was measured with (others: measured again)
     juce::String footageSounding;     // "8' (2 2/3')", with breaks "C 2' (1 1/3') | c1 4'" (empty without pitch data)
     std::array<float, 16> lowestNoteHarmonicDb{};   // harmonics 1..16 of the lowest pipe, dB below the strongest (self-test)
     float lowestNoteResidualDb = 0.0f;              // spectrum between the harmonics vs. the harmonics, dB (noise, aliasing)
@@ -1170,6 +1174,10 @@ public:
     // from its neighbours; within it the pipe is retuned (a1 = 440 Hz, temperament).
     void setRetuneLimitCents(float cents);
     float getRetuneLimitCents() const noexcept { return retuneLimitCents.load(std::memory_order_relaxed); }
+    // 0.9.218: the limit the program raised by itself for the loaded organ (keys that borrow a neighbouring
+    // key's pipe lie further from their keys than the limit allowed) - 0 when nothing was raised since the last
+    // call; `why` names the stop and key that needed the most.
+    float takeRaisedRetuneLimit(juce::String& why);
     // 0.9.214 (the user: "Varhany mohou mít mnohem větší rozptyl diapasonu od 440 Hz ... +-12 pt, default +-2"):
     // how far from 440 Hz (semitones, 0..12) the analysis looks for the pitch the organ stands at. The loaded
     // organ is analysed again, division by division.
@@ -2180,6 +2188,8 @@ private:
     std::atomic<float> toneStartHz{ 1800.0f };   // per-key tone shelf: start of the transition band
     std::atomic<float> sincKernelFromHz{ defaultSincKernelFromHz() };   // the sinc playback kernel from this sounding fundamental up (0.8.164; the default by CPU, 0.8.218)
     std::atomic<float> retuneLimitCents{ 200.0f };    // a pipe further off its key than this is faulty: off, filled from the neighbours (0.8.165)
+    std::atomic<float> retuneLimitRaisedTo{ 0.0f };   // 0.9.218: see takeRaisedRetuneLimit
+    juce::String retuneLimitRaisedWhy;                // written with the control lock held, read with it
     std::atomic<float> diapasonRangeSemitones{ 2.0f };   // 0.9.214: the organ's pitch is looked for this far from 440 Hz
     std::atomic<float> mistuneCorrectCents{ 50.0f };  // a pipe off its rank by more than this is pulled to its key without the 440 mode (0.9.10; 0 = never)
     std::atomic<float> couplingLeftPercent{ 20.0f };  // 0.9.56: the share of a pipe's detune the coupling leaves (a random share 0..this)
@@ -2277,7 +2287,12 @@ private:
     static SmplInfo parseSmpl(const juce::File& file, std::shared_ptr<juce::MemoryBlock> data = nullptr);   // data: the file's bytes out of an archive (0.8.157)
     // Fills tuning440Cents / measuredDiapasonHz of every rank of one organ
     // (all ranks loaded from the same folder share one diapason).
-    static void computeTuning440(const std::vector<Stop*>& ranksOfOrgan);
+    // scope: 0 a part of the loaded organ (takes the organ's known pitch), 1 the whole organ, 2 a folder tree while it loads
+    static void computeTuning440(const std::vector<Stop*>& ranksOfOrgan, int scope = 0);
+    // 0.9.218: every stop of the organ analysed together - ONE pitch for all divisions -, "Replace pipes off by
+    // more than" raised when the keys that borrow a neighbour's pipe need more, the fills and celeste tables of
+    // the stops whose verdicts changed made anew. Control lock held. Returns the stops whose fills changed.
+    std::vector<Stop*> analyseWholeOrgan();
     static void computeUndulationTable(Stop* rank, float beatsAtA1, float ratio);
     // Fill maps of a stop and its ranks for the pipes its routes need (the compass
     // of its division and of every transmission, shifted). Call with controlLock held.

@@ -12,6 +12,20 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.218] - 2026-12-27
+
+### Changed
+- **The organ has one pitch.** The pitch an organ stands at was found for every folder tree by itself (the pedal of
+  Palma 405.8 Hz beside the manuals' 403). It is now found once, from every division together, when the load ends,
+  and every later look at a part of the organ uses it.
+- **A pipe off its rank is pulled to its key at the pitch of the organ**, no longer to the middle of its own rank - a
+  rank with several bad pipes has that middle in the wrong place (Palma's pedal Contres: 15 cents under the
+  manuals). Which pipe is off is judged against its own rank as before (*Retune pipes off by more than*).
+- **Keys the organ does not have follow the ordinary rules** (0.9.216 gave them a rule of their own: "always,
+  whatever the settings say"). They are retuned like any pipe off its key. So that none of them is replaced,
+  the program raises *Replace pipes off by more than* by itself to what the farthest of them needs (Palma: from 200
+  to 260 cents); the setting shows the new value, a save keeps it, the Messages say so. The program never lowers it.
+
 ## [0.9.217] - 2026-12-27
 
 ### Fixed
