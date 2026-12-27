@@ -1084,9 +1084,9 @@ the *Audio routing...* button at the bottom opens it.
 ### The swell
 
 The swell bar in the division header shows the shutters: drag it, or move the
-learned swell pedal. Right-click it: *Start MIDI Learn* (move the pedal through
-its whole range, then *Finish MIDI Learn*; a further pedal: *MIDI Learn one
-more pedal...*), *Clear MIDI assignment*, *Swell settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the
+learned swell pedal. Right-click it: *Start MIDI Learn* (move the pedal fully
+both ways and let it rest; a further pedal: *MIDI Learn one more pedal...*),
+*Clear MIDI assignment*, *Swell settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the
 division's section of the Editor, or the right-click menu), and [Swell: harmonic filter](#swell-harmonic-filter) for every
 division (the box also dulls the tone). The shutters follow the pedal with the
 inertia set, so a sudden stroke arrives smoothly.

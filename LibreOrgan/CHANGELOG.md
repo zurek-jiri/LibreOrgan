@@ -12,6 +12,17 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.221] - 2026-12-27
+
+### Changed
+- **One place for everything that was learned.** The MIDI learns of earlier versions - the bindings of the settings and
+  the divisions' own swell pedals - become switches and controllers of MIDI hardware by themselves (the cards *Learned
+  on the console* of the MIDI input each came from), with what they had: each press flips, inverse, the ends of the
+  travel, the LED. They work as before. A learn whose MIDI input is not there now is taken over when it is; a
+  Launchpad's pads stay as they are (their colours).
+- Every swell pedal is learned the same way: *Start MIDI Learn*, move the pedal fully both ways and let it rest.
+- GLOBAL RESET with *MIDI learn* removes what was learned on the console from MIDI hardware too.
+
 ## [0.9.220] - 2026-12-27
 
 ### Added

@@ -9754,6 +9754,30 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   mouse / real hardware, the submenus themselves (a popup of a background process dismisses itself), Inverse / ends of a
   hardware controller from the console's menu, removal kinds 2 and 3, "Any device" on a switch card, the canvas menus,
   Linux / macOS. KNOWN: the Divisions dialog's left column has 60 px of free room where the channel box was.
+  0.9.221 (27 Dec 2026, his word on 0.9.220's "older bindings stay where they are": "to se mi nelíbí. Nevadí, že pedál
+  žaluzie reaguje později ... co nejmíň různých výjimek. Ale neudělej regres"): ONE STORE. `MidiPanelHost::
+  convertOlderLearns()` (once a second from tick while anything is left; not during a learn): the divisions' own swell
+  pedals (ManualConfig expression*; cleared after) and every binding of `midiButtonBindings` become controllers / switches
+  of the device of their MIDI input, cards "Learned on the console": a swell = Value "swell" with low / high = the learned
+  minimum / maximum (when >= 4 apart) and inverse; a continuous binding = Value by purposeFor(target) with inverse and ends,
+  NO "out"; a switch = Position role "target:<target>" (the legacy "stop:<name>" kept as it is; sourcesOf knows it),
+  momentary = toggleBehaviour, out = its message unless midiLearnLeds == 2 (then a device MADE for it gets no MIDI out
+  either). LEFT AS THEY ARE (still lines of the lists, still working the old way): an input that is not there now (taken
+  over when it comes), a Launchpad's pads (launchpadKindOf: their colours), a program change, a note that is a live key of
+  a keyboard, a message that a switch / controller of that input has already - unless that one operates the very same thing
+  (a configuration of this computer brought the binding back): then the binding is just dropped. keepForUndo before the
+  first change, one log line + one Messages note. positionInput, "target:" role: a cc / NRPN acts only when it CROSSES its
+  middle (`Position::lastPressed`) - a swept knob was sixty presses; notes as before. showSwellLearnMenu: every pedal is
+  learned by beginFurtherSwellLearn ("Finish MIDI Learn" only while an old learn runs); GLOBAL RESET with MIDI learn calls
+  `forgetLearnedOnConsole()`. Test: %TEMP%\midi0220\run.ps1 -Patch %TEMP%\midi0220\patch_old.ps1 (test_0127b.ps1 got
+  -Patch = a script that changes $s before the settings are written): 4 older learns from "test:KbA" taken over the second
+  the fake input came, the stop / the flipping tremulant / the inverse pitch slider with ends 10-100 / the swell 20-110
+  (cc 65 -> 50 %) work, a sweep 80-96-112 = one press, settings_after without bindings and with expressionController -1;
+  new learns beside them. NOT run: his real settings (the first start of 0.9.221 converts HIS bindings - the log line
+  names them; Undo in MIDI hardware and the daily settings copy are the way back), GLOBAL RESET's new call, a binding
+  brought back by a configuration, LEDs off, Linux / macOS. KNOWN, told him: a device made for a converted switch gets
+  what every device of MIDI hardware gets (status messages, the clearing of displays) besides the LED; the keyboards of the
+  divisions still live in the settings (manualKeyboards) with their cards and per-organ ticks in MidiPanels.json.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

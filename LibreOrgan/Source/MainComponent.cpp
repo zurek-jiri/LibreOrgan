@@ -37228,8 +37228,9 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
     int active = lines.empty() ? -1 : 0;
     for (int i = 1; i < (int) lines.size(); ++i) if (lines[(size_t) i].movedMs > lines[(size_t) active].movedMs) active = i;
     juce::PopupMenu menu;
+    // 0.9.221: every pedal is learned the same way - move it; it becomes a controller of MIDI hardware
     menu.addItem(1, learningThis ? "Restart MIDI Learn" : lines.empty() ? "Start MIDI Learn" : "MIDI Learn one more pedal...");
-    menu.addItem(2, "Finish MIDI Learn", learningThis);
+    if (learningThis) menu.addItem(2, "Finish MIDI Learn");
     menu.addSeparator();
     menu.addItem(6, "Inverse MIDI value (the pedal sends its highest value when closed)"
                     + (lines.size() > 1 ? " - " + lines[(size_t) active].text.upToFirstOccurrenceOf("  (", false, false) : juce::String()),
@@ -37277,7 +37278,7 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
         }
         if (result == 4) { showFeatureSettings(manualIndex, "swell"); return; }
         auto& config = manualConfigs[(size_t)manualIndex];
-        if (result == 1 && !learningThis && !lines.empty()) { beginFurtherSwellLearn(manualIndex); return; }
+        if (result == 1 && !learningThis) { beginFurtherSwellLearn(manualIndex); return; }
         if (result == 1)
         {
             config.expressionController = -1;
@@ -37339,7 +37340,7 @@ void MainComponent::beginFurtherSwellLearn(int division)
 {
     if (midiPanel == nullptr || division < 0 || division >= SamplerEngine::maxManuals) return;
     if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(0);
-    auto* learn = new juce::AlertWindow("Swell MIDI Learn", "Move the further swell pedal of " + MidiPanel::divisionNumeral(division) + ".",
+    auto* learn = new juce::AlertWindow("Swell MIDI Learn", "Move the swell pedal of " + MidiPanel::divisionNumeral(division) + ".",
         juce::MessageBoxIconType::NoIcon, this);
     learn->addButton("Cancel Learn", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     midiLearnWindow = learn;
@@ -38171,13 +38172,15 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     {
         const juce::ScopedLock lock(midiButtonBindingLock);
         if (clearMidiLearn)
-            midiButtonBindings.clear();
+            midiButtonBindings.clear();   // (what was learned into MIDI hardware goes right after this lock: forgetLearnedOnConsole)
         else
             for (auto& entry : midiButtonBindings) entry.second.lastOn = false;
         pendingButtonLearnTarget.clear();
         pendingButtonLearnToggle = false;
         pendingButtonLearnContinuous = false;
     }
+    // 0.9.221: the MIDI learns live in MIDI hardware (the cards "Learned on the console") - they go with the same option
+    if (clearMidiLearn && midiPanel != nullptr) midiPanel->forgetLearnedOnConsole();
 
     // Stop controls and every voicing parameter.  Ranks themselves default
     // to enabled, while the logical stop and all transmissions default off.

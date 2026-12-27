@@ -270,6 +270,7 @@ struct Position
     // order of the whole console finds its switches by it when switches come, go or change their card
     static int freshUid() { static int last = 0; return ++last; }
     int uid = freshUid();
+    int lastPressed = -1;             // 0.9.221 (running): what a controller-operated switch said last (-1 nothing yet, 0 off, 1 on)
     // 0.9.192: "gap" = a free place of a card (no switch stands there: nothing is sent or taken); "target:<MIDI target>"
     // = a switch learned by a right click on the console - it is that thing in every organ that has it
     bool isFree() const { return role.startsWith("free:"); }
@@ -1639,6 +1640,7 @@ public:
         {
             secondStartMs = now;
             for (auto& panel : panels) std::fill(panel.flips.begin(), panel.flips.end(), 0);
+            convertOlderLearns();   // 0.9.221: what earlier versions learned becomes hardware of this window
         }
         sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
         noteChanges();
@@ -3100,6 +3102,14 @@ public:
         }
         buildItems();
         const auto key = itemKeyOfTarget(target);
+        // a stop learned by a version that named no division ("stop:<name>") is that stop too
+        juce::String legacy;
+        if (target.startsWith("stop:"))
+        {
+            const auto rest = target.fromFirstOccurrenceOf(":", false, false);
+            const auto head = rest.upToFirstOccurrenceOf(":", false, false);
+            if (rest.contains(":") && head.isNotEmpty() && head.containsOnly("0123456789")) legacy = "stop:" + rest.fromFirstOccurrenceOf(":", false, false);
+        }
         for (int p = 0; p < (int) panels.size(); ++p)
         {
             const auto& panel = panels[(size_t) p];
@@ -3107,7 +3117,7 @@ public:
             {
                 const auto& position = panel.positions[(size_t) i];
                 if (position.isGap()) continue;
-                if (position.role == target || position.role == "target:" + target) list.push_back({ 1, p, i, -1, switchName(panel, i) });
+                if (position.role == target || position.role == "target:" + target || (legacy.isNotEmpty() && position.role == "target:" + legacy)) list.push_back({ 1, p, i, -1, switchName(panel, i) });
                 else if (position.also.contains(target)) list.push_back({ 2, p, i, -1, switchName(panel, i) });
                 else if (key.isNotEmpty() && position.isFree() && i < (int) panel.content.size() && panel.content[(size_t) i] == key) list.push_back({ 3, p, i, -1, switchName(panel, i) });
             }
@@ -3212,6 +3222,194 @@ public:
         told = "It is a controller of MIDI hardware now (" + m.text() + ", " + panels[(size_t) p].name + ").";
         CrashHandler::note("MIDI learn on the console: " + target + " -> a new controller of \"" + panels[(size_t) p].name + "\", card \"Learned on the console\" (" + m.text() + ")");
         return true;
+    }
+
+    // 0.9.221 ONE STORE (the user: "co nejmíň různých výjimek"): what was learned by a right click before - the
+    // bindings of the settings and the divisions' own swell pedals - becomes switches and controllers of MIDI hardware
+    // (the cards "Learned on the console" of the MIDI input each came from), with what it had: each press flips,
+    // inverse, the ends of its travel, its LED. Once a second while something of it is left; a thing whose MIDI input
+    // is not there now waits for it. Left as they are, so that nothing changes for them: a Launchpad's pads (their
+    // colours go another way) and a message that a switch or controller of that input has already.
+    void convertOlderLearns()
+    {
+        if (!owner.applicationReady.load() || owner.listeningExpressionManual.load() >= 0 || owner.listeningManual.load() >= 0
+            || anyLearning.load() || olderLearnsBusy) return;
+        struct Old { juce::String target; MainComponent::MidiButtonBinding binding; };
+        std::vector<Old> olds;
+        {
+            const juce::ScopedLock lock(owner.midiButtonBindingLock);
+            if (owner.pendingButtonLearnTarget.isNotEmpty()) return;
+            for (auto& entry : owner.midiButtonBindings) if (!entry.second.learningEnds) olds.push_back({ juce::String(entry.first), entry.second });
+        }
+        bool anySwell = false;
+        for (int d = 0; d < SamplerEngine::maxManuals; ++d) anySwell = anySwell || owner.manualConfigs[(size_t) d].expressionController >= 0;
+        if (olds.empty() && !anySwell) return;
+        olderLearnsBusy = true;
+        juce::StringArray done;
+        // the card "Learned on the console" of a device: of switches (made when there is none) ...
+        auto switchesCard = [](Panel& panel)
+        {
+            for (int g = 0; g < (int) panel.groups.size(); ++g) if (panel.groups[(size_t) g].role == "own" && panel.groups[(size_t) g].name == "Learned on the console") return g;
+            if (panel.groups.size() == 1 && panel.positions.empty() && panel.groups[0].x < 0) { panel.groups[0].name = "Learned on the console"; panel.groups[0].role = "own"; return 0; }
+            MidiPanel::Group card;
+            card.name = "Learned on the console"; card.role = "own";
+            panel.groups.push_back(card);
+            return (int) panel.groups.size() - 1;
+        };
+        // ... and of controllers
+        auto valuesCard = [](Panel& panel)
+        {
+            for (int g = 0; g < (int) panel.valueGroups.size(); ++g) if (panel.valueGroups[(size_t) g].name == "Learned on the console") return g;
+            MidiPanel::ValueGroup card;
+            card.name = "Learned on the console";
+            panel.valueGroups.push_back(card);
+            return (int) panel.valueGroups.size() - 1;
+        };
+        auto taken = [](const Panel& panel, const Msg& m)
+        {
+            for (auto& q : panel.positions) if (q.in == m) return true;
+            for (auto& v : panel.values) if (v.in == m) return true;
+            return false;
+        };
+        // the device of a MIDI input for one more thing (-1: the message is a switch or controller of it already);
+        // before the first change what is described now is kept for "Undo"
+        bool kept = false, settingsChanged = false;
+        auto deviceFor = [this, &taken, &kept](const juce::String& identifier, const Msg& m)
+        {
+            const int there = deviceOfInput(identifier, false);
+            if (there >= 0 && taken(panels[(size_t) there], m)) return -1;
+            if (!kept) { keepForUndo("the MIDI learns of earlier versions"); kept = true; }
+            if (there >= 0) return there;
+            const int made = deviceOfInput(identifier, true);
+            // the LEDs of learned buttons were switched off: nothing was sent to that device, nothing is sent now
+            if (made >= 0 && owner.midiLearnLeds == 2) panels[(size_t) made].outName.clear();
+            return made;
+        };
+        // the message is a switch or controller of that input already AND it operates this very thing (a configuration
+        // of this computer brought the older learn back after it was taken over): the older one is the same learn
+        auto sameLearnThere = [this](const juce::String& identifier, const Msg& m, const juce::String& target)
+        {
+            const int there = deviceOfInput(identifier, false);
+            if (there < 0) return false;
+            for (auto& q : panels[(size_t) there].positions)
+                if (q.in == m && (q.role == target || q.role == "target:" + target || q.also.contains(target))) return true;
+            for (auto& v : panels[(size_t) there].values)
+            {
+                if (!(v.in == m)) continue;
+                if (purposeIs(v.item, v.division, v.target, target)) return true;
+                for (auto& also : v.also) if (purposeIs(also.item, also.division, also.target, target)) return true;
+            }
+            return false;
+        };
+        auto clearSwell = [](MainComponent::ManualConfig& config)
+        {
+            config.expressionDeviceIdentifier.clear();
+            config.expressionChannel = 1; config.expressionController = -1;
+            config.expressionMinimum = 127; config.expressionMaximum = 0; config.expressionInverted = false;
+        };
+        // the divisions' own swell pedals first (they went before the bindings)
+        for (int d = 0; d < SamplerEngine::maxManuals; ++d)
+        {
+            auto& config = owner.manualConfigs[(size_t) d];
+            if (config.expressionController < 0) continue;
+            const auto name = inputNameOf(config.expressionDeviceIdentifier);
+            if (name.isEmpty() || name == anyDeviceName() || MidiPanel::launchpadKindOf(name) != 0) continue;
+            Msg m;
+            m.kind = Msg::cc; m.channel = juce::jlimit(1, 16, config.expressionChannel); m.number = config.expressionController;
+            if (sameLearnThere(config.expressionDeviceIdentifier, m, "swell:" + juce::String(d))) { clearSwell(config); settingsChanged = true; continue; }
+            const int p = deviceFor(config.expressionDeviceIdentifier, m);
+            if (p < 0) continue;
+            auto& panel = panels[(size_t) p];
+            MidiPanel::Value value;
+            value.item = "swell"; value.division = d;
+            value.in = m;
+            value.inverse = config.expressionInverted;
+            if (config.expressionMaximum - config.expressionMinimum >= 4) { value.low = (float) config.expressionMinimum / 127.0f; value.high = (float) config.expressionMaximum / 127.0f; }
+            value.group = valuesCard(panel);
+            panel.values.push_back(value);
+            done.add("the swell pedal of " + MidiPanel::divisionNumeral(d) + " (" + m.text() + ", " + name + (value.hasEnds() ? ", " + value.endsText() : juce::String()) + ")");
+            clearSwell(config);
+        }
+        for (auto& old : olds)
+        {
+            const auto& b = old.binding;
+            const auto name = inputNameOf(b.deviceIdentifier);
+            if (name.isEmpty() || name == anyDeviceName() || MidiPanel::launchpadKindOf(name) != 0) continue;
+            Msg m;
+            m.kind = b.messageType == 0x90 ? Msg::note : b.messageType == 0xb0 ? Msg::cc : b.messageType == 0x1b0 ? Msg::nrpn : b.messageType == 0xc0 ? Msg::pc : Msg::none;
+            m.channel = juce::jlimit(1, 16, b.channel); m.number = b.number;
+            if (m.kind == Msg::none || (b.continuous && m.kind != Msg::cc && m.kind != Msg::nrpn)) continue;
+            if (m.kind == Msg::pc) continue;   // a program change acted in a way of its own (it never flipped a thing): left as it is
+            if (!b.continuous && m.kind == Msg::note && keyboardPlaying(b.deviceIdentifier, m.channel, m.number) >= 0) continue;   // a live key: it never was a switch
+            if (sameLearnThere(b.deviceIdentifier, m, old.target))
+            {
+                const juce::ScopedLock lock(owner.midiButtonBindingLock);
+                owner.midiButtonBindings.erase(old.target.toStdString());
+                settingsChanged = true;
+                continue;
+            }
+            const int p = deviceFor(b.deviceIdentifier, m);
+            if (p < 0) continue;
+            auto& panel = panels[(size_t) p];
+            if (b.continuous)
+            {
+                const auto purpose = purposeFor(old.target);
+                MidiPanel::Value value;
+                value.item = purpose.item; value.target = purpose.target; value.division = purpose.division;
+                value.in = m;
+                value.inverse = b.inverse;
+                if (b.high - b.low >= 4) { value.low = (float) b.low / 127.0f; value.high = (float) b.high / 127.0f; }
+                value.group = valuesCard(panel);
+                panel.values.push_back(value);
+            }
+            else
+            {
+                Position position;
+                position.group = switchesCard(panel);
+                position.in = m;
+                if (owner.midiLearnLeds != 2) position.out = m;   // its LED followed it unless that was switched off
+                position.role = "target:" + old.target;           // the thing itself in every organ that has it, as the binding was
+                position.momentary = b.toggleBehaviour;
+                appendPosition(panel, position);
+            }
+            done.add((b.continuous ? MidiPanel::sliderTargetName(old.target) : captionOfTarget(old.target)) + " (" + m.text() + ", " + name + ")");
+            const juce::ScopedLock lock(owner.midiButtonBindingLock);
+            owner.midiButtonBindings.erase(old.target.toStdString());
+        }
+        olderLearnsBusy = false;
+        if (settingsChanged) owner.saveSettings();
+        if (done.isEmpty()) return;
+        changed();
+        owner.saveSettings();
+        CrashHandler::note("MIDI hardware: " + juce::String(done.size()) + " older MIDI learn(s) are switches and controllers of MIDI hardware now (cards \"Learned on the console\"): " + done.joinIntoString("; ").substring(0, 1500));
+        owner.noteMessage("MIDI hardware", juce::String(done.size()) + " MIDI learn(s) of earlier versions are switches and controllers of MIDI hardware now (the cards \"Learned on the console\"). They work as before.");
+    }
+    bool olderLearnsBusy = false;
+
+    // every switch and controller that was learned on the console goes (GLOBAL RESET with "MIDI learn")
+    void forgetLearnedOnConsole()
+    {
+        int gone = 0;
+        for (auto& panel : panels)
+        {
+            if (panel.kind != 0) continue;
+            for (int i = (int) panel.positions.size() - 1; i >= 0; --i)
+            {
+                auto& q = panel.positions[(size_t) i];
+                const bool ours = q.group >= 0 && q.group < (int) panel.groups.size() && panel.groups[(size_t) q.group].role == "own" && panel.groups[(size_t) q.group].name == "Learned on the console";
+                if (ours) { erasePosition(panel, i); ++gone; }
+            }
+            for (int g = (int) panel.valueGroups.size() - 1; g >= 0; --g)
+                if (panel.valueGroups[(size_t) g].name == "Learned on the console")
+                {
+                    for (auto& v : panel.values) if (v.group == g) ++gone;
+                    removeValueGroup(panel, g);
+                }
+        }
+        if (gone == 0) return;
+        changed();
+        pruneEmptyPanels();
+        CrashHandler::note("MIDI hardware: " + juce::String(gone) + " switch(es) and controller(s) learned on the console removed");
     }
 
     juce::String inputNameOf(const juce::String& identifier)   // the name of a MIDI input as the system listed it last ("" = not there now)
@@ -4536,6 +4734,15 @@ private:
         }
         if (role.startsWith("target:"))   // 0.9.192: a switch learned by a right click on the console
         {
+            // 0.9.221: a controller (cc, NRPN) acts when it CROSSES its middle, as a learned button always did - a knob
+            // swept from 64 to 127 is one press, not sixty
+            if (event.kind == Msg::cc || event.kind == Msg::nrpn)
+            {
+                auto& last = panel.positions[(size_t) index].lastPressed;
+                const bool same = last == (pressed ? 1 : 0);
+                last = pressed ? 1 : 0;
+                if (same) { effect("no change"); return; }
+            }
             if (momentary && !pressed) { effect("release"); return; }
             const auto target = role.fromFirstOccurrenceOf(":", false, false);
             owner.activateMidiTarget(target, pressed, momentary, momentary);   // a button that sends presses only: one step of the bank, not a held scroll
