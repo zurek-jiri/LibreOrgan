@@ -597,6 +597,48 @@ private:
         };
         juce::String deviceIdentifier;
         int midiChannel = 1;
+        // 0.9.220 SEVERAL KEYBOARDS FOR ONE DIVISION: deviceIdentifier + midiChannel is the first keyboard, these are
+        // the further ones (four at most). The identifier "*" = any device: that channel from every MIDI input.
+        struct KeyboardSource { juce::String identifier; int channel = 1; };
+        std::vector<KeyboardSource> moreKeyboards;
+        static constexpr int maxMoreKeyboards = 4;
+        std::vector<KeyboardSource> keyboardSources() const
+        {
+            std::vector<KeyboardSource> list;
+            if (deviceIdentifier.isNotEmpty()) list.push_back({ deviceIdentifier, midiChannel });
+            for (auto& more : moreKeyboards) if (more.identifier.isNotEmpty()) list.push_back(more);
+            return list;
+        }
+        bool hasKeyboard(const juce::String& identifier, int channel) const
+        {
+            if (identifier.isEmpty()) return false;
+            if (deviceIdentifier == identifier && midiChannel == channel) return true;
+            for (auto& more : moreKeyboards) if (more.identifier == identifier && more.channel == channel) return true;
+            return false;
+        }
+        // False: it is there already, or there is no room for one more.
+        bool addKeyboard(const juce::String& identifier, int channel)
+        {
+            channel = juce::jlimit(1, 16, channel);
+            if (identifier.isEmpty() || hasKeyboard(identifier, channel)) return false;
+            if (deviceIdentifier.isEmpty()) { deviceIdentifier = identifier; midiChannel = channel; return true; }
+            if ((int) moreKeyboards.size() >= maxMoreKeyboards) return false;
+            moreKeyboards.push_back({ identifier, channel });
+            return true;
+        }
+        bool removeKeyboard(const juce::String& identifier, int channel)
+        {
+            if (deviceIdentifier == identifier && midiChannel == channel && identifier.isNotEmpty())
+            {
+                deviceIdentifier.clear(); midiChannel = 1;
+                if (!moreKeyboards.empty()) { deviceIdentifier = moreKeyboards.front().identifier; midiChannel = moreKeyboards.front().channel; moreKeyboards.erase(moreKeyboards.begin()); }
+                return true;
+            }
+            for (size_t i = 0; i < moreKeyboards.size(); ++i)
+                if (moreKeyboards[i].identifier == identifier && moreKeyboards[i].channel == channel) { moreKeyboards.erase(moreKeyboards.begin() + (std::ptrdiff_t) i); return true; }
+            return false;
+        }
+        void clearKeyboards() { deviceIdentifier.clear(); midiChannel = 1; moreKeyboards.clear(); }
         bool disableVelocity = true;
         int bassOctaveLayout = 0; // 0 standard, 1 short octave, 2 CDD#, 3 CDE
         int midiTranspose = 0;    // the MIDI keyboard plays this many semitones away (-24..24)
@@ -1218,6 +1260,17 @@ private:
     {
         juce::String device;
         int channel = 1;
+        juce::String moreDevice[4];       // 0.9.220: the division's further keyboards ("*" = any device)
+        int moreChannel[4] = { 1, 1, 1, 1 };
+        int moreCount = 0;
+        // which of the division's keyboards this message comes from: 0 the first, 1.. a further one, -1 none
+        int keyboardOf(const juce::String& identifier, int messageChannel) const
+        {
+            if (device.isNotEmpty() && channel == messageChannel && (device == identifier || device == "*")) return 0;
+            for (int i = 0; i < moreCount; ++i)
+                if (moreChannel[i] == messageChannel && (moreDevice[i] == identifier || moreDevice[i] == "*")) return 1 + i;
+            return -1;
+        }
         bool disableVelocity = true;
         int bassOctaveLayout = 0;
         int midiTranspose = 0;
@@ -1664,7 +1717,30 @@ private:
         bool learningEnds = false;
         int seenLow = 127, seenHigh = 0;
         double endsMovedMs = 0.0, endsBegunMs = 0.0;
+        double movedMs = 0.0;   // 0.9.220: when it was moved last
     };
+    // 0.9.220 WHAT OPERATES A THING - one list for everything MIDI can operate (the user: only what was LEARNED is
+    // listed; a learn adds a line, a click on a line takes it away). `target`: a MIDI target as a right-click learn
+    // names it, "swell:<division>" (a division's swell) or "keyboard:<division>" (the keys of a division).
+    // `where`: 0 a binding of the settings, 1 a switch or controller of MIDI hardware (kind / panel / index / sub as
+    // MidiPanelHost::Source), 2 a keyboard (identifier + channel), 3 the division's own swell pedal.
+    struct MidiSourceLine
+    {
+        int where = 0, kind = 0, panel = -1, index = -1, sub = -1, channel = 1;
+        juce::String text, identifier;
+        double movedMs = 0.0;
+        bool inverse = false, endsLearning = false;
+        int low = 0, high = 127;
+    };
+    std::vector<MidiSourceLine> midiSourcesOf(const juce::String& target);
+    void removeMidiSource(const juce::String& target, const MidiSourceLine& line);
+    // the submenu "<caption> (N)" with a ticked line for every source: ids idBase, idBase + 1 ...
+    static void addMidiSourcesSubmenu(juce::PopupMenu& menu, int idBase, const juce::String& caption, const std::vector<MidiSourceLine>& lines);
+    bool learnKeyboardOfDivision(int division, const juce::String& identifier, int channel);   // adds it
+    juce::String keyboardSourceText(const juce::String& identifier, int channel) const;
+    juce::String playedByText(int division) const;
+    void divisionKeyboardsChanged(int division);
+    void beginFurtherSwellLearn(int division);
     void beginMidiBindingEnds(const juce::String& target);              // "Learn its ends" of the right-click menu
     void setMidiBindingEnds(const juce::String& target, int low, int high);
     void watchMidiBindingEnds();
@@ -1953,6 +2029,11 @@ private:
     bool melodyBassNewKeysOnly = true;
     bool melodyBassGraceTime = true;
     std::array<std::map<int, int>, SamplerEngine::maxManuals> physicallyHeldNotes;
+    // 0.9.220: a key of a division that several keyboards hold (or that comes by two ways) sounds once and ends
+    // when the LAST of them lets go: who holds each key (the division's routed note -> the holders).
+    std::array<std::map<int, std::vector<juce::uint32>>, SamplerEngine::maxManuals> keyHolders;
+    juce::CriticalSection keyHoldersLock;
+    void clearKeyHolders() { const juce::ScopedLock lock(keyHoldersLock); for (auto& held : keyHolders) held.clear(); }
     std::array<std::map<int, double>, SamplerEngine::maxManuals> physicalNotePressTimes;
     std::array<std::array<int, 128>, SamplerEngine::maxManuals> routedNoteRefCounts{};
     juce::CriticalSection couplerLock;

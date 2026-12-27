@@ -1062,9 +1062,9 @@ the *Audio routing...* button at the bottom opens it.
 
 ## 5.1 Keyboard, MIDI and compass
 
-- *MIDI keyboard device* and *MIDI channel* ("Shared with ..." appears when
-  another division listens to the same). A keyboard plugged in while the
-  program runs is opened at once.
+- [Played by](#played-by): the keyboards learned for the division ("Shared
+  with ..." appears when another division has one of them). A keyboard plugged
+  in while the program runs is opened at once.
 - *Ignore MIDI velocity (organ keys)* (the dialog says *Disable MIDI
   velocity*): on by default - every key is a full stroke ([Velocity layers](#35-velocity-layers)).
 - *MIDI transposition*: the keyboard plays this many semitones away.
@@ -1085,8 +1085,8 @@ the *Audio routing...* button at the bottom opens it.
 
 The swell bar in the division header shows the shutters: drag it, or move the
 learned swell pedal. Right-click it: *Start MIDI Learn* (move the pedal through
-its whole range, then *Finish MIDI Learn*), *Clear MIDI assignment*, *Swell
-settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the
+its whole range, then *Finish MIDI Learn*; a further pedal: *MIDI Learn one
+more pedal...*), *Clear MIDI assignment*, *Swell settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the
 division's section of the Editor, or the right-click menu), and [Swell: harmonic filter](#swell-harmonic-filter) for every
 division (the box also dulls the tone). The shutters follow the pedal with the
 inertia set, so a sudden stroke arrives smoothly.
@@ -1665,6 +1665,11 @@ slider, every top-bar button, the keyboards themselves (the keyboard icon in
 the header). The bindings are part of the configuration. A switch may send a
 note, a control change, a program change or an NRPN.
 
+**Several controls for one thing.** Every learn adds: a stop may have several
+switches, a swell several pedals, a division several keyboards. *Clear MIDI
+assignment* unfolds into what was learned - a click on a line takes that one
+away.
+
 *Learn - toggle on each press* is for a button that sends presses only; the
 kind used last is remembered and ticked. A controller that counts the other
 way (a swell pedal that sends its highest value when closed) gets *Inverse
@@ -1796,7 +1801,10 @@ The window shows it as it stands:
   chooses. Grey: they are fine; orange: one is missing. A card's MIDI in is
   found by itself when its first switch is learned, its MIDI out by the
   port's name. When another MIDI interface takes the place of the old one,
-  the port's menu changes it *for all cards that use it* at once.
+  the port's menu changes it *for all cards that use it* at once. *Any
+  device* as a card's MIDI in takes its messages from every MIDI input (for
+  hardware whose port changes with the USB socket); a switch of a particular
+  input always goes before it.
 
 Three modes (the button, or a right click; a click beside ends one). Outside
 them nothing moves. The buttons that add hardware are always there and
@@ -1828,8 +1836,8 @@ card.
 - *+ Keyboard* - a physical keyboard: press its lowest key, then its highest;
   its MIDI in, the channel and the range are taken. Then click **plays** on
   its card and choose the divisions - as many as you like, a console has
-  fewer keyboards than an organ has divisions. They are remembered for each
-  organ. The
+  fewer keyboards than an organ has divisions; a division may stand on
+  several keyboards too. They are remembered for each organ. The
   cross removes a keyboard. Notes outside a division's compass stay free for
   switches on the same channel.
 
@@ -1881,7 +1889,8 @@ function, a combination, or *Of the program*: every button of the top bar
 (Shut down PC, PANIC, Record ...), the next or previous temperament, a
 temperament - and *It also operates*: further stops, couplers, functions or
 program buttons that go with the switch (the LED stays the first thing's; a
-small "+2" in the switch's corner counts them). Learning a second thing onto
+small "+2" in the switch's corner counts them; they are listed ticked - a
+click takes one away). Learning a second thing onto
 a button by a right click adds it the same way; only a stop learned onto a
 stop tab takes that tab's place. An LED that two switches or signals name is
 lit while any of them is on.
@@ -2855,14 +2864,13 @@ The division's own name beside its numeral ("I. Hauptwerk"); empty = the
 numeral alone. The same field stands beside the numeral in the Divisions
 dialog, and a double-click on the name in the division header edits it.
 
-### MIDI keyboard device
+### Played by
 
-The MIDI input that plays this division; several divisions may listen to the
-same device.
-
-### MIDI channel
-
-1 to 16 on that device.
+The keyboards that play this division, each learned by pressing a key of it
+(the button, or a right-click on the keyboard icon of the header). A division
+may have up to five; a key held on several sounds once. A keyboard may play
+several divisions. "Any device" - a keyboard's channel from every MIDI input -
+is chosen on the keyboard's card in [MIDI hardware](#67-midi-hardware).
 
 ### Ignore MIDI velocity (organ keys)
 

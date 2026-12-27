@@ -1070,7 +1070,7 @@ private:
             if (c.index < 0 || c.index >= (int) h.keyboards.size()) return ports;
             ports.in = true; ports.inName = h.keyboards[(size_t) c.index].inName;
             if (ports.inName.isEmpty()) { ports.missing = true; ports.why = "its MIDI in is not chosen (Learn finds it)"; }
-            else if (!h.inputNames.contains(ports.inName)) { ports.missing = true; ports.why = "its MIDI in " + ports.inName + " is not there now"; }
+            else if (ports.inName != MidiPanelHost::anyDeviceName() && !h.inputNames.contains(ports.inName)) { ports.missing = true; ports.why = "its MIDI in " + ports.inName + " is not there now"; }
             return ports;
         }
         if (!hasPorts(c) || c.panel < 0 || c.panel >= (int) h.panels.size()) return ports;
@@ -1081,7 +1081,7 @@ private:
         ports.inName = p.inName; ports.outName = p.outName; ports.lamps = p.lamps;
         const bool needsOut = c.kind == display || c.kind == signal || (c.kind == switches && c.unit != 0);
         if (ports.in && ports.inName.isEmpty()) { ports.missing = true; ports.why = "its MIDI in is not chosen"; }
-        else if (ports.in && !h.inputNames.contains(ports.inName)) { ports.missing = true; ports.why = "its MIDI in " + ports.inName + " is not there now"; }
+        else if (ports.in && ports.inName != MidiPanelHost::anyDeviceName() && !h.inputNames.contains(ports.inName)) { ports.missing = true; ports.why = "its MIDI in " + ports.inName + " is not there now"; }
         else if (needsOut && ports.outName.isEmpty()) { ports.missing = true; ports.why = "its MIDI out is not chosen: nothing is sent"; }
         else if (ports.outName.isNotEmpty() && !h.outputNames.contains(ports.outName)) { ports.missing = true; ports.why = "its MIDI out " + ports.outName + " is not there now"; }
         return ports;
@@ -1201,7 +1201,10 @@ private:
             menu.addSectionHeader(input ? "MIDI in - where this card's messages come from" : "MIDI out - where its LEDs, names and texts go");
             menu.addItem(10, "(none)", true, now.isEmpty());
             for (int i = 0; i < names.size(); ++i) menu.addItem(100 + i, names[i], true, names[i] == now);
-            if (now.isNotEmpty() && !names.contains(now)) menu.addItem(11, now + "  (not there now)", false, true);
+            // 0.9.220: its messages from every MIDI input (a console whose port changes with the USB socket)
+            const bool anyNow = input && now == MidiPanelHost::anyDeviceName();
+            if (input && (c.kind == keyboard || c.unit == 0)) menu.addItem(12, MidiPanelHost::anyDeviceName() + "  (from every MIDI input)", true, anyNow);
+            if (now.isNotEmpty() && !names.contains(now) && !anyNow) menu.addItem(11, now + "  (not there now)", false, true);
             const int users = usersOfPort(input, now);
             if (users > 1)
             {
@@ -1221,7 +1224,7 @@ private:
             if (which == 2) { safe->setPort(c, 2, {}, chosen - 1, false); return; }
             const bool everywhere = chosen >= 1000;
             const int id = everywhere ? chosen - 1000 : chosen;
-            const auto port = id == 10 ? juce::String() : id >= 100 && id - 100 < names.size() ? names[id - 100] : now;
+            const auto port = id == 10 ? juce::String() : id == 12 ? MidiPanelHost::anyDeviceName() : id >= 100 && id - 100 < names.size() ? names[id - 100] : now;
             safe->setPort(c, which, port, 0, everywhere);
         });
     }
@@ -2389,10 +2392,12 @@ private:
         auto& h = host();
         const bool on = !h.keyboardPlays(keyboardIndex, division);
         const auto& k = h.keyboards[(size_t) keyboardIndex];
-        if (!h.setKeyboardPlays(keyboardIndex, division, on))
-            told(k.inName.isEmpty() ? juce::String("This keyboard is not learned yet: click its card > Learn, then press its lowest and its highest key.")
-                                    : "The MIDI input of this keyboard (" + k.inName + ") is not there now.");
-        else told("\"" + k.name + "\" " + (on ? "plays " : "no longer plays ") + MidiPanel::divisionNumeral(division) + " - remembered for this organ. A keyboard may play as many divisions as you choose.");
+        juce::String why;
+        if (!h.setKeyboardPlays(keyboardIndex, division, on, &why))
+            told(why.isNotEmpty() ? why
+                 : k.inName.isEmpty() ? juce::String("This keyboard is not learned yet: click its card > Learn, then press its lowest and its highest key.")
+                                      : "The MIDI input of this keyboard (" + k.inName + ") is not there now.");
+        else told("\"" + k.name + "\" " + (on ? "plays " : "no longer plays ") + MidiPanel::divisionNumeral(division) + " - remembered for this organ. A keyboard may play several divisions, a division may have several keyboards.");
         rebuild();
     }
 
@@ -2713,6 +2718,10 @@ private:
             // 0.9.212 ONE SWITCH, SEVERAL THINGS: what it operates besides - a click puts a thing beside, a second takes it away
             const auto& alsoNow = h.panels[(size_t) list.front().first].positions[(size_t) list.front().second].also;
             juce::PopupMenu also, alsoDivision[8], alsoCouplers, alsoTremulants, alsoNoises, alsoFunctions, alsoProgram, alsoTemperaments;
+            // 0.9.220 (the user: a list with ticks, a click and the thing is gone - no "take away"): what it operates
+            // besides stands first, ticked; under it the things one more can be chosen from
+            for (int k = 0; k < alsoNow.size() && k < 12; ++k) also.addItem(2900 + k, h.captionOfTarget(alsoNow[k]), true, true);
+            if (!alsoNow.isEmpty()) { also.addSeparator(); also.addSectionHeader("One more thing"); }
             const auto& items = h.currentItems();
             for (int i = 0; i < (int) items.size() && i < 480; ++i)
             {
@@ -2736,13 +2745,6 @@ private:
                 alsoTemperaments.addItem(2800 + k, owner.temperaments[(size_t) k].name, true, alsoNow.contains("temperament:" + owner.temperaments[(size_t) k].name));
             alsoProgram.addSubMenu("The temperament", alsoTemperaments);
             also.addSubMenu("Of the program", alsoProgram);
-            // a thing that is not in the organ loaded now (another organ's stop) can still be taken away
-            bool separated = false;
-            for (int k = 0; k < alsoNow.size() && k < 12; ++k)
-            {
-                if (!separated) { also.addSeparator(); separated = true; }
-                also.addItem(2900 + k, "Take away:  " + h.captionOfTarget(alsoNow[k]));
-            }
             menu.addSubMenu(alsoNow.isEmpty() ? juce::String("It also operates") : "It also operates  (" + juce::String(alsoNow.size()) + ")", also);
         }
         menu.addSeparator();

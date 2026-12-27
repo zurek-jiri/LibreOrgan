@@ -4813,6 +4813,12 @@ void MainComponent::refreshMidiRouting()
         auto& routing = midiRouting[(size_t)manual];
         routing.device = config.deviceIdentifier;
         routing.channel = config.midiChannel;
+        routing.moreCount = juce::jmin(4, (int) config.moreKeyboards.size());   // 0.9.220: its further keyboards
+        for (int i = 0; i < 4; ++i)
+        {
+            routing.moreDevice[i] = i < routing.moreCount ? config.moreKeyboards[(size_t) i].identifier : juce::String();
+            routing.moreChannel[i] = i < routing.moreCount ? config.moreKeyboards[(size_t) i].channel : 1;
+        }
         routing.disableVelocity = config.disableVelocity;
         routing.bassOctaveLayout = config.bassOctaveLayout;
         routing.midiTranspose = config.midiTranspose;
@@ -4928,9 +4934,8 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
         const int learnedChannel = message.getChannel();
         juce::MessageManager::callAsync([this, learnIndex, sourceIdentifier, learnedChannel]
         {
-            manualConfigs[(size_t)learnIndex].deviceIdentifier = sourceIdentifier;
-            manualConfigs[(size_t)learnIndex].midiChannel = learnedChannel;
-            saveSettings();
+            // 0.9.220: a learn ADDS a keyboard to the division (it replaced the one it had)
+            learnKeyboardOfDivision(learnIndex, sourceIdentifier, learnedChannel);
             if (keyboardLearnWindow != nullptr)
                 keyboardLearnWindow->exitModalState(1);
         });
@@ -4941,16 +4946,36 @@ void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const j
     for (int manual = 0; manual <= routedManualCount; ++manual)
     {
         const auto& config = routing[(size_t)manual];
-        if (config.device.isEmpty() || config.device != sourceIdentifier || config.channel != message.getChannel())
+        if (config.keyboardOf(sourceIdentifier, message.getChannel()) < 0)
             continue;
-        suppressKeyboardStateNotesTL = true;
-        manualKeyboardStates[(size_t)manual].processNextMidiEvent(message);
-        suppressKeyboardStateNotesTL = false;
         const int routedNote = routedNoteFor(config.bassOctaveLayout, config.midiTranspose, config.bassLayoutFollowsTranspose, message.getNoteNumber());
         const int routedVelocity = config.disableVelocity && message.isNoteOn() ? 127 : message.getVelocity();
+        const bool down = message.isNoteOn() && routedVelocity > 0;
+        // 0.9.220: a key that several keyboards hold (or that comes by two ways) ends when the last one lets go
+        bool acts = true;
         if (routedNote >= 0)
-            routeKeyboardNote(manual, routedNote, routedVelocity,
-                message.isNoteOn() && routedVelocity > 0);
+        {
+            const juce::ScopedLock lock(keyHoldersLock);
+            auto& held = keyHolders[(size_t)manual];
+            auto& holders = held[routedNote];
+            const juce::uint32 who = (juce::uint32) sourceIdentifier.hashCode() * 31u + (juce::uint32) message.getChannel() * 131u + (juce::uint32) message.getNoteNumber();
+            const auto found = std::find(holders.begin(), holders.end(), who);
+            if (down) { if (found == holders.end()) holders.push_back(who); }
+            else
+            {
+                if (found != holders.end()) holders.erase(found);
+                acts = holders.empty();
+                if (acts) held.erase(routedNote);
+            }
+        }
+        if (acts)
+        {
+            suppressKeyboardStateNotesTL = true;
+            manualKeyboardStates[(size_t)manual].processNextMidiEvent(message);
+            suppressKeyboardStateNotesTL = false;
+        }
+        if (routedNote >= 0 && acts)
+            routeKeyboardNote(manual, routedNote, routedVelocity, down);
         MidiPanel::noteEffect("key " + juce::String(routedNote) + " of " + MidiPanel::divisionNumeral(manual));
         if (voicer) voicer->pulseManualActivity(manual);   // the green thumbs follow the routed notes (applyRoutedNoteDelta)
     }
@@ -5724,6 +5749,7 @@ void MainComponent::panic()
         for (auto& counts : routedNoteRefCounts) counts.fill(0);
         for (auto& coupler : couplers) coupler.activeNotes.clear();
     }
+    clearKeyHolders();
 
     // Vyčistíme také stav virtuální i externí MIDI klaviatury. Listener musí být
     // dočasně potlačený, jinak by allNotesOff znovu spouštělo release samply.
@@ -11831,14 +11857,14 @@ void MainComponent::keyboardKeyLearned(int division, int stage, const juce::Stri
     auto& config = manualConfigs[(size_t)division];
     if (stage == 0)
     {
-        config.deviceIdentifier = identifier;
-        config.midiChannel = juce::jlimit(1, 16, channel);
+        // 0.9.220: the keyboard is ADDED to those that play the division
+        if (!config.hasKeyboard(identifier, juce::jlimit(1, 16, channel)) && !learnKeyboardOfDivision(division, identifier, channel)) return;
         keyboardLearnLowKey = note;
         saveSettings();
         CrashHandler::note("Keyboard of " + MidiPanel::divisionNumeral(division) + " learned in MIDI hardware: channel " + juce::String(channel) + ", first key " + juce::String(note));
         return;
     }
-    if (config.deviceIdentifier != identifier || config.midiChannel != channel || keyboardLearnLowKey < 0 || note == keyboardLearnLowKey)
+    if (!config.hasKeyboard(identifier, channel) || keyboardLearnLowKey < 0 || note == keyboardLearnLowKey)
     {
         CrashHandler::note("Keyboard of " + MidiPanel::divisionNumeral(division) + ": the second key came from another keyboard or was the same key - the compass is left as it is");
         return;
@@ -11946,18 +11972,191 @@ void MainComponent::watchMidiBindingEnds()
     }
 }
 
+//==============================================================================
+// 0.9.220 WHAT OPERATES A THING: one list for everything MIDI can operate (the user's design: only what was learned
+// is listed; a learn ADDS a line; "Clear MIDI assignment (N)" unfolds into the lines, a click on one takes it away).
+static juce::String legacyStopBindingKey(const juce::String& target);
+juce::String MainComponent::keyboardSourceText(const juce::String& identifier, int channel) const
+{
+    juce::String device = identifier == "*" ? juce::String("Any device") : (midiPanel != nullptr ? midiPanel->inputNameOf(identifier) : juce::String());
+    if (device.isEmpty()) device = "a keyboard that is not there now";
+    return device + ", channel " + juce::String(channel);
+}
+
+juce::String MainComponent::playedByText(int division) const
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals) return {};
+    juce::StringArray list;
+    for (auto& source : manualConfigs[(size_t)division].keyboardSources()) list.add(keyboardSourceText(source.identifier, source.channel).replace(", channel ", " ch "));
+    return list.isEmpty() ? juce::String("(no keyboard - click to learn one)") : list.joinIntoString(", ");
+}
+
+void MainComponent::divisionKeyboardsChanged(int division)
+{
+    if (midiPanel != nullptr) midiPanel->divisionKeyboardsChanged(division);
+    saveSettings();
+    refreshConfigurationEditor();   // its row "Played by" names them
+}
+
+bool MainComponent::learnKeyboardOfDivision(int division, const juce::String& identifier, int channel)
+{
+    if (division < 0 || division >= SamplerEngine::maxManuals || identifier.isEmpty()) return false;
+    auto& config = manualConfigs[(size_t)division];
+    channel = juce::jlimit(1, 16, channel);
+    const auto name = keyboardSourceText(identifier, channel);
+    if (config.hasKeyboard(identifier, channel))
+    {
+        CrashHandler::note("Keyboard learn: " + MidiPanel::divisionNumeral(division) + " is played by " + name + " already");
+        return false;
+    }
+    if (!config.addKeyboard(identifier, channel))
+    {
+        CrashHandler::note("Keyboard learn: " + MidiPanel::divisionNumeral(division) + " has five keyboards already - " + name + " not added");
+        queueNotice(juce::MessageBoxIconType::WarningIcon, "Keyboard", MidiPanel::divisionNumeral(division) + " has five keyboards already. Take one away first (right click on its keyboard symbol > Clear learned keyboard MIDI).");
+        return false;
+    }
+    divisionKeyboardsChanged(division);
+    CrashHandler::note("Keyboard learn: " + MidiPanel::divisionNumeral(division) + " is played by " + name + " too (" + juce::String((int) config.keyboardSources().size()) + " keyboard(s) now)");
+    return true;
+}
+
+std::vector<MainComponent::MidiSourceLine> MainComponent::midiSourcesOf(const juce::String& target)
+{
+    std::vector<MidiSourceLine> list;
+    if (target.startsWith("keyboard:"))
+    {
+        const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, target.getTrailingIntValue());
+        for (auto& source : manualConfigs[(size_t)division].keyboardSources())
+        {
+            MidiSourceLine line;
+            line.where = 2; line.identifier = source.identifier; line.channel = source.channel;
+            line.text = keyboardSourceText(source.identifier, source.channel);
+            list.push_back(line);
+        }
+        return list;
+    }
+    if (target.startsWith("swell:"))
+    {
+        const auto& config = manualConfigs[(size_t)juce::jlimit(0, SamplerEngine::maxManuals - 1, target.getTrailingIntValue())];
+        if (config.expressionController >= 0)
+        {
+            MidiSourceLine line;
+            line.where = 3;
+            line.text = (midiPanel != nullptr && midiPanel->inputNameOf(config.expressionDeviceIdentifier).isNotEmpty() ? midiPanel->inputNameOf(config.expressionDeviceIdentifier) : juce::String("a device that is not there now"))
+                        + "  (cc " + juce::String(config.expressionChannel) + " " + juce::String(config.expressionController) + (config.expressionInverted ? ", inverse)" : ")");
+            line.inverse = config.expressionInverted;
+            list.push_back(line);
+        }
+    }
+    else
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        for (const auto& key : { target, legacyStopBindingKey(target) })
+        {
+            if (key.isEmpty()) continue;
+            const auto found = midiButtonBindings.find(key.toStdString());
+            if (found == midiButtonBindings.end()) continue;
+            const auto& binding = found->second;
+            MidiSourceLine line;
+            line.where = 0; line.identifier = key;
+            line.inverse = binding.inverse; line.low = binding.low; line.high = binding.high; line.endsLearning = binding.learningEnds; line.movedMs = binding.movedMs;
+            line.text = juce::String(binding.messageType == 0x90 ? "note " : binding.messageType == 0xb0 ? "cc " : binding.messageType == 0x1b0 ? "nrpn " : binding.messageType == 0xc0 ? "pc " : "message ")
+                        + juce::String(binding.channel) + " " + juce::String(binding.number);
+            line.channel = binding.channel;
+            line.kind = binding.messageType;
+            line.sub = binding.number;
+            line.panel = -2;   // its device is named below, outside the lock
+            line.text = binding.deviceIdentifier + "\n" + line.text;
+            list.push_back(line);
+        }
+    }
+    for (auto& line : list)
+        if (line.where == 0 && line.panel == -2)
+        {
+            const auto device = line.text.upToFirstOccurrenceOf("\n", false, false);
+            const auto name = midiPanel != nullptr ? midiPanel->inputNameOf(device) : juce::String();
+            line.text = (name.isNotEmpty() ? name : juce::String("a device that is not there now")) + "  (" + line.text.fromFirstOccurrenceOf("\n", false, false)
+                        + (line.inverse ? ", inverse" : "") + (line.low != 0 || line.high != 127 ? ", " + juce::String(line.low) + "-" + juce::String(line.high) : juce::String()) + ")";
+            line.panel = -1;
+        }
+    if (midiPanel != nullptr)
+        for (auto& source : midiPanel->sourcesOf(target))
+        {
+            MidiSourceLine line;
+            line.where = 1; line.kind = source.kind; line.panel = source.panel; line.index = source.index; line.sub = source.sub;
+            line.text = source.text; line.movedMs = source.movedMs;
+            if (source.kind >= 4 && source.panel >= 0 && source.panel < (int) midiPanel->panels.size() && source.index >= 0 && source.index < (int) midiPanel->panels[(size_t) source.panel].values.size())
+            {
+                const auto& value = midiPanel->panels[(size_t) source.panel].values[(size_t) source.index];
+                line.inverse = value.inverse; line.endsLearning = value.learningEnds;
+                line.low = juce::roundToInt(value.low * 127.0f); line.high = juce::roundToInt(value.high * 127.0f);
+            }
+            list.push_back(line);
+        }
+    return list;
+}
+
+void MainComponent::removeMidiSource(const juce::String& target, const MidiSourceLine& line)
+{
+    CrashHandler::note("MIDI: " + line.text.replace("\n", " ") + " no longer operates " + target);
+    if (line.where == 2)
+    {
+        const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, target.getTrailingIntValue());
+        int expected = division;
+        listeningManual.compare_exchange_strong(expected, -1);
+        if (manualConfigs[(size_t)division].removeKeyboard(line.identifier, line.channel)) divisionKeyboardsChanged(division);
+    }
+    else if (line.where == 3)
+    {
+        const int division = juce::jlimit(0, SamplerEngine::maxManuals - 1, target.getTrailingIntValue());
+        auto& config = manualConfigs[(size_t)division];
+        listeningExpressionManual.store(-1);
+        config.expressionDeviceIdentifier.clear();
+        config.expressionChannel = 1;
+        config.expressionController = -1;
+        config.expressionMinimum = 127;
+        config.expressionMaximum = 0;
+        config.expressionInverted = false;
+        saveSettings();
+    }
+    else if (line.where == 0)
+    {
+        {
+            const juce::ScopedLock lock(midiButtonBindingLock);
+            midiButtonBindings.erase(line.identifier.toStdString());
+        }
+        saveSettings();
+    }
+    else if (midiPanel != nullptr)
+    {
+        MidiPanelHost::Source source;
+        source.kind = line.kind; source.panel = line.panel; source.index = line.index; source.sub = line.sub; source.text = line.text;
+        midiPanel->removeSource(target, source);
+        if (voicer) voicer->updateStopStates();
+    }
+}
+
+void MainComponent::addMidiSourcesSubmenu(juce::PopupMenu& menu, int idBase, const juce::String& caption, const std::vector<MidiSourceLine>& lines)
+{
+    juce::PopupMenu sub;
+    for (int i = 0; i < (int) lines.size(); ++i) sub.addItem(idBase + i, lines[(size_t) i].text, true, true);
+    menu.addSubMenu(lines.empty() ? caption : caption + " (" + juce::String((int) lines.size()) + ")", sub, !lines.empty());
+}
+
 void MainComponent::showKeyboardLearnMenu(int manualIndex)
 {
     if (manualIndex < 0 || manualIndex > manualCount) return;
     CrashHandler::note("Menu: keyboard learn of division " + juce::String(manualIndex));   // 0.9.81: the hook runs read which menu a right-click opened
     juce::PopupMenu menu;
-    menu.addItem(1, "MIDI Learn...");
-    menu.addItem(2, "Clear learned keyboard MIDI",
-        manualConfigs[(size_t)manualIndex].deviceIdentifier.isNotEmpty());
+    const auto target = "keyboard:" + juce::String(manualIndex);
+    const auto lines = midiSourcesOf(target);
+    // 0.9.220: a learn ADDS a keyboard; the keyboards learned are the lines of the submenu - a click takes one away
+    menu.addItem(1, lines.empty() ? "MIDI Learn... (press a key of the keyboard)" : "MIDI Learn one more keyboard... (press a key of it)");
+    addMidiSourcesSubmenu(menu, 2000, "Clear learned keyboard MIDI", lines);
     menu.addSeparator();
     menu.addItem(3, "Manual: Keyboard, MIDI and compass");
     juce::Component::SafePointer<MainComponent> safeThis(this);
-    menu.showMenuAsync(menuOptionsAtMouse(this),[safeThis, manualIndex](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[safeThis, manualIndex, target, lines](int result)
     {
         if (safeThis == nullptr) return;
         if (result == 3) { safeThis->showManualSection("Keyboard, MIDI and compass"); return; }
@@ -11965,16 +12164,11 @@ void MainComponent::showKeyboardLearnMenu(int manualIndex)
         {
             safeThis->beginKeyboardLearn(manualIndex);
         }
-        else if (result == 2)
+        else if (result >= 2000 && result < 2000 + (int) lines.size())
         {
-            int expected = manualIndex;
-            safeThis->listeningManual.compare_exchange_strong(expected, -1);
             if (safeThis->keyboardLearnWindow != nullptr)
                 safeThis->keyboardLearnWindow->exitModalState(0);
-            auto& config = safeThis->manualConfigs[(size_t)manualIndex];
-            config.deviceIdentifier.clear();
-            config.midiChannel = 1;
-            safeThis->saveSettings();
+            safeThis->removeMidiSource(target, lines[(size_t) (result - 2000)]);
         }
     });
 }
@@ -13067,35 +13261,17 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 addAndMakeVisible(*keyboard);
                 keyboards[(size_t)manual] = std::move(keyboard);
 
-                auto& device = deviceBoxes[(size_t)manual];
-                device.setTooltip("The MIDI input that plays this division (several divisions may listen to the same device).");
-                deviceLabels[(size_t)manual].setText("MIDI device", juce::dontSendNotification);
+                // 0.9.220 (the user: one box that names the keyboards LEARNED for the division, several if wanted; its
+                // click is the keyboard symbol's own menu - learn one more, take one away; nothing is chosen from lists)
+                auto& playedBy = playedByButtons[(size_t)manual];
+                deviceLabels[(size_t)manual].setText("Played by", juce::dontSendNotification);
                 addAndMakeVisible(deviceLabels[(size_t)manual]);
-                device.addItem("None", 1);
-                for (int i = 0; i < devices.size(); ++i)
-                    device.addItem(devices[i].name, i + 2);
-                device.onChange = [this, manual]
-                {
-                    const int index = deviceBoxes[(size_t)manual].getSelectedId() - 2;
-                    this->owner.manualConfigs[(size_t)manual].deviceIdentifier =
-                        index >= 0 && index < devices.size() ? devices[index].identifier : juce::String();
-                    this->owner.saveSettings();
-                };
-                addAndMakeVisible(device);
-
-                auto& channel = channelBoxes[(size_t)manual];
-                channelLabels[(size_t)manual].setText("MIDI channel", juce::dontSendNotification);
-                addAndMakeVisible(channelLabels[(size_t)manual]);
-                for (int ch = 1; ch <= 16; ++ch)
-                    channel.addItem("Ch " + juce::String(ch), ch);
-                channel.setTooltip("The MIDI channel on which the keyboard of this division sends.");   // 0.9.148: it had none
-                channel.onChange = [this, manual]
-                {
-                    this->owner.manualConfigs[(size_t)manual].midiChannel =
-                        juce::jlimit(1, 16, channelBoxes[(size_t)manual].getSelectedId());
-                    this->owner.saveSettings();
-                };
-                addAndMakeVisible(channel);
+                playedBy.setTooltip("The keyboards that play this division - several if wanted. Click: learn one more by pressing a key of it, or take one away. "
+                                    "(\"Any device\" is chosen on the keyboard's card in MIDI hardware.)");
+                playedBy.getProperties().set("manualChapter", "Keyboard, MIDI and compass");
+                playedBy.getProperties().set("testName", "playedBy " + juce::String(manual));
+                playedBy.onClick = [this, manual] { this->owner.showKeyboardLearnMenu(manual); };
+                addAndMakeVisible(playedBy);
                 // Note under the channel: "Shared with <division>" when another
                 // division uses the same MIDI device and channel.
                 channelNotes[(size_t)manual].setFont(juce::FontOptions(12.0f, juce::Font::italic));
@@ -13652,8 +13828,7 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                     && (onlyManual < 0 || manual == onlyManual);
                 labels[(size_t)manual].setVisible(visible);
                 windowBoxes[(size_t)manual].setVisible(visible);
-                deviceBoxes[(size_t)manual].setVisible(visible);
-                channelBoxes[(size_t)manual].setVisible(visible);
+                playedByButtons[(size_t)manual].setVisible(visible);
                 channelNotes[(size_t)manual].setVisible(visible);
                 velocityButtons[(size_t)manual].setVisible(visible);
                 for (auto& button : keyboardLayoutButtons[(size_t)manual])
@@ -13674,7 +13849,6 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 outputEditors[(size_t)manual].setVisible(false);
                 outputLabels[(size_t)manual].setVisible(false);
                 deviceLabels[(size_t)manual].setVisible(visible);
-                channelLabels[(size_t)manual].setVisible(visible);
                 divisionVolumeSliders[(size_t)manual].setVisible(false);   // 0.9.89: the division volume lives in the Effects dialog of its routes (Audio routing)
                 divisionVolumeLabels[(size_t)manual].setVisible(false);
                 keyboards[(size_t)manual]->setVisible(visible);
@@ -13768,9 +13942,7 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
                 midiArea.removeFromTop(4);
                 windowBoxes[(size_t)manual].setBounds(midiArea.removeFromTop(38));
                 deviceLabels[(size_t)manual].setBounds(midiArea.removeFromTop(22));
-                deviceBoxes[(size_t)manual].setBounds(midiArea.removeFromTop(38));
-                channelLabels[(size_t)manual].setBounds(midiArea.removeFromTop(22));
-                channelBoxes[(size_t)manual].setBounds(midiArea.removeFromTop(38));
+                playedByButtons[(size_t)manual].setBounds(midiArea.removeFromTop(38));   // 0.9.220: one box for the division's keyboards
                 channelNotes[(size_t)manual].setBounds(midiArea.removeFromTop(16));
                 // The MIDI transposition of the keyboard right under the MIDI channel (0.9.90), the compass under it
                 // (0.9.93, the user: the column is the keyboard's alone): three labels left, three boxes of one width right.
@@ -13866,10 +14038,8 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
         std::array<juce::ComboBox, SamplerEngine::maxManuals> windowBoxes;   // "Window 1 / 2" of the division
         std::array<juce::TextEditor, SamplerEngine::maxManuals> aliasBoxes;   // 0.9.80: the division's alias (its name beside the numeral)
         std::array<std::unique_ptr<LearnKeyboard>, SamplerEngine::maxManuals> keyboards;
-        std::array<juce::ComboBox, SamplerEngine::maxManuals> deviceBoxes;
+        std::array<juce::TextButton, SamplerEngine::maxManuals> playedByButtons;   // 0.9.220: the keyboards learned for the division
         std::array<juce::Label, SamplerEngine::maxManuals> deviceLabels;
-        std::array<juce::ComboBox, SamplerEngine::maxManuals> channelBoxes;
-        std::array<juce::Label, SamplerEngine::maxManuals> channelLabels;
         std::array<juce::Label, SamplerEngine::maxManuals> channelNotes;   // "Shared with <division>" under the MIDI channel
         std::array<juce::ToggleButton, SamplerEngine::maxManuals> velocityButtons;
         std::array<std::array<juce::ToggleButton, 4>, SamplerEngine::maxManuals> keyboardLayoutButtons;
@@ -14046,12 +14216,10 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
             for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
             {
                 const auto& config = owner.manualConfigs[(size_t)manual];
-                int selectedDevice = 1;
-                for (int i = 0; i < devices.size(); ++i)
-                    if (devices[i].identifier == config.deviceIdentifier)
-                        selectedDevice = i + 2;
-                deviceBoxes[(size_t)manual].setSelectedId(selectedDevice, juce::dontSendNotification);
-                channelBoxes[(size_t)manual].setSelectedId(config.midiChannel, juce::dontSendNotification);
+                {
+                    const auto playedBy = owner.playedByText(manual);
+                    if (playedByButtons[(size_t)manual].getButtonText() != playedBy) playedByButtons[(size_t)manual].setButtonText(playedBy);
+                }
                 windowBoxes[(size_t)manual].setSelectedId(owner.twoWindows ? juce::jlimit(0, 1, owner.divisionScreen[(size_t)manual]) + 1 : 1,
                     juce::dontSendNotification);
                 // 0.9.81: the alias follows the model (a double-click on the header's name sets it while this dialog is open).
@@ -14160,11 +14328,12 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
             {
                 juce::StringArray others;
                 const auto& ca = owner.manualConfigs[(size_t)a];
-                if (ca.deviceIdentifier.isNotEmpty())
-                    for (int b = 0; b <= owner.manualCount && b < SamplerEngine::maxManuals; ++b)
-                        if (b != a && owner.manualConfigs[(size_t)b].deviceIdentifier == ca.deviceIdentifier
-                            && owner.manualConfigs[(size_t)b].midiChannel == ca.midiChannel)
-                            others.add(labels[(size_t)b].getText().trim());
+                for (int b = 0; b <= owner.manualCount && b < SamplerEngine::maxManuals; ++b)
+                {
+                    bool shares = false;   // 0.9.220: any keyboard of the one is a keyboard of the other
+                    for (auto& source : ca.keyboardSources()) shares = shares || owner.manualConfigs[(size_t)b].hasKeyboard(source.identifier, source.channel);
+                    if (b != a && shares) others.add(labels[(size_t)b].getText().trim());
+                }
                 const juce::String note = others.isEmpty() ? juce::String()
                     : "Shared with " + others.joinIntoString(", ");
                 if (channelNotes[(size_t)a].getText() != note)
@@ -14201,8 +14370,8 @@ void MainComponent::showKeyboardsDialog(int onlyManual)
 
             if (keyboardManual >= 0 && keyboardManual < SamplerEngine::maxManuals)
             {
-                owner.manualConfigs[(size_t)keyboardManual].deviceIdentifier.clear();
-                owner.saveSettings();
+                owner.manualConfigs[(size_t)keyboardManual].clearKeyboards();
+                owner.divisionKeyboardsChanged(keyboardManual);
                 finishLearning("Keyboard MIDI assignment cleared.", 700.0);
                 return;
             }
@@ -15474,24 +15643,20 @@ void MainComponent::crescendoFromVar(const juce::var& data)
 
 void MainComponent::showCrescendoMenu()
 {
-    bool hasBinding = false;
-    {
-        const juce::ScopedLock lock(midiButtonBindingLock);
-        hasBinding = midiButtonBindings.count("slider:crescendo") != 0;
-    }
+    const auto lines = midiSourcesOf("slider:crescendo");   // 0.9.220: everything that moves it; a learn adds one more
     juce::PopupMenu menu;
     menu.addItem(1, "Learn MIDI continuous controller");
-    menu.addItem(2, "Clear MIDI assignment", hasBinding);
+    addMidiSourcesSubmenu(menu, 3000, "Clear MIDI assignment", lines);
     menu.addSeparator();
     menu.addItem(3, "Crescendo settings...");
     menu.addSeparator();
     menu.addItem(4, "Manual: The crescendo");
     juce::Component::SafePointer<MainComponent> safeThis(this);
-    menu.showMenuAsync(menuOptionsAtMouse(this),[safeThis](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[safeThis, lines](int result)
     {
         if (safeThis == nullptr) return;
         if (result == 1) safeThis->beginMidiLearn("slider:crescendo", false, true);
-        else if (result == 2) safeThis->clearMidiBinding("slider:crescendo");
+        else if (result >= 3000 && result < 3000 + (int) lines.size()) safeThis->removeMidiSource("slider:crescendo", lines[(size_t) (result - 3000)]);
         else if (result == 3) safeThis->showCrescendoDialog();
         else if (result == 4) safeThis->showManualSection("The crescendo");
     });
@@ -18653,6 +18818,7 @@ void MainComponent::savePortableConfiguration(const juce::File& file, bool inclu
                 {
                     item->setProperty("deviceIdentifier", "");
                     item->setProperty("channel", 1);
+                    item->removeProperty("moreKeyboards");
                     item->setProperty("expressionDeviceIdentifier", "");
                     item->setProperty("expressionChannel", 1);
                     item->setProperty("expressionController", -1);
@@ -22106,7 +22272,7 @@ void MainComponent::applyPortableConfiguration(juce::var configuration,
                     if (auto* target = imported->getReference(i).getDynamicObject())
                     {
                         const auto source = local->getReference(i);
-                        for (const auto& property : { "deviceIdentifier", "channel",
+                        for (const auto& property : { "deviceIdentifier", "channel", "moreKeyboards",
                             "expressionDeviceIdentifier", "expressionChannel", "expressionController",
                             "expressionMinimum", "expressionMaximum", "expressionInverted" })
                             target->setProperty(property, source.getProperty(property, juce::var()));
@@ -32533,6 +32699,17 @@ void MainComponent::loadSettings()
             if (!item.isObject()) continue;
             manualConfigs[(size_t)i].deviceIdentifier = item.getProperty("deviceIdentifier", "").toString();
             manualConfigs[(size_t)i].midiChannel = juce::jlimit(1, 16, (int)item.getProperty("channel", 1));
+            // 0.9.220: the division's further keyboards (absent = none)
+            manualConfigs[(size_t)i].moreKeyboards.clear();
+            if (const auto* more = item.getProperty("moreKeyboards", juce::var()).getArray())
+                for (const auto& entry : *more)
+                {
+                    const auto identifier = entry.getProperty("deviceIdentifier", "").toString();
+                    const int channel = juce::jlimit(1, 16, (int)entry.getProperty("channel", 1));
+                    if (identifier.isNotEmpty() && !manualConfigs[(size_t)i].hasKeyboard(identifier, channel)
+                        && (int)manualConfigs[(size_t)i].moreKeyboards.size() < ManualConfig::maxMoreKeyboards)
+                        manualConfigs[(size_t)i].moreKeyboards.push_back({ identifier, channel });
+                }
             manualConfigs[(size_t)i].disableVelocity = item.getProperty("disableVelocity", true);
             manualConfigs[(size_t)i].bassOctaveLayout = juce::jlimit(0, 3,
                 (int)item.getProperty("bassOctaveLayout", 0));
@@ -33616,6 +33793,18 @@ void MainComponent::saveSettingsNow()
         juce::DynamicObject::Ptr item = new juce::DynamicObject();
         item->setProperty("deviceIdentifier", config.deviceIdentifier);
         item->setProperty("channel", config.midiChannel);
+        if (!config.moreKeyboards.empty())   // 0.9.220: its further keyboards
+        {
+            juce::Array<juce::var> more;
+            for (const auto& source : config.moreKeyboards)
+            {
+                auto* entry = new juce::DynamicObject();
+                entry->setProperty("deviceIdentifier", source.identifier);
+                entry->setProperty("channel", source.channel);
+                more.add(juce::var(entry));
+            }
+            item->setProperty("moreKeyboards", more);
+        }
         item->setProperty("disableVelocity", config.disableVelocity);
         item->setProperty("bassOctaveLayout", config.bassOctaveLayout);
         item->setProperty("midiTranspose", config.midiTranspose);
@@ -36528,27 +36717,25 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     menu.addItem(1, continuousTarget ? "Learn MIDI continuous controller"
         : (triggerOnlyTarget ? "Learn MIDI On trigger" : "Learn - normal On/Off"), true, switchTarget && !midiLearnFlips);
     if (switchTarget) menu.addItem(2, "Learn - toggle on each press", true, midiLearnFlips);
-    bool hasBinding = false, inverse = false, endsLearning = false;
-    int endLow = 0, endHigh = 127;
-    {
-        const juce::ScopedLock lock(midiButtonBindingLock);
-        const auto found = midiButtonBindings.find(target.toStdString());
-        hasBinding = found != midiButtonBindings.end();
-        inverse = hasBinding && found->second.inverse;
-        if (hasBinding) { endLow = found->second.low; endHigh = found->second.high; endsLearning = found->second.learningEnds; }
-        const auto legacy = legacyStopBindingKey(target);
-        if (legacy.isNotEmpty() && midiButtonBindings.count(legacy.toStdString()) != 0) hasBinding = true;
-    }
+    // 0.9.220: everything that operates the thing (a learn ADDS to it); with several controllers the items of one
+    // controller - inverse, its ends - are those of the controller that was moved last
+    const auto lines = midiSourcesOf(target);
+    const bool hasBinding = !lines.empty();
+    int active = lines.empty() ? -1 : 0;
+    for (int i = 1; i < (int) lines.size(); ++i) if (lines[(size_t) i].movedMs > lines[(size_t) active].movedMs) active = i;
+    const bool inverse = active >= 0 && lines[(size_t) active].inverse, endsLearning = active >= 0 && lines[(size_t) active].endsLearning;
+    const int endLow = active >= 0 ? lines[(size_t) active].low : 0, endHigh = active >= 0 ? lines[(size_t) active].high : 127;
     if (continuousTarget)
     {
-        menu.addItem(10, "Inverse MIDI value (the controller counts the other way)", hasBinding, inverse);
+        const juce::String which = lines.size() > 1 ? " - " + lines[(size_t) active].text.upToFirstOccurrenceOf("  (", false, false) : juce::String();
+        menu.addItem(10, "Inverse MIDI value (the controller counts the other way)" + which, hasBinding, inverse);
         // 0.9.212: the ends of the controller's travel (a pedal seldom reaches 0 and 127) - as in "MIDI hardware"
         menu.addItem(12, endsLearning ? "Its ends are being learned - move it fully both ways" : "Learn its ends (move it fully both ways, then let it rest)", hasBinding && !endsLearning, endsLearning);
         if (endLow != 0 || endHigh != 127)
             menu.addItem(13, "Its whole range again (now it travels " + juce::String(endLow) + "-" + juce::String(endHigh) + " of 0-127)");
     }
     menu.addSeparator();
-    menu.addItem(3, "Clear MIDI assignment", hasBinding);
+    addMidiSourcesSubmenu(menu, 3000, "Clear MIDI assignment", lines);
     // The feature behind the control: its settings, right here.
     juce::String feature;
     int featureManual = -1;
@@ -36598,19 +36785,36 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     const auto chapter = manualChapterForTarget(target);
     menu.addSeparator();
     menu.addItem(6, "Manual: " + chapter);   // 0.8.232: every menu ends with its chapter of the manual
-    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, switchTarget, inverse, feature, featureManual, chapter, divisionalDivision, divisionalButton](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[this, target, continuousTarget, switchTarget, inverse, feature, featureManual, chapter, divisionalDivision, divisionalButton, lines, active](int result)
     {
-        if (divisionalDivision >= 0 && result == 11) clearDivisional(divisionalDivision, divisionalButton);
+        // a controller of MIDI hardware (the one moved last): its inverse and its ends are set there
+        const bool hardware = active >= 0 && lines[(size_t) active].where == 1 && midiPanel != nullptr
+                              && lines[(size_t) active].panel >= 0 && lines[(size_t) active].panel < (int) midiPanel->panels.size()
+                              && lines[(size_t) active].index >= 0 && lines[(size_t) active].index < (int) midiPanel->panels[(size_t) lines[(size_t) active].panel].values.size();
+        if (result >= 3000 && result < 3000 + (int) lines.size()) removeMidiSource(target, lines[(size_t) (result - 3000)]);
+        else if (divisionalDivision >= 0 && result == 11) clearDivisional(divisionalDivision, divisionalButton);
         else if (divisionalDivision >= 0 && handleDivisionalMenuResult(divisionalDivision, result)) {}
         else if (result == 1 || result == 2)
         {
             if (switchTarget && midiLearnFlips != (result == 2)) { midiLearnFlips = result == 2; saveSettings(); }
             beginMidiLearn(target, !continuousTarget && result == 2, continuousTarget);
         }
+        else if (hardware && result == 10)
+        {
+            auto& value = midiPanel->panels[(size_t) lines[(size_t) active].panel].values[(size_t) lines[(size_t) active].index];
+            value.inverse = !value.inverse;
+            midiPanel->changed();
+            CrashHandler::note("MIDI learn: the controller of " + target + (value.inverse ? " counts the other way now (inverse)" : " counts the usual way again"));
+        }
+        else if (hardware && result == 12)
+        {
+            midiPanel->learnEndsOf(lines[(size_t) active].panel, lines[(size_t) active].index);
+            noteMessage("MIDI learn", "Move the controller fully both ways, then let it rest for two seconds - its ends are taken then.");
+        }
+        else if (hardware && result == 13) midiPanel->wholeRangeOf(lines[(size_t) active].panel, lines[(size_t) active].index);
         else if (result == 10) setMidiBindingInverse(target, !inverse);
         else if (result == 12) beginMidiBindingEnds(target);
         else if (result == 13) setMidiBindingEnds(target, 0, 127);
-        else if (result == 3) clearMidiBinding(target);
         else if (result == 4) showFeatureSettings(featureManual, feature);
         else if (result == 5) mergeConfigurationDialog();
         else if (result == 6) showManualSection(chapter);
@@ -37018,20 +37222,51 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
 {
     if (manualIndex < 0 || manualIndex >= SamplerEngine::maxManuals) return;
     const bool learningThis = listeningExpressionManual.load() == manualIndex;
-    const bool assigned = manualConfigs[(size_t)manualIndex].expressionController >= 0;
+    // 0.9.220: every pedal that moves the swell (the division's own + those of MIDI hardware); a learn adds one more
+    const auto target = "swell:" + juce::String(manualIndex);
+    const auto lines = midiSourcesOf(target);
+    int active = lines.empty() ? -1 : 0;
+    for (int i = 1; i < (int) lines.size(); ++i) if (lines[(size_t) i].movedMs > lines[(size_t) active].movedMs) active = i;
     juce::PopupMenu menu;
-    menu.addItem(1, learningThis ? "Restart MIDI Learn" : "Start MIDI Learn");
+    menu.addItem(1, learningThis ? "Restart MIDI Learn" : lines.empty() ? "Start MIDI Learn" : "MIDI Learn one more pedal...");
     menu.addItem(2, "Finish MIDI Learn", learningThis);
     menu.addSeparator();
-    menu.addItem(6, "Inverse MIDI value (the pedal sends its highest value when closed)", assigned, manualConfigs[(size_t)manualIndex].expressionInverted);   // 0.9.189
-    menu.addItem(3, "Clear MIDI assignment", assigned || learningThis);
+    menu.addItem(6, "Inverse MIDI value (the pedal sends its highest value when closed)"
+                    + (lines.size() > 1 ? " - " + lines[(size_t) active].text.upToFirstOccurrenceOf("  (", false, false) : juce::String()),
+                 active >= 0, active >= 0 && lines[(size_t) active].inverse);   // 0.9.189
+    addMidiSourcesSubmenu(menu, 3000, "Clear MIDI assignment", lines);
     menu.addSeparator();
     menu.addItem(4, "Swell settings (attenuation, shutter inertia, harmonic filter)...");
     menu.addSeparator();
     menu.addItem(5, "Manual: The swell");
-    menu.showMenuAsync(menuOptionsAtMouse(this),[this, manualIndex](int result)
+    menu.showMenuAsync(menuOptionsAtMouse(this),[this, manualIndex, target, lines, active, learningThis](int result)
     {
         if (result == 5) { showManualSection("The swell"); return; }
+        if (result >= 3000 && result < 3000 + (int) lines.size())
+        {
+            removeMidiSource(target, lines[(size_t) (result - 3000)]);
+            if (midiSourcesOf(target).empty())   // no pedal any more: the shutters stand open
+            {
+                manualConfigs[(size_t)manualIndex].expressionPosition = 1.0f;
+                expressionTargetPositions[(size_t)manualIndex].store(1.0f);
+                expressionInertiaStages[(size_t)manualIndex] = 1.0f;
+                engine.setManualExpressionGain(manualIndex, 1.0f);
+                saveSettings();
+            }
+            return;
+        }
+        if (result == 6 && active >= 0 && lines[(size_t) active].where == 1)
+        {
+            const auto& line = lines[(size_t) active];
+            if (midiPanel != nullptr && line.panel >= 0 && line.panel < (int) midiPanel->panels.size() && line.index >= 0 && line.index < (int) midiPanel->panels[(size_t) line.panel].values.size())
+            {
+                auto& value = midiPanel->panels[(size_t) line.panel].values[(size_t) line.index];
+                value.inverse = !value.inverse;
+                midiPanel->changed();
+                CrashHandler::note("Swell pedal of division " + juce::String(manualIndex) + " (" + line.text + (value.inverse ? "): inverse" : "): the usual way again"));
+            }
+            return;
+        }
         if (result == 6)
         {
             auto& swell = manualConfigs[(size_t)manualIndex];
@@ -37042,6 +37277,7 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
         }
         if (result == 4) { showFeatureSettings(manualIndex, "swell"); return; }
         auto& config = manualConfigs[(size_t)manualIndex];
+        if (result == 1 && !learningThis && !lines.empty()) { beginFurtherSwellLearn(manualIndex); return; }
         if (result == 1)
         {
             config.expressionController = -1;
@@ -37097,6 +37333,43 @@ void MainComponent::showSwellLearnMenu(int manualIndex)
     });
 }
 
+// 0.9.220: one more pedal for a division's swell - the next controller that is moved becomes a controller of MIDI
+// hardware that moves the swell too; its ends are learned right away (moved fully both ways, then left to rest).
+void MainComponent::beginFurtherSwellLearn(int division)
+{
+    if (midiPanel == nullptr || division < 0 || division >= SamplerEngine::maxManuals) return;
+    if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(0);
+    auto* learn = new juce::AlertWindow("Swell MIDI Learn", "Move the further swell pedal of " + MidiPanel::divisionNumeral(division) + ".",
+        juce::MessageBoxIconType::NoIcon, this);
+    learn->addButton("Cancel Learn", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+    midiLearnWindow = learn;
+    juce::Component::SafePointer<MainComponent> safeThis(this);
+    midiPanel->beginAnyLearning(true, [safeThis, division](const juce::String& identifier, MidiPanel::Event event)
+    {
+        if (safeThis == nullptr || safeThis->midiPanel == nullptr) return;
+        safeThis->midiPanel->endAnyLearning();
+        MidiPanel::Msg m;
+        m.kind = event.kind; m.channel = event.channel; m.number = event.number;
+        const auto& config = safeThis->manualConfigs[(size_t)division];
+        juce::String told;
+        if (event.kind == MidiPanel::Msg::cc && config.expressionDeviceIdentifier == identifier && config.expressionChannel == event.channel && config.expressionController == event.number)
+            told = "That pedal moves this swell already.";
+        else if (safeThis->midiPanel->learnedValueOnGrid(identifier, m, "swell:" + juce::String(division), told, true))
+            told << " Move it fully both ways, then let it rest for two seconds - its ends are taken then.";
+        else told = "Not learned: the MIDI input of that pedal is not known.";
+        CrashHandler::note("Swell of " + MidiPanel::divisionNumeral(division) + ", one more pedal (" + m.text() + "): " + told);
+        safeThis->noteMessage("Swell MIDI Learn", told);
+        if (safeThis->midiLearnWindow != nullptr) safeThis->midiLearnWindow->exitModalState(1);
+    });
+    learn->enterModalState(true, juce::ModalCallbackFunction::create(
+        [safeThis](int completed)
+        {
+            if (safeThis == nullptr) return;
+            safeThis->midiLearnWindow = nullptr;
+            if (completed == 0 && safeThis->midiPanel != nullptr) safeThis->midiPanel->endAnyLearning();
+        }), true);
+}
+
 bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifier,
     const juce::MidiMessage& message, int nrpnNumber, int nrpnValue)
 {
@@ -37116,6 +37389,7 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
     juce::String learnedTarget;
     bool learnedToggle = false;
     bool learnedContinuous = false;
+    MidiButtonBinding learnedBinding;
     {
         const juce::ScopedLock lock(midiButtonBindingLock);
         if (pendingButtonLearnTarget.isNotEmpty())
@@ -37126,42 +37400,58 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             learnedContinuous = pendingButtonLearnContinuous;
             pendingButtonLearnTarget.clear();
             pendingButtonLearnContinuous = false;
-            MidiButtonBinding binding;
-            binding.deviceIdentifier = sourceIdentifier;
-            binding.channel = juce::jlimit(1, 16, channel);
-            binding.messageType = type;
-            binding.number = number;
-            binding.toggleBehaviour = learnedToggle;
-            binding.continuous = learnedContinuous;
-            midiButtonBindings[learnedTarget.toStdString()] = binding;
+            // 0.9.220: a learn ADDS to what operates the thing - nothing that was learned before is overwritten here;
+            // where the new one goes is decided below (MIDI hardware; a binding of the settings only when that cannot be)
+            learnedBinding.deviceIdentifier = sourceIdentifier;
+            learnedBinding.channel = juce::jlimit(1, 16, channel);
+            learnedBinding.messageType = type;
+            learnedBinding.number = number;
+            learnedBinding.toggleBehaviour = learnedToggle;
+            learnedBinding.continuous = learnedContinuous;
         }
     }
     if (learnedTarget.isNotEmpty())
     {
         const float learnedValue = isController ? controllerValue / 127.0f : 0.0f;
         MidiPanel::noteEffect("learned for " + learnedTarget);
-        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue, learnedToggle, sourceIdentifier, type, channel, number]
+        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue, learnedToggle, sourceIdentifier, type, channel, number, learnedBinding]
         {
+            // the very message that operates it already: nothing to add
+            bool already = false;
+            {
+                const juce::ScopedLock lock(midiButtonBindingLock);
+                const auto found = midiButtonBindings.find(learnedTarget.toStdString());
+                already = found != midiButtonBindings.end() && found->second.deviceIdentifier == sourceIdentifier && found->second.channel == learnedBinding.channel
+                          && found->second.messageType == type && found->second.number == number;
+            }
+            bool inHardware = false;
             // 0.9.189: a switch is never learned on a live key of a keyboard; and a message that is a switch of a
             // device described in "MIDI hardware" puts the thing on that switch (its LED follows) - no second binding.
-            if (!learnedContinuous && midiPanel != nullptr)
+            if (!already && !learnedContinuous && midiPanel != nullptr)
             {
                 const int keyboard = type == 0x90 ? midiPanel->keyboardPlaying(sourceIdentifier, channel, number) : -1;
                 juce::String told;
-                const bool onASwitch = keyboard < 0 && midiPanel->learnedOnGrid(sourceIdentifier, type, channel, number, learnedTarget, learnedToggle, told);
-                if (keyboard >= 0 || onASwitch)
-                {
-                    const juce::ScopedLock lock(midiButtonBindingLock);
-                    midiButtonBindings.erase(learnedTarget.toStdString());
-                }
+                inHardware = keyboard < 0 && midiPanel->learnedOnGrid(sourceIdentifier, type, channel, number, learnedTarget, learnedToggle, told);
                 if (keyboard >= 0)
                 {
-                    saveSettings();
                     if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(1);
                     CrashHandler::note("MIDI learn of " + learnedTarget + " refused: note " + juce::String(number) + " is a key of the keyboard of division " + juce::String(keyboard));
                     queueNotice(juce::MessageBoxIconType::WarningIcon, "MIDI learn", "Not learned. " + MidiPanelHost::clashAdvice(keyboard, number));
                     return;
                 }
+            }
+            // 0.9.220: a continuous controller becomes a controller of MIDI hardware too (beside those that move the thing already)
+            if (!already && learnedContinuous && midiPanel != nullptr)
+            {
+                MidiPanel::Msg m;
+                m.kind = type == 0x1b0 ? MidiPanel::Msg::nrpn : MidiPanel::Msg::cc; m.channel = learnedBinding.channel; m.number = number;
+                juce::String told;
+                inHardware = midiPanel->learnedValueOnGrid(sourceIdentifier, m, learnedTarget, told);
+            }
+            if (!already && !inHardware)
+            {
+                const juce::ScopedLock lock(midiButtonBindingLock);
+                midiButtonBindings[learnedTarget.toStdString()] = learnedBinding;
             }
             if (learnedContinuous) applyMidiSliderValue(learnedTarget, learnedValue);
             saveSettings();
@@ -37188,6 +37478,7 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
                 {
                     // 0.9.212: the ends of its travel - noted while they are learned, else its way between them is the whole way
                     float travelled = controllerValue / 127.0f;
+                    binding.movedMs = juce::Time::getMillisecondCounterHiRes();
                     if (binding.learningEnds)
                     {
                         binding.seenLow = juce::jmin(binding.seenLow, controllerValue);
@@ -37830,6 +38121,7 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
             auto& reset = manualConfigs[(size_t)manual];
             reset.deviceIdentifier = old.deviceIdentifier;
             reset.midiChannel = old.midiChannel;
+            reset.moreKeyboards = old.moreKeyboards;   // 0.9.220
             reset.expressionDeviceIdentifier = old.expressionDeviceIdentifier;
             reset.expressionChannel = old.expressionChannel;
             reset.expressionController = old.expressionController;
@@ -42189,25 +42481,11 @@ void MainComponent::showConfigurationEditor()
                     }, "A division is shown in one window only; Window 2 opens the second program window when it is not open yet.");
                 addText("Division alias", config.alias, false, [&o, manual](const juce::String& text) { o.setDivisionAlias(manual, text); },
                     "The division's own name, shown beside its numeral in the header (\"I. Hauptwerk\"). Empty = the numeral alone. Travels with the organ.");
-                {
-                    juce::StringArray devices{ "None" };
-                    int selected = 0;
-                    for (int i = 0; i < midiDevices.size(); ++i)
-                    {
-                        devices.add(midiDevices[i].name);
-                        if (midiDevices[i].identifier == config.deviceIdentifier) selected = i + 1;
-                    }
-                    addCombo("MIDI keyboard device", devices, selected, [&o, &config, this](int index)
-                    {
-                        config.deviceIdentifier = index > 0 && index - 1 < midiDevices.size()
-                            ? midiDevices[index - 1].identifier : juce::String();
-                        o.saveSettings();
-                    });
-                    juce::StringArray channels;
-                    for (int ch = 1; ch <= 16; ++ch) channels.add("Channel " + juce::String(ch));
-                    addCombo("MIDI channel", channels, juce::jlimit(1, 16, config.midiChannel) - 1, [&o, &config](int index)
-                    { config.midiChannel = index + 1; o.saveSettings(); });
-                }
+                // 0.9.220: the keyboards learned for the division (several if wanted) - the same list and the same menu
+                // as the keyboard symbol of its header and the Divisions dialog have
+                addButtonWithNote("Played by", "Keyboards...", o.playedByText(manual), [&o, manual] { o.showKeyboardLearnMenu(manual); },
+                    "The keyboards that play this division - several if wanted. The button: learn one more by pressing a key of it, or take one away.",
+                    "Played by");
                 addToggle("Ignore MIDI velocity (organ keys)", config.disableVelocity, [&o, &config](bool state)
                 { config.disableVelocity = state; o.saveSettings(); });
                 addCombo("Bass octave layout", { "Standard", "Short octave", "C D D# ...", "C D E ..." },
@@ -42274,10 +42552,16 @@ void MainComponent::showConfigurationEditor()
                     addCombo("Compass to", keyNames, juce::jlimit(12, 120, config.compassHigh) - 12,
                         [&config, setCompass](int index) { setCompass(config.compassLow, index + 12); }, tip, "Compass");
                 }
-                addInfo("Swell pedal controller", config.expressionController >= 0
-                    ? "CC " + juce::String(config.expressionController) + " on channel " + juce::String(config.expressionChannel)
-                        + ", learned range " + juce::String(config.expressionMinimum) + " .. " + juce::String(config.expressionMaximum)
-                    : juce::String("not assigned (right-click the swell bar in the division header to learn)"));
+                {
+                    // 0.9.220: a swell may have several pedals - the division's own and those of MIDI hardware
+                    juce::StringArray pedals;
+                    if (config.expressionController >= 0)
+                        pedals.add("CC " + juce::String(config.expressionController) + " on channel " + juce::String(config.expressionChannel)
+                                   + ", learned range " + juce::String(config.expressionMinimum) + " .. " + juce::String(config.expressionMaximum));
+                    for (const auto& line : o.midiSourcesOf("swell:" + juce::String(manual))) if (line.where == 1) pedals.add(line.text);
+                    addInfo("Swell pedal controller", pedals.isEmpty() ? juce::String("not assigned (right-click the swell bar in the division header to learn)")
+                                                                        : pedals.joinIntoString(";  "));
+                }
                 addSlider("Swell: maximum attenuation when closed", 0.0, 60.0, 0.1, " dB",
                     config.expressionMaxAttenuationDb, 13.0, [&o, &config, manual](double value)
                 {

@@ -1786,12 +1786,7 @@ private:
         {
             const auto& config = owner.manualConfigs[(size_t) division];
             juce::String device = "no keyboard learned";
-            if (config.deviceIdentifier.isNotEmpty())
-            {
-                device = h.inputNameOf(config.deviceIdentifier);
-                if (device.isEmpty()) device = "a device that is not there now";
-                device << ", channel " << config.midiChannel;
-            }
+            if (!config.keyboardSources().empty()) device = owner.playedByText(division);   // 0.9.220: every keyboard that plays it
             const bool learningThis = keyboardLearning == division;
             keyboardRows[division]->text.setText(MidiPanel::divisionNumeral(division) + (config.alias.isNotEmpty() ? " " + config.alias : juce::String()) + ":   " + device
                                                  + "   -   keys " + juce::String(config.compassLow) + " to " + juce::String(config.compassHigh), juce::dontSendNotification);

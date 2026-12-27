@@ -12,6 +12,29 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.220] - 2026-12-27
+
+### Added
+- **Several controls for one thing - everywhere.** Every learn ADDS to what operates a thing; nothing that was
+  learned before is replaced. A stop, coupler, tremulant, combination or button may have several switches, a slider,
+  the crescendo or a swell several controllers, a division several keyboards (five at most). *Clear MIDI assignment*
+  of every right-click menu unfolds into what was learned - a click on a line takes that one away. The lines name
+  the switches and controllers of MIDI hardware too.
+- **Several keyboards for a division.** The boxes *MIDI device* and *MIDI channel* of the Divisions dialog and of the
+  Configuration Editor are one box, *Played by*: it names the keyboards learned and opens the keyboard icon's own
+  menu (learn one more by a key, take one away). In MIDI hardware a division may be ticked on several keyboard cards.
+  A key held on several keyboards sounds once and ends when the last one lets go.
+- **Any device.** A card's *MIDI in* menu in MIDI hardware has *Any device*: the card - a keyboard, switches,
+  controllers - takes its messages from every MIDI input (hardware whose port changes with the USB socket). A switch
+  of a particular input goes before a card on any device.
+- One more swell pedal (*MIDI Learn one more pedal...*) and every newly learned continuous controller become
+  controllers of MIDI hardware (card *Learned on the console*), beside what moved the thing before.
+
+### Changed
+- A keyboard's device and channel are no longer chosen from lists in the Divisions dialog and the Editor: a keyboard
+  is learned by pressing a key of it.
+- MIDI hardware, a switch's menu: the further things it operates are listed ticked - a click takes one away.
+
 ## [0.9.219] - 2026-12-27
 
 ### Fixed

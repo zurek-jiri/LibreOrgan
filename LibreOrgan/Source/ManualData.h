@@ -1076,9 +1076,9 @@ static const char* const kManualText_part5 =
     "\n"
     "## 5.1 Keyboard, MIDI and compass\n"
     "\n"
-    "- *MIDI keyboard device* and *MIDI channel* (\"Shared with ...\" appears when\n"
-    "  another division listens to the same). A keyboard plugged in while the\n"
-    "  program runs is opened at once.\n"
+    "- [Played by](#played-by): the keyboards learned for the division (\"Shared\n"
+    "  with ...\" appears when another division has one of them). A keyboard plugged\n"
+    "  in while the program runs is opened at once.\n"
     "- *Ignore MIDI velocity (organ keys)* (the dialog says *Disable MIDI\n"
     "  velocity*): on by default - every key is a full stroke ([Velocity layers](#35-velocity-layers)).\n"
     "- *MIDI transposition*: the keyboard plays this many semitones away.\n"
@@ -1099,8 +1099,8 @@ static const char* const kManualText_part5 =
     "\n"
     "The swell bar in the division header shows the shutters: drag it, or move the\n"
     "learned swell pedal. Right-click it: *Start MIDI Learn* (move the pedal through\n"
-    "its whole range, then *Finish MIDI Learn*), *Clear MIDI assignment*, *Swell\n"
-    "settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the\n"
+    "its whole range, then *Finish MIDI Learn*; a further pedal: *MIDI Learn one\n"
+    "more pedal...*), *Clear MIDI assignment*, *Swell settings...*. Its settings: [Swell: maximum attenuation when closed](#swell-maximum-attenuation-when-closed) and [Swell: shutter inertia (settling time)](#swell-shutter-inertia-settling-time) per division (the Divisions dialog, the\n"
     "division's section of the Editor, or the right-click menu), and [Swell: harmonic filter](#swell-harmonic-filter) for every\n"
     "division (the box also dulls the tone). The shutters follow the pedal with the\n"
     "inertia set, so a sudden stroke arrives smoothly.\n"
@@ -1685,6 +1685,11 @@ static const char* const kManualText_part8 =
     "the header). The bindings are part of the configuration. A switch may send a\n"
     "note, a control change, a program change or an NRPN.\n"
     "\n"
+    "**Several controls for one thing.** Every learn adds: a stop may have several\n"
+    "switches, a swell several pedals, a division several keyboards. *Clear MIDI\n"
+    "assignment* unfolds into what was learned - a click on a line takes that one\n"
+    "away.\n"
+    "\n"
     "*Learn - toggle on each press* is for a button that sends presses only; the\n"
     "kind used last is remembered and ticked. A controller that counts the other\n"
     "way (a swell pedal that sends its highest value when closed) gets *Inverse\n"
@@ -1813,13 +1818,16 @@ static const char* const kManualText_part8 =
     "  over one another; *Cards: compact* makes them small.\n"
     "- **The ports are the card's own.** A click on *MIDI* unfolds them under the\n"
     "  heading - MIDI in, MIDI out, the kind of LEDs - and a click on a line\n"
+    ;
+static const char* const kManualText_part9 =
     "  chooses. Grey: they are fine; orange: one is missing. A card's MIDI in is\n"
     "  found by itself when its first switch is learned, its MIDI out by the\n"
     "  port's name. When another MIDI interface takes the place of the old one,\n"
-    "  the port's menu changes it *for all cards that use it* at once.\n"
+    "  the port's menu changes it *for all cards that use it* at once. *Any\n"
+    "  device* as a card's MIDI in takes its messages from every MIDI input (for\n"
+    "  hardware whose port changes with the USB socket); a switch of a particular\n"
+    "  input always goes before it.\n"
     "\n"
-    ;
-static const char* const kManualText_part9 =
     "Three modes (the button, or a right click; a click beside ends one). Outside\n"
     "them nothing moves. The buttons that add hardware are always there and\n"
     "switch *Build the console* on by themselves:\n"
@@ -1850,8 +1858,8 @@ static const char* const kManualText_part9 =
     "- *+ Keyboard* - a physical keyboard: press its lowest key, then its highest;\n"
     "  its MIDI in, the channel and the range are taken. Then click **plays** on\n"
     "  its card and choose the divisions - as many as you like, a console has\n"
-    "  fewer keyboards than an organ has divisions. They are remembered for each\n"
-    "  organ. The\n"
+    "  fewer keyboards than an organ has divisions; a division may stand on\n"
+    "  several keyboards too. They are remembered for each organ. The\n"
     "  cross removes a keyboard. Notes outside a division's compass stay free for\n"
     "  switches on the same channel.\n"
     "\n"
@@ -1903,7 +1911,8 @@ static const char* const kManualText_part9 =
     "(Shut down PC, PANIC, Record ...), the next or previous temperament, a\n"
     "temperament - and *It also operates*: further stops, couplers, functions or\n"
     "program buttons that go with the switch (the LED stays the first thing's; a\n"
-    "small \"+2\" in the switch's corner counts them). Learning a second thing onto\n"
+    "small \"+2\" in the switch's corner counts them; they are listed ticked - a\n"
+    "click takes one away). Learning a second thing onto\n"
     "a button by a right click adds it the same way; only a stop learned onto a\n"
     "stop tab takes that tab's place. An LED that two switches or signals name is\n"
     "lit while any of them is on.\n"
@@ -2011,6 +2020,8 @@ static const char* const kManualText_part9 =
     "report.\n"
     "\n"
     "---\n"
+    ;
+static const char* const kManualText_part10 =
     "\n"
     "# 7. Filled pipes\n"
     "\n"
@@ -2020,8 +2031,6 @@ static const char* const kManualText_part9 =
     "played from neighbouring real pipes, transposed - the extra octave of an\n"
     "extension, missing top or bottom keys, gaps inside the compass. Only the\n"
     "pipes a stop can be asked to play are filled (its division's compass and\n"
-    ;
-static const char* const kManualText_part10 =
     "every transmission's shifted compass). A filled pipe has everything a real\n"
     "pipe has (voicing slider, detune, wind, tremulant, releases) and costs\n"
     "nothing while silent. *Missing pipes: neighbours borrowed as a group* (12 by\n"
@@ -2213,6 +2222,8 @@ static const char* const kManualText_part10 =
     "routes as they are: the sound turned down to -52 dB, every stop engaged, keys\n"
     "struck on every division faster and wider until the voices stop rising, the\n"
     "target raised in steps and held four seconds each, the first breakup\n"
+    ;
+static const char* const kManualText_part11 =
     "narrowed down by keys, rate and stops. *Maximum polyphony* is set to the\n"
     "most that stayed clean, the registration restored, the level returns within\n"
     "seconds. The report says what to change - the routes, the buffer, the loading\n"
@@ -2222,8 +2233,6 @@ static const char* const kManualText_part10 =
     "kernel, the cost per voice, the device thread) under *Advanced analysis*,\n"
     "folded; it never forecasts other buffer sizes. One to two minutes; *Cancel*\n"
     "restores everything. Pressed while\n"
-    ;
-static const char* const kManualText_part11 =
     "the filled pipes are still being built, the window waits for them and the run\n"
     "starts by itself. Save the\n"
     "configuration afterwards; measure again after a change of routes, IRs,\n"
@@ -2415,6 +2424,8 @@ static const char* const kManualText_part11 =
     "default 1800); a pipe whose fundamental lies higher starts there.\n"
     "\n"
     "### Celeste beats: top of compass vs bottom\n"
+    ;
+static const char* const kManualText_part12 =
     "\n"
     "Celeste stops beat this many times faster at the top of the compass than at\n"
     "the bottom (1 to 20, default 12); a1 beats as the voicing says.\n"
@@ -2424,8 +2435,6 @@ static const char* const kManualText_part11 =
     "On by default: at the load the pitch of every pipe is measured from the\n"
     "middle of its loops (the sustain), to about a cent. A smpl chunk that differs\n"
     "from the sound by more than 3 cents (6 under 50 Hz) is replaced by the\n"
-    ;
-static const char* const kManualText_part12 =
     "measurement, a file without a smpl chunk gets one; the key's note name turns\n"
     "red in the voicing row and its tooltip says what happened (an orange name\n"
     "still means \"no loop\"; red wins when both). Where no pipe sounds at the\n"
@@ -2617,6 +2626,8 @@ static const char* const kManualText_part12 =
     "load - seconds instead of minutes. [The cache](#73-the-cache).\n"
     "\n"
     "### Filled pipes cache: Empty the cache\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "The size of the cache and its folder, with *Empty the cache*: every file\n"
     "deleted, built again when needed.\n"
@@ -2626,8 +2637,6 @@ static const char* const kManualText_part12 =
     "*Remove them* deletes the files of ranks not loaded now; the loaded organ's\n"
     "stay.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Filled pipes cache folder\n"
     "\n"
     "*Choose...* picks another folder (a big drive); the files are moved there.\n"
@@ -2819,6 +2828,8 @@ static const char* const kManualText_part13 =
     "### Top bar\n"
     "\n"
     "One switch per top-bar button: PANIC, Record, Stop List, Couplers,\n"
+    ;
+static const char* const kManualText_part14 =
     "Temperaments, Hide/Show all voicing, Perspective Patterns, Ignored Patterns,\n"
     "One-shot Patterns, Stop-Merging, Load Voicing, Save Voicing, Load\n"
     "Configuration, Save Configuration, Shut down PC, Unpack archive, GLOBAL RESET\n"
@@ -2828,8 +2839,6 @@ static const char* const kManualText_part13 =
     "\n"
     "## 8.5 Folder name patterns (one per line)\n"
     "\n"
-    ;
-static const char* const kManualText_part14 =
     "The three lists travel with the organ and belong to this computer as well:\n"
     "every pattern you add is kept in `Patterns.json` beside the settings and\n"
     "merged into every organ you load; a pattern you remove is removed there too.\n"
@@ -2887,14 +2896,13 @@ static const char* const kManualText_part14 =
     "numeral alone. The same field stands beside the numeral in the Divisions\n"
     "dialog, and a double-click on the name in the division header edits it.\n"
     "\n"
-    "### MIDI keyboard device\n"
+    "### Played by\n"
     "\n"
-    "The MIDI input that plays this division; several divisions may listen to the\n"
-    "same device.\n"
-    "\n"
-    "### MIDI channel\n"
-    "\n"
-    "1 to 16 on that device.\n"
+    "The keyboards that play this division, each learned by pressing a key of it\n"
+    "(the button, or a right-click on the keyboard icon of the header). A division\n"
+    "may have up to five; a key held on several sounds once. A keyboard may play\n"
+    "several divisions. \"Any device\" - a keyboard's channel from every MIDI input -\n"
+    "is chosen on the keyboard's card in [MIDI hardware](#67-midi-hardware).\n"
     "\n"
     "### Ignore MIDI velocity (organ keys)\n"
     "\n"
@@ -3022,6 +3030,8 @@ static const char* const kManualText_part14 =
     "\n"
     "### Wind: sag settling lag\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "How long the pressure takes to settle after stops or keys change (100 to 400\n"
     "ms, default 255).\n"
     "\n"
@@ -3030,8 +3040,6 @@ static const char* const kManualText_part14 =
     "The other divisions fed from this wind: they receive half of this division's\n"
     "sag.\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "---\n"
     "\n"
     "## 8.7 Plug-ins (VST3)\n"
@@ -3224,6 +3232,8 @@ static const char* const kManualText_part15 =
     "its path inside the library or by its full path. At a load each is looked for\n"
     "at the path it had; then under every sample location:\n"
     "`<location>/<root name>/<path>`, `<location>/<path>`, the last one to three\n"
+    ;
+static const char* const kManualText_part16 =
     "parts of the old path, and one level around every location (the folder above\n"
     "and its first subfolders); then beside the configuration file (also the\n"
     "folder the file was chosen from when a copy is loaded); then, on a computer\n"
@@ -3232,8 +3242,6 @@ static const char* const kManualText_part15 =
     "(`<folder>\\HauptwerkSampleSetsAndComponents\\<root>`). A tree never takes\n"
     "another's place by its last folder name alone - only by the same path below\n"
     "the root. What is found is taken silently and the root noted as a location;\n"
-    ;
-static const char* const kManualText_part16 =
     "the list is `Locations.txt` (the folders, and the archives you chose - only\n"
     "those are read, never another archive lying beside them).\n"
     "\n"
@@ -3426,6 +3434,8 @@ static const char* const kManualText_part16 =
     "joined a job. On Linux the CPU governor, on Windows the power plan.\n"
     "\n"
     "What moves the figure: the buffer size first (two cores: 1000 voices at\n"
+    ;
+static const char* const kManualText_part17 =
     "256, 2300-2900 at 512, 3100-3800 at 1024; sixteen cores: 49 000 / 64 000 /\n"
     "74 000 - compare runs at one buffer only); the device path (Linux: measure\n"
     "on the card's direct ALSA device or JACK, not on PipeWire's default output;\n"
@@ -3434,8 +3444,6 @@ static const char* const kManualText_part16 =
     "has it, and the kernel still reads the unpacked pieces slower than a plain\n"
     "sample); *Full kernel from* on a processor without AVX2\n"
     "divides it by two to five; two-core laptops scatter by a third between runs\n"
-    ;
-static const char* const kManualText_part17 =
     "(take the median of three); Aggregated WASAPI renders every route on its own\n"
     "thread (a big organ over fifteen routes measures like ASIO, the whole organ\n"
     "on two routes is bound to two cores).\n"
@@ -3628,6 +3636,8 @@ static const char* const kManualText_part17 =
     "`Retune` beside `settings.json`. Look at the dry run first.\n"
     "\n"
     "**The configuration you name is never written to.** The organ of the new\n"
+    ;
+static const char* const kManualText_part18 =
     "files is saved beside it as `<name> - retuned.json` (`<name> - retuned,\n"
     "voicing in the files.json` after `--retune-bake`, with the baked values at\n"
     "zero). The configuration you named belongs to the files from before - your\n"
@@ -3636,8 +3646,6 @@ static const char* const kManualText_part17 =
     "- **The target** of a file is what *Equal at 440 Hz* plays it at with the\n"
     "  temperament selected in *Temperaments*: the file's number in equal\n"
     "  temperament at a1 = 440 Hz, mutations pure above their key, a celeste with\n"
-    ;
-static const char* const kManualText_part18 =
     "  its undulation - plus a tenth of a cent, because a smpl chunk whose fraction\n"
     "  is exactly 0 is garbled by some programs. A file beyond *Replace pipes off\n"
     "  by more than* is left as it is and listed.\n"

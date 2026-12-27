@@ -9713,6 +9713,47 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   the same division on several keyboards, "Learn a further keyboard" on the grid; no "any device"); the MIDI model
   stays ONE with several views (keyboards already: manualConfigs[d].deviceIdentifier / midiChannel written by
   Divisions, the Editor, the grid's learn and setKeyboardPlays).
+  0.9.220 (27 Dec 2026, his design in four rounds - "proč nepřemýšlíš komplexně ... univerzální pro všechny ovládací prvky";
+  he REFUSED lists that show unlearned devices with empty tick boxes, anything that makes menus / cards bigger, "unlearn" /
+  "Take away" wording; HIS idea taken: "Clear MIDI assignment" unfolds into what was learned): ONE RULE - EVERYTHING MIDI CAN
+  OPERATE HAS A LIST OF WHAT WAS LEARNED FOR IT; A LEARN ADDS; "Clear MIDI assignment (N)" IS A SUBMENU OF TICKED LINES, A
+  CLICK TAKES ONE AWAY. MainComponent: `MidiSourceLine` {where 0 a binding of the settings / 1 hardware / 2 a keyboard / 3 the
+  division's own swell pedal}, `midiSourcesOf(target)` (target = a MIDI target, "swell:<d>", "keyboard:<d>"),
+  `removeMidiSource`, `addMidiSourcesSubmenu(menu, idBase, caption, lines)` - used by showMidiLearnMenu (ids 3000+; Inverse /
+  ends act on the controller MOVED LAST: `MidiButtonBinding::movedMs`, `Value::movedMs`), showCrescendoMenu,
+  showSwellLearnMenu ("MIDI Learn one more pedal..." -> `beginFurtherSwellLearn`: host any-learning -> a hardware controller
+  "swell" with its ends learned at once; the FIRST pedal stays the division's own classic one on the MIDI thread),
+  showKeyboardLearnMenu (ids 2000+). KEYBOARDS: `ManualConfig::moreKeyboards` (4 at most; deviceIdentifier + midiChannel = the
+  first; helpers keyboardSources / hasKeyboard / addKeyboard / removeKeyboard / clearKeyboards; identifier "*" = any device;
+  settings "moreKeyboards" [{deviceIdentifier, channel}] in the manualKeyboards item - in the three property lists: the
+  portable strip, the machine copy at a load, the merge), `MidiRouting::moreDevice / moreChannel / keyboardOf`, handleMidiFrom:
+  `keyHolders[division][routed note]` (who holds the key: hash of input + channel + raw note; a key acts on the first press and
+  the LAST release; cleared by panic), `learnKeyboardOfDivision` (the grid's learn and MIDI hardware's two-key learn ADD),
+  `playedByText`, `divisionKeyboardsChanged`. Divisions dialog: the device and channel combos are GONE - `playedByButtons`
+  ("Played by", click = showKeyboardLearnMenu); Editor: addButtonWithNote("Played by", "Keyboards..."); manual ### "Played by".
+  HOST (MidiPanel.h): `plays` = organ -> division -> LIST of keyboard cards (file "plays" keeps the first, "playsMore" the
+  list), `keyboardCardOf`, `rememberPlays`, `divisionKeyboardsChanged` (a keyboard learned anywhere gets its card),
+  setKeyboardPlays adds / removes (never "and no other"), `anyDeviceName()` "Any device" = inName of a keyboard card or a
+  panel -> identifier "*": inputMap["*"] is asked only when no card of the message's own input takes it (the particular
+  before the general); `keyboardPlaying(identifier, channel, note, anyCounts)` - updateTakes passes false (a switch of a
+  particular input beats a keyboard on any device), learns pass true; `Source` / `sourcesOf` / `removeSource` (kinds 1 a
+  switch that is the thing, 2 `also`, 3 it stands on a free switch for this organ [-> setContent "-"], 4 / 5 a controller's
+  purpose / further purpose; a switch or controller of a card NAMED "Learned on the console" goes when nothing is left for
+  it, one of a card the user built stays - his rule), `learnedValueOnGrid` (EVERY newly learned continuous controller becomes
+  a hardware Value without "out"; the classic binding is written only when MIDI hardware cannot take the message),
+  `learnEndsOf` / `wholeRangeOf`. processMidiButtonMessage no longer writes the binding on the MIDI thread (it overwrote what
+  was learned before). ConsoleCanvas: MIDI in menu item 12 "Any device", the switch menu lists `also` things ticked first.
+  NOT converted (said to him): older bindings of the settings and the divisions' own swell pedals stay where they are and are
+  lines of the same lists. Hook acts (ORGAN_TEST_MIDI_PANEL): fakeinput|<name>, from|<input>|<hex>, learnkey|<d>,
+  learn|<target>|<0/1/2>, learnswell|<d>, sources|<target>, unsource|<target>|<line>, anykeyboard|<card>, kbstate|0;
+  %TEMP%\midi0220\run.ps1 -Tag -Acts [-Panels -Env -Settings]. RUN on Rural with fake inputs: two keyboards learned for I,
+  the key held on both lit once and dark at the last release; a line removed; a card on Any device plays from another
+  input; a stop with a switch on each of two inputs (on by one, off by the other), one removed (its device pruned); two
+  controllers on the master; one more swell pedal with its ends; an older binding beside a new switch; keyboards kept over a
+  reload of the organ; his own microKEY still plays P / I / II; Divisions, Editor row, MIDI hardware pictured. NOT run: a real
+  mouse / real hardware, the submenus themselves (a popup of a background process dismisses itself), Inverse / ends of a
+  hardware controller from the console's menu, removal kinds 2 and 3, "Any device" on a switch card, the canvas menus,
+  Linux / macOS. KNOWN: the Divisions dialog's left column has 60 px of free room where the channel box was.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
