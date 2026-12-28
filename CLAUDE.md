@@ -9995,8 +9995,10 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   comment of #398, on #397's quotation and on the last 100 comments + 100 issues: 4 hits (the attack twice listed,
   its quotation twice), 0 false; 12 made-up texts right. LIMITS to tell him: the e-mail notification is out before
   any workflow runs (the attacker answered 68 s after the issue opened); Actions react in tens of seconds; blocking
-  and reporting an account need his own login. GitHub's own "Limit to existing users" (accounts younger than 24 h
-  cannot write; Settings > Moderation > Interaction limits, six months at most) is the other half.
+  and reporting an account need his own login. The guard acts on NEW or EDITED texts only: what stood there before
+  it (the attack in #398, its quotation in #397) is deleted by the owner's hand. HIS QUESTION of the same message:
+  paths in my answers written as code are coloured, not links - write a file he may want to open as a Markdown link
+  with a file:/// address, or open it for him (Start-Process) when he says so.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind
