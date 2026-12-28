@@ -9983,8 +9983,11 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   layout|recall|n, layout|remove|n, layout|state, setkeyboard|<d>|<input>|<ch>, told|<panel>. TEST
   %TEMP%\midi0223\layout_t1.ps1: two layouts, a key held on II let go at the recall, the same key then plays I, a
   learned button recalls layout 2, "+next" steps, settings carry the key. NOT run: the menu itself (popup), a real
-  mouse, LED on real hardware, Linux / macOS. (3) COMMENT GUARD (his "Návrh?"; READY, NOT in the repository - his
-  word): F:\temp\github_comment_guard\{comment_guard.py, comment-guard.yml, test_guard.py} - a workflow on
+  mouse, LED on real hardware, Linux / macOS. (3) COMMENT GUARD (his "Návrh?", then "hlavně nasaď tu ochranu na
+  gitHub": IN THE REPOSITORY since 28 Dec 2026 night - .github/scripts/comment_guard.py + .github/workflows/
+  comment-guard.yml; the tests stay in F:\temp\github_comment_guard\{test_guard.py, test_flow.py}; HE REFUSED
+  interaction limits for new accounts - people open an account to report, and the attacker's account was old;
+  never propose them again) - a workflow on
   issue_comment / issues that deletes a comment (or empties and closes an issue) that tells people to run a
   download (PowerShell iex + irm / iwr / DownloadString, hidden or encoded PowerShell, mshta / regsvr32 / certutil
   / bitsadmin from the internet, curl | sh, a download behind a password) and posts a warning; owner, members,
