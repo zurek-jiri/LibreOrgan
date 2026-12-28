@@ -12,6 +12,18 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.222] - 2026-12-28
+
+### Fixed
+- **A keyboard that the system lists as two MIDI inputs acted twice.** Some keyboards appear as two MIDI inputs that
+  both deliver every key (a "MIDI Port" and a second port for a plug-in or a DAW). A right-click MIDI learn took
+  whichever of the two delivered the press first, so the learned switches were spread over two devices, and a thing
+  learned from both acted twice at every press (Bank down went two banks, Bank up one). Two inputs that send eight
+  messages in a row alike at the same moment are now taken for one keyboard: it is heard once, always as the same
+  input (the one in use for more things), switches and controllers that were learned from both for the same thing
+  stand once, and the Messages say so. The pair is remembered. Inputs that do not send the same messages at the same
+  moment are not touched.
+
 ## [0.9.221] - 2026-12-27
 
 ### Changed

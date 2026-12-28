@@ -4842,8 +4842,56 @@ void MainComponent::handleIncomingMidiMessage(juce::MidiInput* source,
     handleMidiFrom(source != nullptr ? source->getIdentifier() : juce::String(), message);
 }
 
-void MainComponent::handleMidiFrom(const juce::String& sourceIdentifier, const juce::MidiMessage& message)
+// 0.9.222: a keyboard that the system lists as two MIDI inputs (both deliver every key). How many keyboards, swell
+// pedals and learned bindings name an input - the one in use for more is the one such a keyboard is heard as.
+int MainComponent::midiInputUses(const juce::String& identifier)
 {
+    if (identifier.isEmpty()) return 0;
+    int count = 0;
+    for (auto& config : manualConfigs)
+    {
+        for (auto& source : config.keyboardSources()) if (source.identifier == identifier) count += 4;
+        if (config.expressionController >= 0 && config.expressionDeviceIdentifier == identifier) ++count;
+    }
+    const juce::ScopedLock lock(midiButtonBindingLock);
+    for (auto& entry : midiButtonBindings) if (entry.second.deviceIdentifier == identifier) ++count;
+    return count;
+}
+
+// The keyboards of the divisions, their swell pedals and the learned bindings that named the input `from` name `to`.
+void MainComponent::midiInputHeardAs(const juce::String& from, const juce::String& to)
+{
+    if (from.isEmpty() || to.isEmpty() || from == to) return;
+    bool any = false;
+    for (auto& config : manualConfigs)
+    {
+        auto sources = config.keyboardSources();
+        bool named = false;
+        for (auto& source : sources) if (source.identifier == from) { source.identifier = to; named = true; }
+        if (named)
+        {
+            config.clearKeyboards();
+            for (auto& source : sources) config.addKeyboard(source.identifier, source.channel);   // one that is there already is not added twice
+            any = true;
+        }
+        if (config.expressionDeviceIdentifier == from) { config.expressionDeviceIdentifier = to; any = true; }
+    }
+    {
+        const juce::ScopedLock lock(midiButtonBindingLock);
+        for (auto& entry : midiButtonBindings) if (entry.second.deviceIdentifier == from) { entry.second.deviceIdentifier = to; any = true; }
+    }
+    if (!any) return;
+    refreshMidiRouting();
+    saveSettings();
+}
+
+void MainComponent::handleMidiFrom(const juce::String& arrivedFrom, const juce::MidiMessage& message)
+{
+    // 0.9.222: a keyboard that the system lists as two MIDI inputs is heard once - the copy of a message that has
+    // just come from its other input ends here, and what is left counts as coming from ONE of the two, always the same
+    juce::String sourceIdentifier = arrivedFrom;
+    if (midiPanel != nullptr && !midiPanel->sameInputGate(arrivedFrom, message, sourceIdentifier)) return;
+
     std::array<MidiRouting, SamplerEngine::maxManuals> routing;
     int routedManualCount = 0;
     {

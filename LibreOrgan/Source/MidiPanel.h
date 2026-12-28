@@ -1098,6 +1098,13 @@ public:
                                                   entry.value.toString().fromFirstOccurrenceOf(",", false, false).getIntValue() };
         // 0.9.193 the physical keyboards of the console, and which divisions each plays in an organ
         keyboards.clear(); plays.clear();
+        sameInputNames.clear();   // 0.9.222: MIDI inputs that are one keyboard ("as" = the input it is heard as, "also" = its second input)
+        if (const auto* list = root.getProperty("sameInputs", {}).getArray())
+            for (auto& entry : *list)
+            {
+                const auto first = entry.getProperty("as", {}).toString(), second = entry.getProperty("also", {}).toString();
+                if (first.isNotEmpty() && second.isNotEmpty() && first != second) sameInputNames.push_back({ first, second });
+            }
         keyboardsMade = (bool) root.getProperty("keyboardsMade", false);
         compact = (bool) root.getProperty("compact", false);
         if (const auto* list = root.getProperty("keyboards", {}).getArray())
@@ -1412,6 +1419,17 @@ public:
         }
         root->setProperty("keyboards", keyboardList);
         if (keyboardsMade) root->setProperty("keyboardsMade", true);
+        if (!sameInputNames.empty())
+        {
+            juce::Array<juce::var> sameList;
+            for (auto& pair : sameInputNames)
+            {
+                auto* entry = new juce::DynamicObject();
+                entry->setProperty("as", pair.first); entry->setProperty("also", pair.second);
+                sameList.add(juce::var(entry));
+            }
+            root->setProperty("sameInputs", sameList);
+        }
         if (compact) root->setProperty("compact", true);
         auto* played = new juce::DynamicObject();
         auto* playedMore = new juce::DynamicObject();
@@ -1476,6 +1494,22 @@ public:
             for (auto& d : inputs) identifierNames[d.identifier] = d.name;
             for (auto& name : testInputs) identifierNames["test:" + name] = name;
         }
+        {
+            // 0.9.222: the inputs that are one keyboard (saved by their names) - which identifier is heard as which
+            auto identifierOf = [&](const juce::String& name) -> juce::String
+            {
+                for (auto& d : inputs) if (d.name == name) return d.identifier;
+                if (testInputs.contains(name)) return "test:" + name;
+                return {};
+            };
+            const juce::ScopedLock lock(sameLock);
+            sameAsIdentifier.clear();
+            for (auto& pair : sameInputNames)
+            {
+                const auto first = identifierOf(pair.first), second = identifierOf(pair.second);
+                if (first.isNotEmpty() && second.isNotEmpty() && first != second) sameAsIdentifier[second] = first;
+            }
+        }
         for (auto& panel : panels)
         {
             panel.inIdentifier.clear();
@@ -1500,6 +1534,196 @@ public:
         }
         rebuildInputMap();
         ++version;
+    }
+
+    //==========================================================================
+    // 0.9.222 ONE KEYBOARD THAT THE SYSTEM LISTS AS TWO MIDI INPUTS (a report: a keyboard with a "MIDI Port" and a
+    // "Plugin Port" that both deliver every key - a right-click learn took whichever came first, the learned switches
+    // were spread over two devices, and what stood on both acted twice at every press: the bank went down two steps).
+    // Every channel message is remembered for a moment with the input it came from. Two inputs that send EIGHT
+    // messages in a row alike, each within 5 ms of its copy and with no message between them that the other one did
+    // not send, are one keyboard: from then on (and at every later start - the pair is saved by the inputs' names)
+    // the copy is dropped and what is left is heard as ONE input, whichever of the two delivered it first. Inputs
+    // that never send the same thing at the same moment are untouched by all of this.
+    // MIDI thread(s). False = the message is the copy of one that has just come from the other input of the keyboard.
+    bool sameInputGate(const juce::String& arrived, const juce::MidiMessage& message, juce::String& heardAs)
+    {
+        heardAs = arrived;
+        const int size = message.getRawDataSize();
+        if (sameInputsOff || arrived.isEmpty() || size < 1 || size > 3) return true;
+        const auto* raw = message.getRawData();
+        if (raw[0] < 0x80 || raw[0] >= 0xf0) return true;   // channel messages alone
+        HeardMessage mine;
+        for (int i = 0; i < size; ++i) mine.bytes[i] = raw[i];
+        mine.size = size;
+        mine.ms = juce::Time::getMillisecondCounterHiRes();
+        juce::String copyOf, foundWith;
+        {
+            const juce::ScopedLock lock(sameLock);
+            auto asOf = [this](const juce::String& id) { const auto f = sameAsIdentifier.find(id); return f != sameAsIdentifier.end() ? f->second : id; };
+            const juce::String mineAs = asOf(arrived);
+            auto& ring = heard[arrived];
+            // a message of this input that no other input repeated: it is no copy of another one
+            for (auto& h : ring)
+                if (!h.matched && !h.judged && mine.ms - h.ms > 5.0)
+                {
+                    h.judged = true;
+                    for (auto& run : sameRuns) if (run.first.first == arrived || run.first.second == arrived) run.second = 0;
+                }
+            bool done = false;
+            for (auto& other : heard)
+            {
+                if (done) break;
+                if (other.first == arrived) continue;
+                const bool known = asOf(other.first) == mineAs;
+                const double window = known ? 40.0 : 5.0;
+                for (int i = (int) other.second.size() - 1; i >= 0; --i)
+                {
+                    auto& h = other.second[(size_t) i];
+                    if (mine.ms - h.ms > window) break;
+                    if (h.matched || h.size != size || std::memcmp(h.bytes, mine.bytes, (size_t) size) != 0) continue;
+                    h.matched = true;
+                    done = true;
+                    if (known) copyOf = other.first;
+                    else
+                    {
+                        mine.matched = true;
+                        const auto pair = arrived < other.first ? std::make_pair(arrived, other.first) : std::make_pair(other.first, arrived);
+                        if (++sameRuns[pair] == 8) foundWith = other.first;
+                    }
+                    break;
+                }
+            }
+            if (copyOf.isEmpty())
+            {
+                ring.push_back(mine);
+                if (ring.size() > 24) ring.erase(ring.begin());
+                heardAs = mineAs;
+            }
+        }
+        if (copyOf.isNotEmpty())
+        {
+            juce::String portName, otherName;
+            {
+                const juce::ScopedLock lock(inputLock);
+                auto named = identifierNames.find(arrived);
+                portName = named != identifierNames.end() ? named->second : arrived;
+                named = identifierNames.find(copyOf);
+                otherName = named != identifierNames.end() ? named->second : copyOf;
+            }
+            MidiPanel::currentInputSequence() = MidiPanel::monitor().add(false, portName, message);
+            MidiPanel::noteEffect("the same keyboard as " + otherName + " - heard once");
+            return false;
+        }
+        if (foundWith.isNotEmpty())
+            juce::MessageManager::callAsync([this, arrived, foundWith]
+            {
+                for (auto& p : samePending) if ((p.first == arrived && p.second == foundWith) || (p.first == foundWith && p.second == arrived)) return;
+                samePending.push_back({ arrived, foundWith });
+            });
+        return true;
+    }
+
+    // Message thread, once a second: two inputs that were found to be one keyboard are joined - not while anything
+    // is being learned. The input that is in use for more things is the one the keyboard is heard as; the cards of
+    // the other one listen to it too, and a switch or controller that was learned from both for the same thing
+    // stands once. Nothing else of the cards changes (their MIDI out, their LEDs, their places).
+    void joinSameInputs()
+    {
+        if (samePending.empty()) return;
+        if (!owner.applicationReady.load() || owner.listeningExpressionManual.load() >= 0 || owner.listeningManual.load() >= 0
+            || anyLearning.load() || olderLearnsBusy) return;
+        {
+            const juce::ScopedLock lock(inputLock);
+            if (learningPanel >= 0 || keyboardLearning >= 0) return;
+        }
+        {
+            const juce::ScopedLock lock(owner.midiButtonBindingLock);
+            if (owner.pendingButtonLearnTarget.isNotEmpty()) return;
+        }
+        const auto pair = samePending.front();
+        samePending.erase(samePending.begin());
+        const auto nameX = inputNameOf(pair.first), nameY = inputNameOf(pair.second);
+        if (nameX.isEmpty() || nameY.isEmpty() || nameX == nameY) return;
+        for (auto& known : sameInputNames)
+            if (known.first == nameX || known.second == nameX || known.first == nameY || known.second == nameY) return;
+        auto uses = [this](const juce::String& name, const juce::String& identifier)
+        {
+            int count = owner.midiInputUses(identifier);
+            for (auto& p : panels) if (p.inName == name) count += (int) p.positions.size() + (int) p.values.size();
+            for (auto& k : keyboards) if (k.inName == name) count += 4;
+            return count;
+        };
+        const int usesX = uses(nameX, pair.first), usesY = uses(nameY, pair.second);
+        const bool xStays = usesX != usesY ? usesX > usesY
+                          : nameX.length() != nameY.length() ? nameX.length() < nameY.length() : nameX.compare(nameY) <= 0;
+        const auto heardAsName = xStays ? nameX : nameY, twin = xStays ? nameY : nameX;
+        const auto mainIdentifier = xStays ? pair.first : pair.second, twinIdentifier = xStays ? pair.second : pair.first;
+        keepForUndo("the cards as they were before \"" + twin + "\" was found to be the same keyboard as \"" + heardAsName + "\"");
+        auto thingOf = [](const Position& p) { return p.role.startsWith("target:") ? p.role.substring(7) : p.role; };
+        auto fixedThing = [](const Position& p) { return p.role.isNotEmpty() && !p.isFree() && !p.isGap() && p.role != "none" && p.role != "own"; };
+        int joined = 0;
+        for (auto& b : panels)
+        {
+            if (b.inName != twin) continue;
+            for (int i = (int) b.positions.size() - 1; i >= 0; --i)
+            {
+                const auto q = b.positions[(size_t) i];
+                if (q.in.kind == Msg::none || !fixedThing(q)) continue;
+                bool there = false;
+                for (auto& a : panels)
+                    if (a.inName == heardAsName)
+                        for (auto& p : a.positions) there = there || (p.in.kind != Msg::none && p.in == q.in && fixedThing(p) && thingOf(p) == thingOf(q));
+                if (there) { erasePosition(b, i); ++joined; }
+            }
+            for (int i = (int) b.values.size() - 1; i >= 0; --i)
+            {
+                const auto v = b.values[(size_t) i];
+                if (v.in.kind == Msg::none) continue;
+                bool there = false;
+                for (auto& a : panels)
+                    if (a.inName == heardAsName)
+                        for (auto& w : a.values) there = there || (w.in.kind != Msg::none && w.in == v.in && w.item == v.item && w.target == v.target && w.division == v.division);
+                if (there) { b.values.erase(b.values.begin() + i); ++joined; }
+            }
+            // a card the program made itself and that holds nothing now goes with its last switch
+            for (int g = (int) b.groups.size() - 1; g >= 0; --g)
+            {
+                bool any = b.groups[(size_t) g].name != "Learned on the console";
+                for (auto& q : b.positions) any = any || q.group == g;
+                if (any) continue;
+                if (b.groups.size() > 1)
+                {
+                    b.groups.erase(b.groups.begin() + g);
+                    for (auto& q : b.positions) if (q.group > g) --q.group;
+                }
+                else b.groups[0] = MidiPanel::Group();
+            }
+            for (int g = (int) b.valueGroups.size() - 1; g >= 0; --g)
+            {
+                bool any = b.valueGroups[(size_t) g].name != "Learned on the console";
+                for (auto& v : b.values) any = any || v.group == g;
+                if (any) continue;
+                b.valueGroups.erase(b.valueGroups.begin() + g);
+                for (auto& v : b.values) if (v.group > g) --v.group;
+            }
+        }
+        sameInputNames.push_back({ heardAsName, twin });
+        {
+            const juce::ScopedLock lock(sameLock);
+            heard.clear();
+            sameRuns.clear();
+        }
+        // the cards first (a keyboard's card takes its divisions along), then whatever else names the second input
+        const int cards = replacePortEverywhere(true, twin, heardAsName);   // saves, and looks at the ports anew (the pair takes effect)
+        owner.midiInputHeardAs(twinIdentifier, mainIdentifier);
+        pruneEmptyPanels();
+        changed();
+        const juce::String text = "The MIDI inputs \"" + heardAsName + "\" and \"" + twin + "\" send the same messages at the same moment: one keyboard that the system lists twice. "
+            "It is heard once from now on, as \"" + heardAsName + "\"."
+            + (joined > 0 ? " " + juce::String(joined) + " switch(es) or controller(s) that were learned from both stand once now." : juce::String());
+        CrashHandler::note("MIDI hardware: " + text + " (" + juce::String(cards) + " card(s) of the second input listen to the first)");
+        owner.noteMessage("MIDI hardware", text);
     }
 
     //==========================================================================
@@ -1641,6 +1865,7 @@ public:
             secondStartMs = now;
             for (auto& panel : panels) std::fill(panel.flips.begin(), panel.flips.end(), 0);
             convertOlderLearns();   // 0.9.221: what earlier versions learned becomes hardware of this window
+            joinSameInputs();       // 0.9.222: two MIDI inputs that were found to be one keyboard
         }
         sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
         noteChanges();
@@ -5291,6 +5516,16 @@ private:
     static std::array<int, SamplerEngine::maxManuals> makeSeen() { std::array<int, SamplerEngine::maxManuals> a; a.fill(-1); return a; }
     int keyboardLearning = -1, keyboardLearnStage = 0; // 0.9.189: a division's keyboard is learned (lowest key, then highest) - under inputLock
     std::atomic<double> echoNotedMs{ -1.0e9 };
+
+    // 0.9.222 ONE KEYBOARD THAT THE SYSTEM LISTS AS TWO MIDI INPUTS (see sameInputGate)
+    struct HeardMessage { juce::uint8 bytes[3] = { 0, 0, 0 }; int size = 0; double ms = 0.0; bool matched = false, judged = false; };
+    juce::CriticalSection sameLock;
+    std::map<juce::String, std::vector<HeardMessage>> heard;             // by the input's identifier, the last few messages (under sameLock)
+    std::map<juce::String, juce::String> sameAsIdentifier;               // an input -> the input it is heard as (under sameLock)
+    std::map<std::pair<juce::String, juce::String>, int> sameRuns;       // two inputs: how many messages in a row came from both alike (under sameLock)
+    std::vector<std::pair<juce::String, juce::String>> sameInputNames;   // (heard as, the other one) by their names - saved; message thread
+    std::vector<std::pair<juce::String, juce::String>> samePending;      // found (identifiers), joined at the next quiet second; message thread
+    const bool sameInputsOff = juce::SystemStats::getEnvironmentVariable("ORGAN_MIDI_SAME_INPUTS", {}) == "0";
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MidiPanelHost)
 };

@@ -893,7 +893,9 @@ private:
     void saveRoutingToFile();
     void loadRoutingFromFile();
     void askRoutingLoad(const juce::File& file);   // the one box: cables only / cables and effects / cancel
-    void handleMidiFrom(const juce::String& sourceIdentifier, const juce::MidiMessage& message);   // the body of handleIncomingMidiMessage (the test hook enters here)
+    void handleMidiFrom(const juce::String& arrivedFrom, const juce::MidiMessage& message);   // the body of handleIncomingMidiMessage (the test hook enters here)
+    int midiInputUses(const juce::String& identifier);                              // 0.9.222: how many keyboards, pedals and learned things name that MIDI input
+    void midiInputHeardAs(const juce::String& from, const juce::String& to);       // 0.9.222: two inputs are one keyboard - whatever names the one names the other
     void saveDefaultRouting();
     void applyDefaultRoutingIfDue();          // from the timer, once the load is over
     bool defaultRoutingPending = false;       // set when an organ without this computer's audio was loaded

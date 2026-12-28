@@ -2871,6 +2871,7 @@ The keyboards that play this division, each learned by pressing a key of it
 may have up to five; a key held on several sounds once. A keyboard may play
 several divisions. "Any device" - a keyboard's channel from every MIDI input -
 is chosen on the keyboard's card in [MIDI hardware](#67-midi-hardware).
+A keyboard that the system lists as two MIDI inputs is heard once.
 
 ### Ignore MIDI velocity (organ keys)
 

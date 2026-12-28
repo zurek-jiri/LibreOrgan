@@ -9778,6 +9778,49 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   brought back by a configuration, LEDs off, Linux / macOS. KNOWN, told him: a device made for a converted switch gets
   what every device of MIDI hardware gets (status messages, the clearing of displays) besides the LED; the keyboards of the
   divisions still live in the settings (manualKeyboards) with their cards and per-organ ticks in MidiPanels.json.
+  28 Dec 2026, TWO REPORTS READ (causes told, NOTHING coded - his word; v0.9.221 is released: Build green on attempt 2,
+  five archives; the Intel mac "late symbols" check NOT done). #396 (omekkat, AKAI MPK mini IV, "learned key switches dead
+  after loading the organ"): NOT the load and not the save - his MidiPanels.json holds every switch (pistons 0-9 on notes
+  48 50 52 53 55 57 59 60 62 64, bank down / up on 71 / 72, learned 26-27 Dec, log lines "MIDI learn on the grid: piston:N ->
+  switch ... (note 1 NN)"), and on 28 Dec the SAME keyboard sends notes 0 2 4 5 7 9 11 12 14 16 (midi.txt, raw bytes) = every
+  key exactly 48 lower (four octaves: the keyboard's octave setting / preset; why it changed is not in the log); the two
+  switches he learned again (notes 0, 2) work, the others wait for 52-64. A REAL FAULT SEEN IN HIS FILE: that keyboard is TWO
+  MIDI inputs ("MPK mini IV MIDI Port" + "MPK mini IV Plugin Port") that both deliver every key; a right-click learn takes
+  whichever input's message comes first, so his switches are spread over two devices (13 + 8), seven pistons and Bank down
+  stand on BOTH - positionInput has no rule for the same press from two inputs: Bank down steps twice a press, Bank up
+  once; the LEDs and status messages go to both ports too. Proposed, not coded: at a learn the same message arriving from
+  a second input within a few ms is told ("this keyboard sends on two inputs") and the second input ignored for that
+  device. #394's new comment (pasztor63, Set held only while pressed; NO log): his pistons are PROGRAM CHANGES (old log:
+  15 bindings type 192, channel 7); a program change has no release - positionInput / processMidiButtonMessage treat it as
+  a pulse, so Set can only flip (or, classic non-toggle learn, go on and stay). A held Set needs a message with a
+  release: note on / off, or one controller >= 64 at the press and < 64 at the release. The CMK manual's Ahlborn family
+  (read on manualslib, CMK-1 Tables 22-24): SET piston = BF 47 46 press / BF 47 06 release (controller 71 on channel 16,
+  bit 6 of the VALUE = on, the low bits = which button), stops = Bn 49 xx on / Bn 4A xx off (two controllers). What his
+  "Ahlborn Coupler / A to Ped" sends was NOT read (no midi.txt). Our limit there: a switch is told by channel + controller
+  NUMBER alone - every Ahlborn button on controller 71 would be the same switch. Proposed, not coded: a switch message
+  kind "controller with its value" (number + the value's low bits as identity, bit 6 as on / off).
+  0.9.222 (28 Dec 2026, his word on the two reports: "zapracuj ty drobné změny pro keyboardy a dej na github. Žádné
+  regresy"; the replies are DRAFTS in F:\temp\issue396_reply.md / issue394_reply.md - polite and firm by his own rule,
+  he posts them): ONE KEYBOARD THAT THE SYSTEM LISTS AS TWO MIDI INPUTS. MidiPanel.h: `sameInputGate(arrived, message,
+  heardAs)` called FIRST in MainComponent::handleMidiFrom (its parameter is `arrivedFrom`, the local `sourceIdentifier`
+  = what the gate gives): channel messages alone are kept per input for a moment (`heard`, 24 a ring, under
+  `sameLock`); an unknown pair of inputs: a message identical to an unmatched one of another input within 5 ms counts
+  (`sameRuns`), a message nobody repeated resets the pair's count, EIGHT in a row -> `samePending`; a known pair
+  (`sameAsIdentifier`, twin -> the input it is heard as, made in devicesChanged from `sameInputNames`, saved as root
+  "sameInputs" [{as, also}] of MidiPanels.json): the copy within 40 ms is dropped (monitor: "the same keyboard as X -
+  heard once") and what is left is processed as the first input whichever delivered it. `joinSameInputs()` (tick's
+  1 s block, not during any learn): the input in use for more things stays (ties: the shorter name), keepForUndo,
+  switches / controllers of the other one's cards that have the same message AND the same thing on the first are
+  removed (free switches never), empty program-made cards go, `replacePortEverywhere(true, twin, first)`,
+  `MainComponent::midiInputHeardAs(from, to)` (divisions' keyboards, swell pedals, bindings; `midiInputUses`), a
+  Messages note. The cards' MIDI OUT is not touched. Env ORGAN_MIDI_SAME_INPUTS=0 switches all of it off. RUN (Rural,
+  fake inputs, %TEMP%\midi0220\same_t1.ps1): a stop learned from both flipped twice a press before the join, once
+  after (either input first), a thing learned from the second input alone still works, the pair is there after a
+  restart; two separate keyboards of one division pressing the same key together three times are NOT joined (key lit
+  once, dark at the last release); kerneltest 0; 0 crash files. NOT run: a real two-port keyboard, real MIDI threads
+  (the hook delivers on the message thread), a learn in progress when the pair is found, Undo after a join (it would be
+  joined again at the next presses), Linux / macOS. NOT done (Pasztor has no log): a switch message told by its VALUE
+  (the Ahlborn family on controller 71).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

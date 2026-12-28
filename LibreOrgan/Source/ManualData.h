@@ -2903,6 +2903,7 @@ static const char* const kManualText_part14 =
     "may have up to five; a key held on several sounds once. A keyboard may play\n"
     "several divisions. \"Any device\" - a keyboard's channel from every MIDI input -\n"
     "is chosen on the keyboard's card in [MIDI hardware](#67-midi-hardware).\n"
+    "A keyboard that the system lists as two MIDI inputs is heard once.\n"
     "\n"
     "### Ignore MIDI velocity (organ keys)\n"
     "\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "depth - the bellows has its end positions.\n"
     "\n"
     "### Wind: sag settling lag\n"
-    "\n"
     ;
 static const char* const kManualText_part15 =
+    "\n"
     "How long the pressure takes to settle after stops or keys change (100 to 400\n"
     "ms, default 255).\n"
     "\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "(`OrganInstallationPackages/003135/pipe/HW` with the root's name) and an IR by\n"
     "its path inside the library or by its full path. At a load each is looked for\n"
     "at the path it had; then under every sample location:\n"
-    "`<location>/<root name>/<path>`, `<location>/<path>`, the last one to three\n"
     ;
 static const char* const kManualText_part16 =
+    "`<location>/<root name>/<path>`, `<location>/<path>`, the last one to three\n"
     "parts of the old path, and one level around every location (the folder above\n"
     "and its first subfolders); then beside the configuration file (also the\n"
     "folder the file was chosen from when a copy is loaded); then, on a computer\n"
@@ -3433,9 +3434,9 @@ static const char* const kManualText_part16 =
     "bookkeeping, the longest route callback of the run and the latest a lane\n"
     "joined a job. On Linux the CPU governor, on Windows the power plan.\n"
     "\n"
-    "What moves the figure: the buffer size first (two cores: 1000 voices at\n"
     ;
 static const char* const kManualText_part17 =
+    "What moves the figure: the buffer size first (two cores: 1000 voices at\n"
     "256, 2300-2900 at 512, 3100-3800 at 1024; sixteen cores: 49 000 / 64 000 /\n"
     "74 000 - compare runs at one buffer only); the device path (Linux: measure\n"
     "on the card's direct ALSA device or JACK, not on PipeWire's default output;\n"
@@ -3635,9 +3636,9 @@ static const char* const kManualText_part17 =
     "The report (`retune.txt`, `files.csv`, `loops.csv`) is written into the folder\n"
     "`Retune` beside `settings.json`. Look at the dry run first.\n"
     "\n"
-    "**The configuration you name is never written to.** The organ of the new\n"
     ;
 static const char* const kManualText_part18 =
+    "**The configuration you name is never written to.** The organ of the new\n"
     "files is saved beside it as `<name> - retuned.json` (`<name> - retuned,\n"
     "voicing in the files.json` after `--retune-bake`, with the baked values at\n"
     "zero). The configuration you named belongs to the files from before - your\n"
