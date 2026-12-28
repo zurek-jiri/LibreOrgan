@@ -1855,6 +1855,12 @@ hold the same thing continue one another across the whole console**,
 whatever ports they are on: the upper card first, of cards in one row the
 left one.
 
+A console whose every tab sends the same two controllers - one for on, one
+for off, the value saying which tab - is learned like any other: press the
+tab and let it go (or switch it on and off). The switch then reads
+`cc 7 73=4/74`: on by controller 73 with the value 4, off by controller 74
+with the value 4.
+
 A mark is the hardware's - *For every organ*, a full outline - or, with
 *Only this organ* chosen under the mode's button, the loaded organ's own: a
 dashed outline, tagged "this organ". The other organs keep the hardware's
@@ -2872,6 +2878,17 @@ may have up to five; a key held on several sounds once. A keyboard may play
 several divisions. "Any device" - a keyboard's channel from every MIDI input -
 is chosen on the keyboard's card in [MIDI hardware](#67-midi-hardware).
 A keyboard that the system lists as two MIDI inputs is heard once.
+
+### Keyboard layouts
+
+Which keyboards play which division, stored as a whole - for a player who
+wants the Great on the first manual today and on the second tomorrow. Right
+click on a division's keyboard icon (or the button *Played by*) > *Keyboard
+layouts*: store the present keyboards as layout 1, 2 ... (eight at most),
+recall one by its line, or learn a switch that recalls it. In
+[MIDI hardware](#67-midi-hardware) a switch can be *Keyboard layout N* or
+*Next keyboard layout*; its LED is lit while that layout holds. Nothing else
+of the organ changes. The layouts belong to this computer.
 
 ### Ignore MIDI velocity (organ keys)
 

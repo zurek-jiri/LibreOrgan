@@ -45,6 +45,11 @@ struct Msg
     // 0.9.193: bend = the pitch wheel of a channel, pressure = its aftertouch - continuous controllers only (no number)
     enum Kind { none, note, cc, nrpn, pc, bend, pressure };
     int kind = none, channel = 1, number = 0;
+    // 0.9.223 A SWITCH TOLD BY THE VALUE (consoles whose every tab sends the same two controllers: one says "on",
+    // the other "off", and the VALUE says which tab it is - "cc 7 73=4/74"): `value` >= 0 = the controller `number`
+    // with exactly that value is this switch going ON; `off` >= 0 = the controller that says OFF with the same value.
+    // Without `off` every arrival is a press (a switch that sends presses only).
+    int value = -1, off = -1;
 
     static Msg parse(const juce::String& text)
     {
@@ -56,6 +61,20 @@ struct Msg
         m.kind = t[0] == "note" ? note : t[0] == "cc" ? cc : t[0] == "nrpn" ? nrpn : t[0] == "pc" ? pc : none;
         m.channel = juce::jlimit(1, 16, t[1].getIntValue());
         m.number = juce::jlimit(0, m.kind == nrpn ? 16383 : 127, t[2].getIntValue());
+        if (m.kind == cc && t[2].containsChar('='))   // "73=4" or "73=4/74"
+        {
+            const auto told = t[2].fromFirstOccurrenceOf("=", false, false);
+            if (told.upToFirstOccurrenceOf("/", false, false).containsOnly("0123456789") && told.isNotEmpty())
+            {
+                m.value = juce::jlimit(0, 127, told.getIntValue());
+                const auto offText = told.fromFirstOccurrenceOf("/", false, false);
+                if (offText.isNotEmpty() && offText.containsOnly("0123456789"))
+                {
+                    m.off = juce::jlimit(0, 127, offText.getIntValue());
+                    if (m.off == m.number) m.off = -1;
+                }
+            }
+        }
         return m;
     }
 
@@ -63,14 +82,38 @@ struct Msg
     {
         static const char* const names[] = { "-", "note", "cc", "nrpn", "pc", "bend", "pressure" };
         if (kind == bend || kind == pressure) return juce::String(names[kind]) + " " + juce::String(channel);
-        return kind == none ? juce::String("-") : juce::String(names[juce::jlimit(0, 6, kind)]) + " " + juce::String(channel) + " " + juce::String(number);
+        return kind == none ? juce::String("-") : juce::String(names[juce::jlimit(0, 6, kind)]) + " " + juce::String(channel) + " " + juce::String(number)
+            + (kind == cc && value >= 0 ? "=" + juce::String(value) + (off >= 0 ? "/" + juce::String(off) : juce::String()) : juce::String());
     }
 
-    bool operator== (const Msg& o) const { return kind == o.kind && (kind == none || (channel == o.channel && number == o.number)); }
-    juce::int64 key() const { return ((juce::int64) kind << 24) | ((juce::int64) channel << 16) | number; }
+    bool toldByValue() const { return kind == cc && value >= 0; }
+    bool operator== (const Msg& o) const
+    {
+        return kind == o.kind && (kind == none || (channel == o.channel && number == o.number && (toldByValue() ? value : -1) == (o.toldByValue() ? o.value : -1)));
+    }
+    // the key the MIDI thread looks a message up by: a switch told by its value has the value in it
+    juce::int64 key() const
+    {
+        return ((juce::int64) kind << 24) | ((juce::int64) channel << 16) | number | (toldByValue() ? ((juce::int64) (value + 1) << 32) : (juce::int64) 0);
+    }
+    juce::int64 offKey() const   // the message that says "off" (only with toldByValue() and off >= 0)
+    {
+        return ((juce::int64) kind << 24) | ((juce::int64) channel << 16) | off | ((juce::int64) (value + 1) << 32);
+    }
 };
 
-struct Event { int kind = Msg::none, channel = 1, number = 0, value = 0, wide = -1; };   // what came in; wide = a 14-bit NRPN value
+// what came in; wide = a 14-bit NRPN value; told / off = a press that teaches a switch told by its value (Msg::value, Msg::off)
+struct Event
+{
+    int kind = Msg::none, channel = 1, number = 0, value = 0, wide = -1, told = -1, off = -1;
+    Msg message() const
+    {
+        Msg m;
+        m.kind = kind; m.channel = channel; m.number = number;
+        if (kind == Msg::cc && told >= 0) { m.value = told; m.off = off; }
+        return m;
+    }
+};
 
 //==============================================================================
 // Text for a display: 7-bit ASCII only (the frames carry nothing else) - letters with marks lose their marks.
@@ -271,6 +314,7 @@ struct Position
     static int freshUid() { static int last = 0; return ++last; }
     int uid = freshUid();
     int lastPressed = -1;             // 0.9.221 (running): what a controller-operated switch said last (-1 nothing yet, 0 off, 1 on)
+    bool sawOn = false;               // 0.9.223 (running): a plain controller switch that has said "on" (64 and more) in this session
     // 0.9.192: "gap" = a free place of a card (no switch stands there: nothing is sent or taken); "target:<MIDI target>"
     // = a switch learned by a right click on the console - it is that thing in every organ that has it
     bool isFree() const { return role.startsWith("free:"); }
@@ -1757,7 +1801,9 @@ public:
         juce::String portName;
         MidiPanel::Event event;
         int result = 0;
-        std::vector<std::pair<int, int>> hits, valueHits;   // panel, position / value
+        std::vector<InputHit> hits, valueHits;   // panel, position / value (+ on / off of a switch told by its value)
+        PartnerWait partner;                      // 0.9.223: this message is the "off" message of the switch learned a moment ago
+        bool partnerCame = false;
         int learnPanel = -1;
         bool learnsValue = false;   // a pedal or a fader is being learned: any value teaches, not only a press
         {
@@ -1785,22 +1831,43 @@ public:
                 // 0.9.220: the cards of this MIDI input first, then - when none of them takes the message - the cards
                 // that listen to "Any device" (the particular before the general)
                 const juce::int64 key = ((juce::int64) event.kind << 24) | ((juce::int64) event.channel << 16) | event.number;
+                // 0.9.223: a switch told by its value (controller + value) is looked for first - its message is its own,
+                // whatever plain switch or controller names the same controller number
+                const bool mayBeTold = event.kind == Msg::cc;
+                const juce::int64 toldKey = key | ((juce::int64) (event.value + 1) << 32);
+                bool toldKnown = false;
                 for (int pass = 0; pass < 2 && hits.empty() && valueHits.empty(); ++pass)
                 {
                     const auto found = inputMap.find(pass == 0 ? identifier : juce::String("*"));
                     if (found == inputMap.end()) continue;
-                    const auto range = found->second.equal_range(key);
-                    for (auto it = range.first; it != range.second; ++it)
+                    for (int told = mayBeTold ? 1 : 0; told >= 0 && hits.empty() && valueHits.empty(); --told)
                     {
-                        if (learnElsewhere) continue;
-                        // 0.9.189 (Lomnice: untaught positions ate the pedal's four lowest keys): a switch that holds
-                        // nothing, or whose note a keyboard plays, takes nothing - the message goes on to the keyboards
-                        if (!it->second.value)
+                        const auto range = found->second.equal_range(told != 0 ? toldKey : key);
+                        for (auto it = range.first; it != range.second; ++it)
                         {
-                            const auto& flags = it->second.panel < (int) inputTakes.size() ? inputTakes[(size_t) it->second.panel] : std::vector<char>();
-                            if (it->second.index >= (int) flags.size() || flags[(size_t) it->second.index] == 0) continue;
+                            if (told != 0) toldKnown = true;
+                            if (learnElsewhere) continue;
+                            // 0.9.189 (Lomnice: untaught positions ate the pedal's four lowest keys): a switch that holds
+                            // nothing, or whose note a keyboard plays, takes nothing - the message goes on to the keyboards
+                            if (!it->second.value)
+                            {
+                                const auto& flags = it->second.panel < (int) inputTakes.size() ? inputTakes[(size_t) it->second.panel] : std::vector<char>();
+                                if (it->second.index >= (int) flags.size() || flags[(size_t) it->second.index] == 0) continue;
+                            }
+                            (it->second.value ? valueHits : hits).push_back(it->second);
                         }
-                        (it->second.value ? valueHits : hits).emplace_back(it->second.panel, it->second.index);
+                    }
+                }
+                // 0.9.223 THE SWITCH LEARNED A MOMENT AGO from a controller: when the very next controller message of that
+                // input and channel is ANOTHER controller with the SAME value, the two are one switch told by its value
+                // (on by the first, off by this one) - never for a message that is such a switch already
+                if (mayBeTold && partnerWait.number >= 0)
+                {
+                    if (juce::Time::getMillisecondCounterHiRes() > partnerWait.untilMs) partnerWait.number = -1;
+                    else if (partnerWait.identifier == identifier && partnerWait.channel == event.channel)
+                    {
+                        if (!toldKnown && event.number != partnerWait.number && event.value == partnerWait.value) { partner = partnerWait; partnerCame = true; }
+                        partnerWait.number = -1;
                     }
                 }
                 if (learningPanel >= 0 && learningPanel < (int) inputPanelIdentifiers.size()
@@ -1812,6 +1879,32 @@ public:
         if (result == 3) { MidiPanel::noteEffect("part of an NRPN"); return 3; }
         if (event.kind == Msg::none) return 0;
         const juce::uint64 sequence = MidiPanel::currentInputSequence();
+        if (partnerCame)
+        {
+            MidiPanel::noteEffect("the \"off\" message of the switch learned a moment ago");
+            const int offNumber = event.number;
+            juce::MessageManager::callAsync([this, partner, offNumber, sequence] { partnerLearned(partner, offNumber, sequence); });
+            return 1;
+        }
+        if (event.kind == Msg::cc)
+        {
+            // 0.9.223, a switch being learned in the MIDI hardware window: a press with a value under 64 teaches nothing by
+            // itself (it reads as a release) - but two controllers in a row with the same value are a switch told by its
+            // value (on by the first, off by the second); and a press of 64 to 126 is watched for its partner as well
+            const bool switchLearn = anyLearning.load() ? !anyLearnsValue.load() : (learnPanel >= 0 && !learnsValue);
+            const double nowMs = juce::Time::getMillisecondCounterHiRes();
+            const juce::ScopedLock lock(inputLock);
+            if (!switchLearn || event.value < 1 || event.value > 63) lowPress.number = -1;
+            else if (lowPress.number >= 0 && lowPress.identifier == identifier && lowPress.channel == event.channel
+                     && lowPress.number != event.number && lowPress.value == event.value && nowMs < lowPress.untilMs)
+            {
+                event.told = event.value; event.off = event.number; event.number = lowPress.number; event.value = 127;
+                lowPress.number = -1;
+            }
+            else lowPress = { identifier, event.channel, event.number, event.value, nowMs + 30000.0 };
+            if (switchLearn && event.told < 0 && event.value >= 64 && event.value <= 126)
+                partnerWait = { identifier, event.channel, event.number, event.value, nowMs + 30000.0 };
+        }
         if (anyLearning.load())
         {
             // 0.9.192: the canvas waits for the first press of a new card (or for a pedal to move) - from ANY MIDI input:
@@ -1839,8 +1932,13 @@ public:
         {
             juce::MessageManager::callAsync([this, hits, valueHits, event, sequence]
             {
-                for (auto& hit : hits) positionInput(hit.first, hit.second, event, sequence);
-                for (auto& hit : valueHits) valueInput(hit.first, hit.second, event, sequence);
+                for (auto& hit : hits)
+                {
+                    auto said = event;
+                    if (hit.state >= 0) said.value = hit.state != 0 ? 127 : 0;   // told by its value: this message is its "on" / its "off"
+                    positionInput(hit.panel, hit.index, said, sequence);
+                }
+                for (auto& hit : valueHits) valueInput(hit.panel, hit.index, event, sequence);
             });
             return 1;
         }
@@ -2913,6 +3011,8 @@ public:
         if (t == "temperament:+next") return "Next temperament";           // 0.9.212
         if (t == "temperament:+previous") return "Previous temperament";
         if (t.startsWith("temperament:")) return rest;
+        if (t == "keyboardLayout:+next") return "Next keyboard layout";    // 0.9.223
+        if (t.startsWith("keyboardLayout:")) return "Keyboard layout " + rest;
         if (t == "handRegistration") return "HR";
         if (t == "generalCancel") return "Cancel";
         return t;
@@ -3145,7 +3245,9 @@ public:
     // put on that switch for this organ (a stop, a coupler, a tremulant, a noise) or the switch becomes that
     // function (a combination, Set ...) - its LED follows as every switch's does. False: no such switch, the
     // caller keeps its own binding. `type`: 0x90 note, 0xb0 control change, 0x1b0 NRPN, 0xc0 program change.
-    bool learnedOnGrid(const juce::String& identifier, int type, int channel, int number, const juce::String& target, bool flips, juce::String& told)
+    // `value`: the controller's value in the learning message (-1 = not a controller) - a switch told by its value is
+    // found by it (0.9.223)
+    bool learnedOnGrid(const juce::String& identifier, int type, int channel, int number, const juce::String& target, bool flips, juce::String& told, int value = -1)
     {
         Msg m;
         m.kind = type == 0x90 ? Msg::note : type == 0xb0 ? Msg::cc : type == 0x1b0 ? Msg::nrpn : type == 0xc0 ? Msg::pc : Msg::none;
@@ -3155,10 +3257,12 @@ public:
         for (auto& panel : panels)
         {
             if (panel.inIdentifier != (pass == 0 ? identifier : juce::String("*"))) continue;
+            // a switch told by its value that this very message belongs to comes before a plain switch of the same controller
+            const int toldSwitch = m.kind == Msg::cc && value >= 0 ? switchToldBy(panel, channel, number, value) : -1;
             for (int i = 0; i < (int) panel.positions.size(); ++i)
             {
                 auto& position = panel.positions[(size_t) i];
-                if (!(position.in == m)) continue;
+                if (toldSwitch >= 0 ? i != toldSwitch : !(position.in == m)) continue;
                 buildItems();
                 juce::StringArray keys;   // the thing's key as the positions name it
                 if (target.startsWith("stop:"))
@@ -3213,7 +3317,7 @@ public:
                 save();
                 rebuildInputMap();
                 ++version;
-                CrashHandler::note("MIDI learn on the grid: " + target + " -> " + where + " (" + m.text() + (flips ? ", each press flips)" : ")"));
+                CrashHandler::note("MIDI learn on the grid: " + target + " -> " + where + " (" + position.in.text() + (flips ? ", each press flips)" : ")"));
                 return true;
             }
         }
@@ -3856,6 +3960,13 @@ private:
     {
         on = false; there = false; colour = colours.buttons;
         const auto rest = target.fromFirstOccurrenceOf(":", false, false);
+        if (target.startsWith("keyboardLayout:"))   // 0.9.223: lit while that layout is the one that holds
+        {
+            const int index = rest.getIntValue() - 1;
+            there = rest == "+next" ? owner.keyboardLayouts.size() > 1 : (index >= 0 && index < (int) owner.keyboardLayouts.size());
+            on = rest != "+next" && owner.keyboardLayoutHoldsNow(index);
+            return;
+        }
         if (target.startsWith("stop:"))   // "stop:<division>:<name>", or the older "stop:<name>" - as activateMidiTarget reads it
         {
             auto name = rest;
@@ -4386,6 +4497,13 @@ private:
             else list.push_back(juce::MidiMessage::controllerEvent(channel, m.number & 127, colour & 127));
             return;
         }
+        if (m.toldByValue())
+        {
+            // 0.9.223: told by its value - "on" is its controller with its value, "off" its other controller with the same value
+            if (on) list.push_back(juce::MidiMessage::controllerEvent(m.channel, m.number & 127, m.value & 127));
+            else if (m.off >= 0) list.push_back(juce::MidiMessage::controllerEvent(m.channel, m.off & 127, m.value & 127));
+            return;
+        }
         switch (m.kind)
         {
             case Msg::note: list.push_back(on ? juce::MidiMessage::noteOn(m.channel, m.number, (juce::uint8) 127) : juce::MidiMessage::noteOff(m.channel, m.number)); break;
@@ -4903,7 +5021,10 @@ private:
         if (index < 0 || index >= (int) panel.positions.size() || index >= (int) panel.content.size()) return;
         const auto& position = panel.positions[(size_t) index];
         const bool pressed = event.kind == Msg::pc || event.value >= 64;
-        const bool momentary = position.momentary || event.kind == Msg::pc;
+        // 0.9.223: a switch told by its value that has no "off" message - every arrival is a press
+        const bool pressOnly = position.in.toldByValue() && position.in.off < 0;
+        const bool momentary = position.momentary || event.kind == Msg::pc || pressOnly;
+        if (pressed && event.kind == Msg::cc && !position.in.toldByValue()) panel.positions[(size_t) index].sawOn = true;
         const auto& role = position.role;
         auto effect = [sequence](const juce::String& text) { MidiPanel::monitor().setEffect(sequence, text); };
         // the loop guard: hardware that answers every lamp with a press would flip a thing for ever
@@ -4961,7 +5082,7 @@ private:
         {
             // 0.9.221: a controller (cc, NRPN) acts when it CROSSES its middle, as a learned button always did - a knob
             // swept from 64 to 127 is one press, not sixty
-            if (event.kind == Msg::cc || event.kind == Msg::nrpn)
+            if ((event.kind == Msg::cc || event.kind == Msg::nrpn) && !pressOnly)
             {
                 auto& last = panel.positions[(size_t) index].lastPressed;
                 const bool same = last == (pressed ? 1 : 0);
@@ -5108,8 +5229,19 @@ private:
         }
         if (panelIndex < 0 || panelIndex >= (int) panels.size()) return;
         auto& panel = panels[(size_t) panelIndex];
-        Msg m;
-        m.kind = event.kind; m.channel = event.channel; m.number = event.number;
+        const Msg m = event.message();
+        if (position >= 0 && event.kind == Msg::cc && event.told < 0)
+        {
+            // 0.9.223: the message of a switch told by its value - that switch, not a new plain one of the same controller
+            const int told = switchToldBy(panel, event.channel, event.number, event.value);
+            if (told >= 0)
+            {
+                lastLearned = panel.positions[(size_t) told].in.text() + " is switch " + juce::String(told + 1) + " already";
+                MidiPanel::monitor().setEffect(sequence, "learning: this one is switch " + juce::String(told + 1) + " already");
+                ++version;
+                return;
+            }
+        }
         if (position < 0)
         {
             // 0.9.166 a pedal, a fader or a knob taught to a value (position = -1 - the value's index): what it sends
@@ -5158,6 +5290,7 @@ private:
             Position added;
             added.group = group;
             added.in = added.out = m;
+            if (m.toldByValue()) added.out = Msg();   // 0.9.223: nothing is sent back to such a console unless the user writes it
             added.momentary = panel.groups[(size_t) group].momentary;
             added.role = roleInGroup(panel, group, place);
             {
@@ -5183,7 +5316,7 @@ private:
         auto& target = panel.positions[(size_t) position];
         const bool same = target.out == target.in || target.out.kind == Msg::none;
         target.in = m;
-        if (same) target.out = m;                 // Hauptwerk's rule: the lamp follows what the switch sends
+        if (same) target.out = m.toldByValue() ? Msg() : m;   // Hauptwerk's rule: the lamp follows what the switch sends (0.9.223: nothing back to a switch told by its value)
         if (target.isGap())                       // 0.9.192: a free place of a card got its switch - it is what the card holds
         {
             int place = 0;
@@ -5206,7 +5339,74 @@ private:
 
     //==========================================================================
     // the MIDI thread's side
-    struct InputHit { int panel = 0, index = 0; bool value = false; };
+    // state: -1 = on / off as the message's value says; 1 / 0 = a switch told by its value going on / off (0.9.223)
+    struct InputHit { int panel = 0, index = 0; bool value = false; int state = -1; };
+
+    // 0.9.223 A SWITCH TOLD BY ITS VALUE is found by what follows its learn: a controller was learned as a switch a
+    // moment ago (`partnerWait`, under inputLock) - when the next controller message of that input and channel is
+    // another controller with the same value, the learned switch becomes "cc <channel> <number>=<value>/<that one>".
+    // Values 1 to 126 only: 127 and 0 are what ordinary buttons send, two of them in a row are two buttons.
+    struct PartnerWait { juce::String identifier; int channel = 0, number = -1, value = -1; double untilMs = 0.0; };
+    PartnerWait partnerWait, lowPress;   // lowPress: a press under 64 seen while a switch is learned in the window
+
+public:
+    // MIDI thread (a right-click learn took this controller message) or message thread
+    void expectPartner(const juce::String& identifier, int channel, int number, int value)
+    {
+        if (value < 1 || value > 126 || identifier.isEmpty()) return;
+        const juce::ScopedLock lock(inputLock);
+        partnerWait = { identifier, channel, number, value, juce::Time::getMillisecondCounterHiRes() + 30000.0 };
+    }
+private:
+
+    // message thread: the "off" controller of the switch learned a moment ago came
+    void partnerLearned(const PartnerWait& learnt, int offNumber, juce::uint64 sequence)
+    {
+        for (int pass = 0; pass < 2; ++pass)
+            for (auto& panel : panels)
+            {
+                if (panel.inIdentifier != (pass == 0 ? learnt.identifier : juce::String("*"))) continue;
+                for (int i = 0; i < (int) panel.positions.size(); ++i)
+                {
+                    auto& position = panel.positions[(size_t) i];
+                    if (position.in.kind != Msg::cc || position.in.toldByValue() || position.in.channel != learnt.channel || position.in.number != learnt.number) continue;
+                    const auto where = "switch " + juce::String(i + 1) + " of \"" + panel.name + "\"";
+                    if (learnt.value < 64 && position.sawOn)
+                    {
+                        // it has worked as an ordinary button in this session: a knob or a pad that sends many values - left alone
+                        CrashHandler::note("MIDI hardware: " + where + " (" + position.in.text() + ") was pressed as an ordinary button before - not taken for a switch told by its value");
+                        return;
+                    }
+                    const bool ledFollowed = position.out == position.in;
+                    position.in.value = learnt.value;
+                    position.in.off = offNumber;
+                    if (ledFollowed) position.out = Msg();   // nothing is sent back: on such a console the same controller with another value is another tab
+                    position.lastPressed = 0;
+                    save();
+                    rebuildInputMap();
+                    ++version;
+                    const juce::String text = where + " sends controller " + juce::String(learnt.number) + " when it goes on and controller " + juce::String(offNumber)
+                        + " when it goes off, with its own number " + juce::String(learnt.value) + " as the value - it is learned so (" + position.in.text() + "). No LED message is sent back to it.";
+                    CrashHandler::note("MIDI hardware: " + text);
+                    owner.noteMessage("MIDI hardware", text);
+                    MidiPanel::monitor().setEffect(sequence, "learned as the \"off\" message of " + where);
+                    return;
+                }
+            }
+        CrashHandler::note("MIDI hardware: controller " + juce::String(offNumber) + " = " + juce::String(learnt.value) + " followed the learn of controller "
+            + juce::String(learnt.number) + " = " + juce::String(learnt.value) + ", but no switch of MIDI hardware was made by that learn - nothing changed");
+    }
+
+    // a switch told by its value that this controller message belongs to (its "on" or its "off"), -1 = none
+    static int switchToldBy(const Panel& panel, int channel, int number, int value)
+    {
+        for (int i = 0; i < (int) panel.positions.size(); ++i)
+        {
+            const auto& in = panel.positions[(size_t) i].in;
+            if (in.toldByValue() && in.channel == channel && in.value == value && (in.number == number || in.off == number)) return i;
+        }
+        return -1;
+    }
 
     void rebuildInputMap()
     {
@@ -5219,7 +5419,12 @@ private:
             if (panel.inIdentifier.isEmpty()) continue;
             auto& map = fresh[panel.inIdentifier];
             for (int i = 0; i < (int) panel.positions.size(); ++i)
-                if (panel.positions[(size_t) i].in.kind != Msg::none) map.insert({ panel.positions[(size_t) i].in.key(), InputHit{ p, i, false } });
+            {
+                const auto& in = panel.positions[(size_t) i].in;
+                if (in.kind == Msg::none) continue;
+                map.insert({ in.key(), InputHit{ p, i, false, in.toldByValue() ? 1 : -1 } });
+                if (in.toldByValue() && in.off >= 0) map.insert({ in.offKey(), InputHit{ p, i, false, 0 } });
+            }
             for (int i = 0; i < (int) panel.values.size(); ++i)
                 if (panel.values[(size_t) i].in.kind != Msg::none) map.insert({ panel.values[(size_t) i].in.key(), InputHit{ p, i, true } });
         }
@@ -5326,6 +5531,47 @@ private:
             return;
         }
         if (f[1] == "anykeyboard") { setKeyboardInput(f[2].getIntValue() - 1, anyDeviceName()); return; }
+        // 0.9.223: "<s>|layout|store|<n, 1-based; one past the last = a new one>", "<s>|layout|recall|<n>", "<s>|layout|remove|<n>",
+        // "<s>|layout|state" (every layout, which holds now), "<s>|setkeyboard|<division>|<input name>|<channel>" (that
+        // keyboard alone plays the division), "<s>|told|<panel>" (every switch of the device with what it listens to and its LED)
+        if (f[1] == "layout")
+        {
+            if (f[2] == "store") owner.storeKeyboardLayout(f[3].getIntValue() - 1);
+            else if (f[2] == "recall") owner.recallKeyboardLayout(f[3].getIntValue() - 1);
+            else if (f[2] == "remove") owner.removeKeyboardLayout(f[3].getIntValue() - 1);
+            juce::String text = "ORGAN_TEST_MIDI_PANEL layouts (" + juce::String((int) owner.keyboardLayouts.size()) + "):";
+            for (int i = 0; i < (int) owner.keyboardLayouts.size(); ++i)
+            {
+                text << "  [" << (i + 1) << (owner.keyboardLayoutHoldsNow(i) ? " HOLDS NOW:" : ":");
+                for (int d = 0; d < (int) owner.keyboardLayouts[(size_t) i].divisions.size(); ++d)
+                {
+                    text << " " << MidiPanel::divisionNumeral(d) << "=";
+                    for (auto& source : owner.keyboardLayouts[(size_t) i].divisions[(size_t) d]) text << inputNameOf(source.identifier) << "/" << source.channel << ",";
+                }
+                text << "]";
+            }
+            CrashHandler::note(text);
+            return;
+        }
+        if (f[1] == "setkeyboard")
+        {
+            const int d = juce::jlimit(0, SamplerEngine::maxManuals - 1, f[2].getIntValue());
+            auto identifier = identifierOfInput(f[3]);
+            if (identifier.isEmpty()) identifier = "test:" + f[3];
+            owner.manualConfigs[(size_t) d].clearKeyboards();
+            owner.manualConfigs[(size_t) d].addKeyboard(identifier, f[4].getIntValue());
+            owner.divisionKeyboardsChanged(d);
+            return;
+        }
+        if (f[1] == "told")
+        {
+            const int p = f[2].getIntValue();
+            if (p < 0 || p >= (int) panels.size()) return;
+            juce::String text = "ORGAN_TEST_MIDI_PANEL switches of \"" + panels[(size_t) p].name + "\":";
+            for (auto& q : panels[(size_t) p].positions) text << "  [in " << q.in.text() << " | LED " << q.out.text() << " | " << q.role << (q.momentary ? " | flips" : "") << "]";
+            CrashHandler::note(text + "   Set " + (owner.combinationSetButton.getToggleState() ? "ON" : "off"));
+            return;
+        }
         if (f[1] == "kbstate")
         {
             juce::String text = "ORGAN_TEST_MIDI_PANEL kbstate:";

@@ -12068,6 +12068,129 @@ bool MainComponent::learnKeyboardOfDivision(int division, const juce::String& id
     return true;
 }
 
+//==============================================================================
+// 0.9.223 KEYBOARD LAYOUTS: which keyboards play which division, stored and recalled as a whole
+bool MainComponent::keyboardLayoutHoldsNow(int index) const
+{
+    if (index < 0 || index >= (int) keyboardLayouts.size()) return false;
+    const auto& layout = keyboardLayouts[(size_t) index];
+    for (int d = 0; d < (int) layout.divisions.size() && d <= manualCount && d < SamplerEngine::maxManuals; ++d)
+    {
+        const auto now = manualConfigs[(size_t) d].keyboardSources();
+        const auto& then = layout.divisions[(size_t) d];
+        if (now.size() != then.size()) return false;
+        for (auto& source : then) if (!manualConfigs[(size_t) d].hasKeyboard(source.identifier, source.channel)) return false;
+    }
+    return !layout.divisions.empty();
+}
+
+void MainComponent::storeKeyboardLayout(int index)
+{
+    if (index < 0 || index > (int) keyboardLayouts.size() || index >= maxKeyboardLayouts) return;
+    KeyboardLayout layout;
+    for (int d = 0; d <= manualCount && d < SamplerEngine::maxManuals; ++d) layout.divisions.push_back(manualConfigs[(size_t) d].keyboardSources());
+    if (index == (int) keyboardLayouts.size()) keyboardLayouts.push_back(layout);
+    else keyboardLayouts[(size_t) index] = layout;
+    juce::StringArray said;
+    for (int d = 0; d < (int) layout.divisions.size(); ++d) said.add(MidiPanel::divisionNumeral(d) + " " + playedByText(d));
+    CrashHandler::note("Keyboard layout " + juce::String(index + 1) + " stored: " + said.joinIntoString("; "));
+    saveSettings();
+}
+
+void MainComponent::removeKeyboardLayout(int index)
+{
+    if (index < 0 || index >= (int) keyboardLayouts.size()) return;
+    keyboardLayouts.erase(keyboardLayouts.begin() + index);
+    CrashHandler::note("Keyboard layout " + juce::String(index + 1) + " removed (" + juce::String((int) keyboardLayouts.size()) + " left; the later ones moved up by one)");
+    saveSettings();
+}
+
+void MainComponent::releaseHeldKeyboardKeys()
+{
+    std::vector<std::pair<int, int>> held;
+    {
+        const juce::ScopedLock lock(keyHoldersLock);
+        for (int m = 0; m < SamplerEngine::maxManuals; ++m)
+        {
+            for (auto& key : keyHolders[(size_t) m]) held.push_back({ m, key.first });
+            keyHolders[(size_t) m].clear();
+        }
+    }
+    for (int m = 0; m < SamplerEngine::maxManuals; ++m)
+    {
+        suppressKeyboardStateNotesTL = true;
+        manualKeyboardStates[(size_t) m].allNotesOff(0);
+        suppressKeyboardStateNotesTL = false;
+    }
+    for (auto& key : held) routeKeyboardNote(key.first, key.second, 0, false);
+}
+
+void MainComponent::recallKeyboardLayout(int index)
+{
+    if (index < 0 || index >= (int) keyboardLayouts.size()) return;
+    if (keyboardLayoutHoldsNow(index)) { CrashHandler::note("Keyboard layout " + juce::String(index + 1) + " holds already"); return; }
+    const auto layout = keyboardLayouts[(size_t) index];
+    // a key that is held would stay held in the division its keyboard leaves: every held key is let go first
+    releaseHeldKeyboardKeys();
+    int expected = listeningManual.load();
+    if (expected >= 0) listeningManual.compare_exchange_strong(expected, -1);
+    juce::StringArray said;
+    for (int d = 0; d < (int) layout.divisions.size() && d < SamplerEngine::maxManuals; ++d)
+    {
+        auto& config = manualConfigs[(size_t) d];
+        config.clearKeyboards();
+        for (auto& source : layout.divisions[(size_t) d]) config.addKeyboard(source.identifier, source.channel);
+    }
+    refreshMidiRouting();
+    for (int d = 0; d < (int) layout.divisions.size() && d < SamplerEngine::maxManuals; ++d)
+    {
+        if (midiPanel != nullptr) midiPanel->divisionKeyboardsChanged(d);
+        if (d <= manualCount) said.add(MidiPanel::divisionNumeral(d) + " " + playedByText(d));
+    }
+    saveSettings();
+    refreshConfigurationEditor();
+    CrashHandler::note("Keyboard layout " + juce::String(index + 1) + " recalled: " + said.joinIntoString("; "));
+}
+
+void MainComponent::addKeyboardLayoutsMenu(juce::PopupMenu& menu)
+{
+    juce::PopupMenu layouts;
+    for (int i = 0; i < (int) keyboardLayouts.size(); ++i)
+    {
+        const bool now = keyboardLayoutHoldsNow(i);
+        juce::PopupMenu one;
+        one.addItem(5000 + i * 10 + 1, "Recall it", !now);
+        one.addItem(5000 + i * 10 + 2, "Store the present keyboards here", !now);
+        one.addItem(5000 + i * 10 + 3, "MIDI learn: a switch that recalls it...");
+        one.addSeparator();
+        one.addItem(5000 + i * 10 + 4, "Remove it");
+        layouts.addSubMenu("Layout " + juce::String(i + 1), one, true, juce::Image(), now);
+    }
+    if (!keyboardLayouts.empty()) layouts.addSeparator();
+    bool present = false;
+    for (int i = 0; i < (int) keyboardLayouts.size(); ++i) present = present || keyboardLayoutHoldsNow(i);
+    layouts.addItem(5999, "Store the present keyboards of every division as layout " + juce::String((int) keyboardLayouts.size() + 1),
+                    (int) keyboardLayouts.size() < maxKeyboardLayouts && !present);
+    menu.addSubMenu(keyboardLayouts.empty() ? juce::String("Keyboard layouts") : "Keyboard layouts (" + juce::String((int) keyboardLayouts.size()) + ")", layouts);
+}
+
+bool MainComponent::handleKeyboardLayoutsMenu(int result)
+{
+    if (result < 5000 || result > 5999) return false;
+    if (result == 5999) { storeKeyboardLayout((int) keyboardLayouts.size()); return true; }
+    const int index = (result - 5000) / 10, what = (result - 5000) % 10;
+    if (what == 1) recallKeyboardLayout(index);
+    else if (what == 2) storeKeyboardLayout(index);
+    else if (what == 3)
+    {
+        juce::Component::SafePointer<MainComponent> safeThis(this);
+        const auto target = "keyboardLayout:" + juce::String(index + 1);
+        juce::MessageManager::callAsync([safeThis, target] { if (safeThis != nullptr) safeThis->showMidiLearnMenu(target); });
+    }
+    else if (what == 4) removeKeyboardLayout(index);
+    return true;
+}
+
 std::vector<MainComponent::MidiSourceLine> MainComponent::midiSourcesOf(const juce::String& target)
 {
     std::vector<MidiSourceLine> list;
@@ -12202,11 +12325,14 @@ void MainComponent::showKeyboardLearnMenu(int manualIndex)
     menu.addItem(1, lines.empty() ? "MIDI Learn... (press a key of the keyboard)" : "MIDI Learn one more keyboard... (press a key of it)");
     addMidiSourcesSubmenu(menu, 2000, "Clear learned keyboard MIDI", lines);
     menu.addSeparator();
+    addKeyboardLayoutsMenu(menu);   // 0.9.223: the keyboards of every division as a whole, stored and recalled
+    menu.addSeparator();
     menu.addItem(3, "Manual: Keyboard, MIDI and compass");
     juce::Component::SafePointer<MainComponent> safeThis(this);
     menu.showMenuAsync(menuOptionsAtMouse(this),[safeThis, manualIndex, target, lines](int result)
     {
         if (safeThis == nullptr) return;
+        if (safeThis->handleKeyboardLayoutsMenu(result)) return;
         if (result == 3) { safeThis->showManualSection("Keyboard, MIDI and compass"); return; }
         if (result == 1)
         {
@@ -18324,7 +18450,7 @@ namespace
             "divisionScreen", "dialogBounds", "uiScalePercent", "copyCacheFolder", "copyCacheEnabled",
             "renderThreads", "renderThreadPreset", "renderThreadsWasapi", "showUnusableAudioDevices", "showDirectAlsaDevices", "configEditorCollapsed", "configurationFile",
             "loadLastConfigurationAtStartup", "maxPolyphony", "organPolyphonyChecked", "measurementShareLimit", "irProcessing", "irLightAuto", "unpackArchiveShownOnce", "renderThreadPresetChosen",
-            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "midiLearnLeds", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
+            "renderKernel", "sincKernelFromHz", "configurationsFolder", "recordingsFolder", "sampleLocations", "guidedTourDismissed", "consoleGlow", "tooltips", "midiLearnLeds", "hideTopRows", "topRowsInOneRow", "pluginFolders", "headerButtonOrder", "manualFontScale", "treeRelativePaths", "outputDiscontinuityDetector", "combinationsFiles", "loadLastCombinationsFile", "showTuttiButton", "emptyPistonCancels", "combinationsHoldVoicing", "combinationsHoldSliders", "combinationsHoldNoise", "combinationsHoldCouplers", "combinationsHoldTremulants", "combinationsHoldSwell", "combinationsHoldTremulantSettings", "combinationsHoldTemperament", "organMemory", "organPolyphony", "audioRoutingCardCells", "audioRoutingExpanded", "audioRoutingButtonSize", "defaultCard", "keyboardLayouts" };   // 0.8.146: sampleStorageFloat, resampleOnLoad, storageSampleRate, releaseHalfRate, compressSamples travel with the organ (askLoadOptions)
         return keys;
     }
 }
@@ -32425,6 +32551,27 @@ void MainComponent::loadSettings()
     HelpTooltipWindow::shown().store(tooltipsShown);
     midiLearnLeds = juce::jlimit(0, 2, (int)parsed.getProperty("midiLearnLeds", 0));   // 0.9.167
     midiLearnFlips = (bool)parsed.getProperty("midiLearnFlips", false);                // 0.9.189
+    // 0.9.223: the keyboard layouts of this computer (which keyboards play which division, stored as a whole)
+    keyboardLayouts.clear();
+    if (const auto* layouts = parsed.getProperty("keyboardLayouts", juce::var()).getArray())
+        for (const auto& item : *layouts)
+        {
+            KeyboardLayout layout;
+            if (const auto* divisions = item.getProperty("divisions", juce::var()).getArray())
+                for (const auto& division : *divisions)
+                {
+                    std::vector<ManualConfig::KeyboardSource> sources;
+                    if (const auto* list = division.getArray())
+                        for (const auto& source : *list)
+                        {
+                            const auto identifier = source.getProperty("deviceIdentifier", juce::String()).toString();
+                            if (identifier.isNotEmpty() && (int) sources.size() <= ManualConfig::maxMoreKeyboards)
+                                sources.push_back({ identifier, juce::jlimit(1, 16, (int) source.getProperty("channel", 1)) });
+                        }
+                    if ((int) layout.divisions.size() < SamplerEngine::maxManuals) layout.divisions.push_back(sources);
+                }
+            if (!layout.divisions.empty() && (int) keyboardLayouts.size() < maxKeyboardLayouts) keyboardLayouts.push_back(layout);
+        }
     // 0.9.79 (#232): the combinations file last loaded or saved with each organ (configuration file -> file) and
     // whether it is read again once the organ is loaded.
     loadLastCombinationsFile = parsed.getProperty("loadLastCombinationsFile", true);
@@ -33610,6 +33757,30 @@ void MainComponent::saveSettingsNow()
     obj->setProperty("tooltips", tooltipsShown);
     obj->setProperty("midiLearnLeds", midiLearnLeds);
     obj->setProperty("midiLearnFlips", midiLearnFlips);
+    if (!keyboardLayouts.empty())   // 0.9.223
+    {
+        juce::Array<juce::var> layouts;
+        for (const auto& layout : keyboardLayouts)
+        {
+            juce::Array<juce::var> divisions;
+            for (const auto& division : layout.divisions)
+            {
+                juce::Array<juce::var> sources;
+                for (const auto& source : division)
+                {
+                    juce::DynamicObject::Ptr one = new juce::DynamicObject();
+                    one->setProperty("deviceIdentifier", source.identifier);
+                    one->setProperty("channel", source.channel);
+                    sources.add(juce::var(one.get()));
+                }
+                divisions.add(juce::var(sources));
+            }
+            juce::DynamicObject::Ptr item = new juce::DynamicObject();
+            item->setProperty("divisions", juce::var(divisions));
+            layouts.add(juce::var(item.get()));
+        }
+        obj->setProperty("keyboardLayouts", juce::var(layouts));
+    }
     obj->setProperty("hideTopRows", hideTopRows);
     obj->setProperty("topRowsInOneRow", topRowsInOneRow);
     {
@@ -34089,7 +34260,7 @@ void MainComponent::saveSettingsNow()
         // properties in insertion order, so the string compares reliably.
         juce::DynamicObject::Ptr essential = new juce::DynamicObject();
         static const std::set<juce::String> volatileKeys{ "windowWidth", "windowHeight", "windowX", "windowY",
-            "windowMaximised", "secondWindowMaximised", "dialogBounds", "configurationFile", "configurationName", "organMemory", "organPolyphony", "organPolyphonyChecked", "defaultCard" };
+            "windowMaximised", "secondWindowMaximised", "dialogBounds", "configurationFile", "configurationName", "organMemory", "organPolyphony", "organPolyphonyChecked", "defaultCard", "keyboardLayouts" };
         for (const auto& property : obj->getProperties())
             if (volatileKeys.count(property.name.toString()) == 0) essential->setProperty(property.name, property.value);
         // Opening a voicing or unfolding its key rows is not a change worth asking about.
@@ -36644,6 +36815,7 @@ juce::String MainComponent::manualChapterForTarget(const juce::String& target)
     if (target == "handRegistration") return "HR - back to the hand registration";
     if (target.startsWith("fxon:")) return "Effects";
     if (target.startsWith("temperament:")) return "Temperaments";
+    if (target.startsWith("keyboardLayout:")) return "Keyboard layouts";   // 0.9.223
     if (target.startsWith("header:"))
     {
         // The top-bar button's own chapter (the user: never the generic "Top bar buttons" where a chapter exists).
@@ -36759,7 +36931,7 @@ void MainComponent::showMidiLearnMenu(const juce::String& target)
     CrashHandler::note("Menu: MIDI learn of " + target);
     juce::PopupMenu menu;
     const bool continuousTarget = target.startsWith("slider:");
-    const bool triggerOnlyTarget = target.startsWith("temperament:") || target.startsWith("header:");
+    const bool triggerOnlyTarget = target.startsWith("temperament:") || target.startsWith("header:") || target.startsWith("keyboardLayout:");
     // 0.9.189: the kind of button used last is REMEMBERED and ticked (a console has one kind of switch)
     const bool switchTarget = !continuousTarget && !triggerOnlyTarget;
     menu.addItem(1, continuousTarget ? "Learn MIDI continuous controller"
@@ -37463,7 +37635,11 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
     {
         const float learnedValue = isController ? controllerValue / 127.0f : 0.0f;
         MidiPanel::noteEffect("learned for " + learnedTarget);
-        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue, learnedToggle, sourceIdentifier, type, channel, number, learnedBinding]
+        // 0.9.223: a switch learned from a controller - when ANOTHER controller with the same value follows, the two are
+        // one switch told by its value (a console whose every tab sends the same two controllers, one for on, one for off)
+        const int switchValue = !learnedContinuous && type == 0xb0 ? controllerValue : -1;
+        if (switchValue >= 0 && midiPanel != nullptr) midiPanel->expectPartner(sourceIdentifier, channel, number, switchValue);
+        juce::MessageManager::callAsync([this, learnedTarget, learnedContinuous, learnedValue, learnedToggle, sourceIdentifier, type, channel, number, learnedBinding, switchValue]
         {
             // the very message that operates it already: nothing to add
             bool already = false;
@@ -37480,7 +37656,7 @@ bool MainComponent::processMidiButtonMessage(const juce::String& sourceIdentifie
             {
                 const int keyboard = type == 0x90 ? midiPanel->keyboardPlaying(sourceIdentifier, channel, number) : -1;
                 juce::String told;
-                inHardware = keyboard < 0 && midiPanel->learnedOnGrid(sourceIdentifier, type, channel, number, learnedTarget, learnedToggle, told);
+                inHardware = keyboard < 0 && midiPanel->learnedOnGrid(sourceIdentifier, type, channel, number, learnedTarget, learnedToggle, told, switchValue);
                 if (keyboard >= 0)
                 {
                     if (midiLearnWindow != nullptr) midiLearnWindow->exitModalState(1);
@@ -37820,6 +37996,22 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
         return;
     }
     const bool trigger = toggleBehaviour ? true : isOn;
+    if (target.startsWith("keyboardLayout:"))   // 0.9.223: the keyboards of every division as a whole ("+next": the one after the present)
+    {
+        if ((isOn || pulseMessage) && !keyboardLayouts.empty())
+        {
+            const auto which = target.fromFirstOccurrenceOf(":", false, false);
+            int index = which.getIntValue() - 1;
+            if (which == "+next")
+            {
+                int now = -1;
+                for (int i = 0; i < (int) keyboardLayouts.size() && now < 0; ++i) if (keyboardLayoutHoldsNow(i)) now = i;
+                index = (now + 1) % (int) keyboardLayouts.size();
+            }
+            recallKeyboardLayout(index);
+        }
+        return;
+    }
     if (target.startsWith("temperament:"))
     {
         if (isOn || pulseMessage)

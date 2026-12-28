@@ -9821,6 +9821,179 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   (the hook delivers on the message thread), a learn in progress when the pair is found, Undo after a join (it would be
   joined again at the next presses), Linux / macOS. NOT done (Pasztor has no log): a switch message told by its VALUE
   (the Ahlborn family on controller 71).
+  28 Dec 2026, HIS QUESTION "filled pipes po naloudování zní divně, až když pohnu Formants, přegenerují se správně
+  (Kevel_Additional). Návrh?" - CAUSE MEASURED, PROPOSAL GIVEN, NOTHING coded (his word). v0.9.222 is RELEASED (run green
+  on attempt 3, five archives, Intel mac "late symbols: 0"). THE CAUSE: a cached copy of a filled pipe is taken when the
+  parameters key, the fill offset, the formant share and the FRAME COUNTS of its source takes agree (buildSet ~14147,
+  CopyCacheRecord::sourceFrames) - nothing looks at what the source HOLDS. He edits samples in place with the same length
+  (today: serafFug8 057-A / 067-G, violine8 049 / 051, princ8 048 / 049, quinte223lab 047, violine8top 039 - every load
+  after it says "N pipes from the cache") and on 20 Dec a tree of the same names and lengths with other loops came to the
+  same path (file times 19.12. 11:25, OLDER than the cache of 19.12. 15:09 - an "is the file newer than the cache" rule
+  would miss it). PROOF (%TEMP%\cache_stale: check.py = wav / cache times per stop folder; cmp_ospc.py <his cache>
+  <fresh cache> = every copy of both compared; one.py <old> <new> <file> <pipe> <source folder>; list.py; a copy of his
+  configuration loaded with -Settings "copyCacheFolder=<empty folder>;configurationFile=" = every copy built anew): the 12
+  stop caches dated 19-20 Dec differ from a fresh build (Octavin 1 pipe 91: the cached copy's loops are other loops than
+  its source file 089-F_a.wav has now x 2^(-2/12); Clarine 4 pipe 81: same loops, sound differs -12.7 dB of its level,
+  a release 4.8 dB off), every cache file built today and three of 19 Dec are BIT FOR BIT a fresh build's (the builder is
+  deterministic and unchanged since 0.9.188). A Formants move retires the copies and builds them from the samples in the
+  memory = why it "repairs". PROPOSED: the record carries a fingerprint of what the builder really reads from every
+  source take - a 64-bit hash of ALL its decoded frames + its loops + its pitch + heldTone (never file times: archives,
+  restored times, in-place edits) -, kCopyCacheVersion 5 (every organ's copies are built once anew), the hash computed
+  on the build thread only for sources of filled pipes; price to be measured on a big organ before delivery. At once:
+  Configuration Editor > Filled pipes cache > Empty the cache, then load the organ again.
+  HE REFUSED THAT CAUSE THE SAME HOUR ("totální blbost ... soubory zdrojové se moc nezměnily, prakticky vůbec") - I had
+  told it as THE cause of what he hears without having measured his case. WHAT WAS MEASURED AFTER (nothing coded):
+  (1) NOT REPRODUCED: Euphone 8 key 72 (a filled pipe) recorded through the program (ORGAN_TEST_RECORD, notune) after a
+  load with the copies read from the cache, after a load with every copy built anew, and after the Formants bar typed
+  to 80 % and back to 50 % in the same run (ORGAN_TEST_EXPAND "1|1 Euphone 8|3000" + ORGAN_TEST_BAR "24|Formants
+  (filled pipes)|type|80^29|...|type|50" + ORGAN_TEST_RECORD_DELAY 24): the three recordings are the same to 0.1 dB on
+  16 partials. readCachedSample / finaliseLoops / applyCopyLoopCrossfade read through: a copy from the cache is in the
+  memory what a fresh one is when the file's content is the same. NOT tried: 440 on, a reload inside a running
+  program, several takes, downward fills, releases. (2) THE OLD CACHE FILES AGAINST THE FOLDERS AS THEY ARE
+  (three.py <old cache> <fresh cache> <file> <pipe> <folder> = partial levels of the source file, the old copy, the
+  fresh copy; spec_cmp.py): the fresh copy follows the present source, the old copy does not - Gedkt 16 pipe 53: 2nd
+  partial source -30.5 / fresh -29.9 / old -51.8 dB, 4th -39.7 / -37.8 / -54.3; Euphone 8vne pipe 38: 4th -6.9 / -6.4 /
+  -13.8; Burd 16 pipe 56: 2nd -34.3 / -33.2 / -41.2; loops of another shape in Octavin 1 91, Viola 16 36-38, Burd 16
+  57 / 59. WHY the folders held other sound and loops when those cache files were written is NOT known (file times
+  19.12. 11:25, cache 15:09). Whether this is what he hears is NOT established: the caches of the stops he "repaired"
+  today are overwritten. ASKED HIM for the stop and key (or a recording: the key after a load, Formants there and
+  back, the key again). RULE: a measured difference is reported as what it is; "the cause of what you hear" only
+  after his own case was reproduced.
+  28 Dec 2026 afternoon, NOT LibreOrgan code - HIS HAUPTWERK GENERATOR AGAIN (his order pasted as text: the stops of
+  kevel_additional into package 003133\19 by the manual in the folder's name, added as NEW stops, his layout wishes
+  per page, "vymysli nejlepší návrh"). He had BAKED the tree at 12:10 (0.9.222, `--retune-bake`; _fill files there).
+  Tools, plan, ops, dumps before / after: E:\db\Db\HwExport\nastroje\Kevel_20261228 (plan.py = every placement,
+  move.py, build.py -> ops.json / report_new.txt / grid_after.txt / model_after.json, order.py, apply.ps1,
+  rungen.ps1, draw.py, fix_chunk.py, make_loop.py, check_after.py); pictures of the six pages + the lists:
+  F:\temp\SP_Eclectic_kevel_20261228. DONE: 38 folders of F:\Suchy_rejstrik\Kevel MOVED (copy, SHA-1 of 4 858 files,
+  sources removed; the tree folder is empty now - kevel_additional.json finds nothing) to 19\I_Man (02-such-1_*),
+  19\II_Man (02-such-2_*), 19\IV_Man (02-such-4_*); the Lomnice kvintadena COPIED to 19\III_Man (its source stays).
+  PUT ASIDE in F:\temp\Kevel_odlozeno_20261228 (not in the package): 7 releases without an attack file of their name
+  (the generator takes every numbered file of rel* as a release of the pipe: they would sound at random on the filled
+  pipe), 2 txt files, the original of octavin1\091-G_a_fill.wav (NO LOOP - his finder finds none; the package has it
+  with one loop 1.30-5.75 s made by a baked 50 ms crossfade, make_loop.py) and the five Progressio files as they were.
+  FACTS OF THE GENERATOR LEARNT: Hauptwerk's rank harmonic number is a WHOLE number (a fractional StopovaVyska is
+  rounded: 2.66 -> 3) - a file whose chunk is no m x 2^k harmonic must get its chunk rewritten (Progressio 89, 91, 92,
+  94, 95: the chunks named 1/3, 1/5, 3/16 of the key's 8' pitch 8-21 c flat = honest sub-harmonics of unretuned
+  files; now "the key's 8' pitch less the file's own flatness", so Hauptwerk raises each by that); a pedal rank reads
+  only files FirstFileToUse .. + (LastTone - FirstTone), so a 36-96 folder with LastTone 67 needs no code change;
+  PoradiVDivizi / PoradiVRejstriku follow the grid (order.py reproduces all 312 of the database: a group = a run of
+  cells under one another in a column, groups numbered by (start row, column), division 5 left section then Echo,
+  the tremulant then "XX Motor" last, division 6 by rows of three); the test generation (rungen.ps1) fails with
+  0x800ADEB9 while ANOTHER Access instance still lives (apply.ps1's lingers ~20 s): wait until Get-Process MSACCESS is
+  empty; a pipe file without a loop is found by his ZkontrolujLoopy.py - run it over a tree BEFORE it goes to the
+  package. DATABASE (backup SP_Eclectic_pred_KevelAdditional_20261228.mdb; 267 statements in one transaction): 38 new
+  stops #417-#454 (tag "|19"; volumes by RMS against the neighbouring stop as on 16 Dec; trem folders copied from the
+  template stops; crescendo order empty), #94 "3 Gamba 8 |23b" (tab_gamba8_surova) REPLACED IN PLACE by "3 Violino 8
+  |19", #268 Quint 5 1/3 moved to the 3rd manual (division, page, swell set 1, tremulant 19, pipe position as #416),
+  pedal: the swell 16' stops and the Quints one column right and the new Subbass 16 (no swell) before them; 1st
+  manual: Terz 3 1/5, Terz 1 3/5, Septima in the free columns left of the Sesquialter; 2nd manual: the 4' block has a
+  fourth row and everything from the mixtures to the last reed stands one row lower; 3rd: Cimbel and the rest one
+  column on, Mixtur + Progressio in the freed column; 4th Echo: mixtures before cornets, a 2' column, Schalmey under
+  the Oboe; 5th: Cornet before the Xirimia. A test generation of a COPY ran clean (388 stops, 29 s, every new rank
+  with its pipes); the PRODUCTION definition was NOT generated (his to run), nothing loaded in Hauptwerk, nothing heard.
+  THE SAME DAY, HIS NEXT ORDER (after he renamed / moved 11 stops by hand): "check that no stops collide in position or
+  anything else" + "the specification as an HTML table of 6 columns for the Specification tab of the web page, Echo and
+  BrW in one column, formatted and coloured exactly as the present table". TOOLS (same folder): `check_all.py <dump> <report>`
+  (same place on a page, off the grid, names twice / over 32 characters, division vs page vs the name's mark, order numbers
+  twice and against the grid rule, swell set / tremulant / wind compartment per division, exclusive groups over several
+  divisions, rank rows: folders, trem folders, key ranges overlapping or with gaps, every key's file present - 19 214
+  files asked for), `order_fix.py <dump> <ops json> <tools folder>` (UPDATEs that put PoradiVDivizi / PoradiVRejstriku back
+  to the grid rule), `gen_spec.py <dump> <table.html> <preview.html> <list.txt>`. RESULT: no two stops in one place, no
+  name twice; ONLY the 65 order numbers of the 1st manual (division 2) no longer follow the grid after his moves (no two
+  alike) - the fix (ops_poradi.json) was tried on a COPY (0 differences after) and NOT written to the live database (his
+  word wanted); two old oddities, both there before 28 Dec: #54 Harmonic 32 (Test) has no swell set, #413 "3 Horn 8 |19"
+  has NO rank row (silent) and shares exclusive group 134 with two HW Trompete 8. FACTS: VoicingPos* / Stop2page /
+  Label*Pos are not used for anything drawn (the code that used them is commented out) - the place of a stop is
+  NonPhotoPage + StopXPos + StopYPos alone; an ExclGroup of one stop is the norm (264 of 299 groups). THE WEB PAGE
+  (devel-zone, behind a login: I cannot read it - HE pasted the present table; ASK FOR THE SOURCE AT ONCE next time
+  instead of probing URLs, he stopped me): Magento page, style sheet skin/frontend/sonus/default/dist/css/style.css, font
+  Lora 14 px, td / th padding 0 (hence the trailing &nbsp; of every cell), the Specification pane is 826 px wide at the
+  widest layout (container 1170, main column 75 %). MEASURED with Edge headless (--dump-dom of a page built with the
+  site's own style sheet, a script writing the table's width and row heights): 6 &nbsp; after every name (the old
+  table's way) wrap seven rows, 5 fit by 2 px, FOUR with none in the last column = 788 px, no row wrapped - taken.
+  FORMAT of the table (his): plain <table><tbody>, <th> header row "1. Positiv, 2. HauptWerk, 3. OberWerk, 4. BrustWerk,
+  5. BombardenWerk, P. Pedal", reeds <span style="color: #d62833;">, toys / percussion #999999, the diagnostic 32'
+  harmonic #0000ff, " *" = undulating (black) or free reed (inside the red span), pedal stops of the OW swell box
+  " <strong>(Sw)</strong>", names = Jmeno cut at "|" without the manual's mark and without "(f0-c4)" / "(c1-c4)" /
+  "(c0-f2)" / "(ab F)". ORDER: flues by footage (strictly: 5 1/3 after the 8', 3 1/5 after the 4'), compound stops, reeds
+  by footage, toys; equal footage and the compound stops as they stand on HIS grid (the grid rule of order.py, not the
+  database's numbers). BrW (x < 800 of page 6), an empty cell, "<strong>Echo</strong>", then the Echo stops. Left out:
+  tremulants, Motor, the B / D halves of the chamade stops (as the old table; a stop that exists as a half alone is
+  "Xirimia 2 (bass)", "Cornet 16 (discant)"), #413. Free reeds by name (Euphone, Physarmonica) + pedal Fagot 16 #210
+  (the old table's second Fagot 16 - an inference from its order, told him). 85 rows, 364 stops. Output
+  F:\temp\SP_Eclectic_kevel_20261228\{dispozice_tabulka.html, dispozice_nahled.png, dispozice_seznam.txt,
+  kontrola_kolizi.txt}. NOT seen: the table on the real page (login), narrower layouts (under 1200 px the pane is
+  ~675 px: names wrap there, as the old table did). ON HIS "ano" (he had removed #413 himself: 414 rows): the 65 order
+  numbers WRITTEN to the live database (dump of a fresh copy, ops made anew, trial on a copy, backup
+  SP_Eclectic_pred_PoradiPosPodleGridu_20261228.mdb, one transaction; after: 65 rows changed, only PoradiVDivizi /
+  PoradiVRejstriku, only division 2, rank rows identical, 0 differences from the grid rule; the one line left in the check
+  is #54 without a swell set). HIS QUESTION "414 stops, why 364?": the table rejstrikovaTahla holds 414 ROWS = 364 stops of
+  the specification + 30 B / D halves of the chamade stops + 15 couplers + 4 tremulants + the Motor - SAY WHAT A COUNT
+  COUNTS the first time. ACCESS COM LESSON: an instance made by New-Object -ComObject does not quit while the PowerShell
+  PROCESS that made it lives (Quit + ReleaseComObject + GC notwithstanding) - a script that applies and then WAITS in
+  the same process for "no MSACCESS" waits for itself (five minutes lost, and he saw "my" Access hanging): one Access
+  job per tool call, the wait in the NEXT call.
+  28 Dec 2026 evening, ISSUE #397 READ (pasztor63, 0.9.222, WITH a log; cause told, NOTHING coded - his word): "cannot assign the
+  SET button ... Ahlborn Coupler A to Ped". midi.txt: the tab sends B6 49 04 (controller 73, VALUE 4) and B6 4A 04 (controller 74,
+  value 4) in turn = the Ahlborn way read on 28 Dec morning, now measured: the controller NUMBER says on (73) / off (74), the VALUE
+  says WHICH tab. Ours: a controller switch = channel + number, value >= 64 pressed (positionInput ~4905). So the learn made the
+  switch "cc 7 73" (= the ON message of EVERY tab of that console), value 4 = "released": the first message after the learn
+  switched Set OFF (activateMidiTarget("set", false)), every later one "no change" (lastPressed), with "each press flips"
+  "release"; controller 74 is no switch. He learned it seven times (14:59-15:06). ALSO: the LED answer "cc 7 73" value 0 / 127
+  goes back to that port (B6 49 00 twice at start) - on such a console that is "tab 0 on" (what it does with it: not known).
+  PROPOSED: at a learn the press is followed for a moment - another controller with the SAME value = a switch of the kind "on by
+  controller A, off by controller B, told by its value" ("cc 7 73=4 / 74=4"), no LED answer by default; every other learn as today.
+  A THIRD PARTY POSTED A MALICIOUS POWERSHELL COMMAND in that issue (comment gone from the API: 4 counted, 3 returned); he RAN it
+  (the download ran, his antivirus stopped the start of the payload) and took it for our answer (three comments). The owner must
+  answer that it was not ours and report it; I cannot post.
+  0.9.223 (28 Dec 2026 night, his word: "Ano, beru to, udělej novou verzi a dej na gitHub" + #398 + a guard against
+  malicious comments): (1) A SWITCH TOLD BY ITS VALUE. `MidiPanel::Msg::value / off` (cc only; text "cc 7 73=4/74" =
+  on by controller 73 with value 4, off by controller 74 with value 4; "cc 7 73=4" = presses only), `toldByValue()`,
+  `key()` carries (value + 1) << 32, `offKey()`; `Event::told / off / message()`; `InputHit::state` (-1 as the value
+  says, 1 on, 0 off - midiIn hands positionInput value 127 / 0 for such a hit); midiIn looks a controller message up
+  as a told switch FIRST, then plain; positionInput `pressOnly` (told, no off: every arrival a press, never "no
+  change"); appendSwitch sends a told LED as its two controllers; `Position::sawOn` (running). HOW ONE IS MADE - only
+  by what FOLLOWS a learn, never by a guess from one message: `expectPartner(identifier, channel, number, value)`
+  (called on the MIDI thread by processMidiButtonMessage when a right-click learn takes a controller, and by midiIn
+  when the window learns a press of 64-126) sets `partnerWait` (30 s); the very next controller message of that input
+  and channel: another number with the SAME value (and no told switch of its own) -> `partnerLearned` turns the plain
+  switch "cc <ch> <n>" of that input into "cc <ch> <n>=<v>/<other>", its LED message removed (out = none), a Messages
+  note; anything else ends the wait. Values 1-126 only (127 / 0 are ordinary buttons: two buttons in a row must never
+  pair). In the window (learn in a row, a drawn card) a press under 64 teaches nothing alone (`lowPress`): two
+  controllers in a row with the same value 1-63 are handed on as ONE press with Event::told / off. learnedOnGrid(...,
+  value) and learned() find an existing told switch by `switchToldBy(panel, channel, number, value)` before a plain
+  one. A switch that worked as an ordinary button in the session (`sawOn`) is not converted by a value under 64.
+  KNOWN: a tab whose number is 0 or 127 cannot be learned by pressing - type "cc 7 73=0/74" in the list view; no LED
+  goes back unless typed. TEST %TEMP%\midi0223\told_t1.ps1 -Case right|window (Rural, fake input "Icon", the bytes of
+  #397): the old plain "cc 7 73" switch of Set learned again -> "cc 7 73=4/74", Set on by B6 49 04 and off by B6 4A
+  04; further tabs 5, 6 (flips), 70; an ordinary button 127 / 0 followed by another button's 127 stays plain. TEST
+  LESSON: a device WITHOUT switches in a crafted panels file is pruned at the start (pruneEmptyPanels) - the first
+  window run did nothing at all; give it one switch. (2) KEYBOARD LAYOUTS (#398, pasztor63: the Great on manual I
+  for one organ, on II for another; the user's idea was to recall saved MIDI hardware FILES by buttons - not taken:
+  a file replaces the whole console, reopens the ports, and the button would have to be in every file):
+  `MainComponent::KeyboardLayout {divisions -> KeyboardSource list}`, `keyboardLayouts` (machine key "keyboardLayouts",
+  in machineSpecificKeys and volatileKeys; eight at most), `storeKeyboardLayout / recallKeyboardLayout /
+  removeKeyboardLayout / keyboardLayoutHoldsNow / releaseHeldKeyboardKeys` (keyHolders emptied + routeKeyboardNote
+  off: a held key would stay in the division its keyboard leaves), MIDI targets "keyboardLayout:<n>" (from 1) and
+  "keyboardLayout:+next" (activateMidiTarget, captionOfTarget, learnedState = LED lit while it holds, the canvas's
+  programTargets list only the stored ones, manualChapterForTarget -> "Keyboard layouts"), the menu = a submenu of
+  showKeyboardLearnMenu (addKeyboardLayoutsMenu ids 5000-5999: per layout Recall / Store the present keyboards here /
+  MIDI learn (-> showMidiLearnMenu of the target) / Remove; "Store ... as layout N+1"). Hook acts layout|store|n,
+  layout|recall|n, layout|remove|n, layout|state, setkeyboard|<d>|<input>|<ch>, told|<panel>. TEST
+  %TEMP%\midi0223\layout_t1.ps1: two layouts, a key held on II let go at the recall, the same key then plays I, a
+  learned button recalls layout 2, "+next" steps, settings carry the key. NOT run: the menu itself (popup), a real
+  mouse, LED on real hardware, Linux / macOS. (3) COMMENT GUARD (his "Návrh?"; READY, NOT in the repository - his
+  word): F:\temp\github_comment_guard\{comment_guard.py, comment-guard.yml, test_guard.py} - a workflow on
+  issue_comment / issues that deletes a comment (or empties and closes an issue) that tells people to run a
+  download (PowerShell iex + irm / iwr / DownloadString, hidden or encoded PowerShell, mshta / regsvr32 / certutil
+  / bitsadmin from the internet, curl | sh, a download behind a password) and posts a warning; owner, members,
+  collaborators and bots untouched; the text is only read from the event's JSON. Checked on the real malicious
+  comment of #398, on #397's quotation and on the last 100 comments + 100 issues: 4 hits (the attack twice listed,
+  its quotation twice), 0 false; 12 made-up texts right. LIMITS to tell him: the e-mail notification is out before
+  any workflow runs (the attacker answered 68 s after the issue opened); Actions react in tens of seconds; blocking
+  and reporting an account need his own login. GitHub's own "Limit to existing users" (accounts younger than 24 h
+  cannot write; Settings > Moderation > Interaction limits, six months at most) is the other half.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

@@ -12,6 +12,24 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.223] - 2026-12-28
+
+### Added
+- **Switches that are told by the value of their message.** Some consoles send the same two controllers from every
+  stop tab - one controller says "on", the other "off" - and the VALUE says which tab it is (controller 73 = 4 on,
+  controller 74 = 4 off). The program told a controller switch by its number and took a value under 64 for a release,
+  so such a tab could not be learned: every tab was the same switch and never "pressed". Now a MIDI learn looks at
+  what follows the press: when the next controller message of that keyboard and channel is another controller with
+  the same value, the two are learned as one switch (written `cc 7 73=4/74` in MIDI hardware) - on by the first, off
+  by the second, "each press flips" as for every switch. In the MIDI hardware window ("Learn in a row") the same
+  holds. Nothing is sent back to such a switch unless its LED message is written by hand. Ordinary buttons (127 at
+  the press, 0 at the release) are learned as before.
+- **Keyboard layouts.** Which keyboards play which division can be stored as a whole and recalled: right click on a
+  division's keyboard symbol (or "Played by") > Keyboard layouts > store the present keyboards as layout 1, 2 ... -
+  and recall one by its line or by a switch learned for it ("MIDI learn: a switch that recalls it"; in MIDI hardware
+  a switch can be "Keyboard layout N" or "Next keyboard layout"). Its LED is lit while that layout holds. Nothing
+  else of the organ changes; keys that are held are let go. Up to eight layouts, this computer's.
+
 ## [0.9.222] - 2026-12-28
 
 ### Fixed

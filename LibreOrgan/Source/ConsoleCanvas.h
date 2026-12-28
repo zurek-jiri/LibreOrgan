@@ -824,7 +824,7 @@ private:
             const int key = h.keyboardPlaying(panel.inIdentifier, event.channel, event.number);
             if (key >= 0) { told("NOT learned: " + MidiPanelHost::clashAdvice(key, event.number)); return; }
         }
-        MidiPanel::Msg m; m.kind = event.kind; m.channel = event.channel; m.number = event.number;
+        const MidiPanel::Msg m = event.message();   // 0.9.223: with its value when the press teaches a switch told by its value
         for (int i = 0; i < (int) panel.positions.size(); ++i)
             if (panel.positions[(size_t) i].in == m) { told(m.text() + " is a switch of \"" + panel.name + "\" already - press another, or remove that one first."); return; }
         // the card: the device's first one when it has no switch and stands nowhere yet (a device just made), else a new one
@@ -2831,6 +2831,10 @@ private:
         std::vector<std::pair<juce::String, juce::String>> list;
         list.push_back({ "temperament:+next", "Next temperament" });
         list.push_back({ "temperament:+previous", "Previous temperament" });
+        // 0.9.223: the keyboard layouts that are stored (which keyboards play which division, as a whole)
+        for (int i = 0; i < (int) owner.keyboardLayouts.size(); ++i)
+            list.push_back({ "keyboardLayout:" + juce::String(i + 1), "Keyboard layout " + juce::String(i + 1) });
+        if (owner.keyboardLayouts.size() > 1) list.push_back({ "keyboardLayout:+next", "Next keyboard layout" });
         for (auto& item : owner.builtInHeaderButtons())
         {
             const juce::String key(item.key);

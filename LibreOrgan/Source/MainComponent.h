@@ -1742,6 +1742,20 @@ private:
     juce::String keyboardSourceText(const juce::String& identifier, int channel) const;
     juce::String playedByText(int division) const;
     void divisionKeyboardsChanged(int division);
+    // 0.9.223 KEYBOARD LAYOUTS (#398: one player, two organs - the Great on the first manual of one and on the second
+    // of the other): a layout = which keyboards play which division, stored from what holds now and recalled by its
+    // menu line or by a switch learned for it (MIDI target "keyboardLayout:<n>", n from 1; "keyboardLayout:+next").
+    // Nothing else of the organ changes. This computer's (machine key "keyboardLayouts"); eight at most.
+    struct KeyboardLayout { std::vector<std::vector<ManualConfig::KeyboardSource>> divisions; };
+    std::vector<KeyboardLayout> keyboardLayouts;
+    static constexpr int maxKeyboardLayouts = 8;
+    bool keyboardLayoutHoldsNow(int index) const;
+    void storeKeyboardLayout(int index);     // index == the count: a new one
+    void recallKeyboardLayout(int index);
+    void removeKeyboardLayout(int index);
+    void releaseHeldKeyboardKeys();          // every key a MIDI keyboard holds is let go (the keyboards change their divisions)
+    void addKeyboardLayoutsMenu(juce::PopupMenu& menu);       // ids 5000..5999
+    bool handleKeyboardLayoutsMenu(int result);
     void beginFurtherSwellLearn(int division);
     void beginMidiBindingEnds(const juce::String& target);              // "Learn its ends" of the right-click menu
     void setMidiBindingEnds(const juce::String& target, int low, int high);
