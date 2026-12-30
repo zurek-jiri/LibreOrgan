@@ -1291,13 +1291,14 @@ Three buttons on the line of the titles keep a routing for later.
   default. An organ that brings no audio of this computer - a published
   configuration, a Hauptwerk import, folders dropped on an empty console -
   gets them by itself: the cables only, never the effects. Without a saved
-  default such an organ plays through this computer's default card. On
-  Windows that is the first ASIO card of a real device that answers
-  (software ASIO drivers - ReaRoute, ASIO4ALL, FlexASIO and the like - are
-  never taken by themselves), else Windows' default output, else any output
-  that opens; elsewhere the system's default output. On Linux the saved
-  default's card is also the card of a start without an organ, and a
-  system output that does not open gives way to the first output that does.
+  default such an organ plays through this computer's default card.
+- **This computer's default card** is the first card that can be used: the
+  card of the saved default, then - on Windows - the first ASIO card of a
+  real device that answers (software ASIO drivers - ReaRoute, ASIO4ALL,
+  FlexASIO and the like - are never taken by themselves), then the system's
+  default output, then any output that opens. It is found before anything
+  opens, so the console of a start without an organ plays through it too;
+  with no organ loaded a card that is not there is never reported.
 
 A route is matched by its perspective's name and its division; a route the
 file does not know takes the cables of its nearest one, and the

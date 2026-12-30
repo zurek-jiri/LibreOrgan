@@ -61,6 +61,48 @@ namespace CardCheck
 
     struct Result { juce::String type, name; bool ok = false; juce::String reason; int tookMs = 0; };
 
+    // 0.9.225: ONE card asked and waited for - at the program's start alone, before any route opens (this computer's
+    // default card must be known by then, and it is never opened unasked: a dead driver may hang). The same helper
+    // process as the Checker's; killed at the limit.
+    inline Result askAndWait(const juce::String& type, const juce::String& name, int limitMs)
+    {
+        Result result;
+        result.type = type; result.name = name;
+        const auto stamp = juce::String::toHexString(juce::Random::getSystemRandom().nextInt64());
+        const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+        const auto requestFile = temp.getChildFile("LibreOrgan-cardcheck-" + stamp + ".request.txt");
+        const auto resultFile = temp.getChildFile("LibreOrgan-cardcheck-" + stamp + ".result.txt");
+        requestFile.replaceWithText(resultFile.getFullPathName() + "\n" + type + "\n" + name + "\n");
+        juce::StringArray args;
+        args.add(juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName());
+        args.add("--cardcheck"); args.add(requestFile.getFullPathName());
+        QuietProcess process;
+        const double startedMs = juce::Time::getMillisecondCounterHiRes();
+        if (!process.start(args, 0))
+        {
+            requestFile.deleteFile();
+            result.reason = "the question could not be started";
+            return result;
+        }
+        while (process.isRunning() && juce::Time::getMillisecondCounterHiRes() - startedMs < (double)limitMs) juce::Thread::sleep(15);
+        result.tookMs = juce::roundToInt(juce::Time::getMillisecondCounterHiRes() - startedMs);
+        if (process.isRunning())
+        {
+            process.kill();
+            result.reason = "its driver did not answer within " + juce::String(limitMs / 1000.0, 1) + " s";
+        }
+        else
+        {
+            const auto text = resultFile.loadFileAsString().trim();
+            if (text == "ok" || text.startsWith("ok\t")) result.ok = true;
+            else if (text.startsWith("no")) result.reason = text.fromFirstOccurrenceOf("\t", false, false).trim();
+            else result.reason = "its driver ended the question (it crashed while it was asked)";
+            if (!result.ok && result.reason.isEmpty()) result.reason = "its driver did not open";
+        }
+        requestFile.deleteFile(); resultFile.deleteFile();
+        return result;
+    }
+
     class Checker final : private juce::Timer
     {
     public:

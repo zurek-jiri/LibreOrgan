@@ -12,6 +12,18 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.226] - 2026-12-30
+
+### Changed
+- **The default card is found before anything opens, on every system.** Windows: the card of "Use as default for
+  new organs", the default card of the last session, then every ASIO card of a real device are asked (in the
+  helper process, at the start) and the first that answers is this computer's default card from the first route
+  on - the console of a start no longer opens on Windows' output and moves to the ASIO card seconds later. macOS
+  follows the rule 0.9.225 gave Linux (the saved default's card first).
+- **No report of a missing sound card while no organ is loaded.** The console of a start whose card does not open
+  goes to the first card that does, quietly; the box "Audio devices not available" is for an organ whose cables
+  wait for a card.
+
 ## [0.9.225] - 2026-12-30
 
 ### Fixed

@@ -1307,13 +1307,14 @@ static const char* const kManualText_part6 =
     "  default. An organ that brings no audio of this computer - a published\n"
     "  configuration, a Hauptwerk import, folders dropped on an empty console -\n"
     "  gets them by itself: the cables only, never the effects. Without a saved\n"
-    "  default such an organ plays through this computer's default card. On\n"
-    "  Windows that is the first ASIO card of a real device that answers\n"
-    "  (software ASIO drivers - ReaRoute, ASIO4ALL, FlexASIO and the like - are\n"
-    "  never taken by themselves), else Windows' default output, else any output\n"
-    "  that opens; elsewhere the system's default output. On Linux the saved\n"
-    "  default's card is also the card of a start without an organ, and a\n"
-    "  system output that does not open gives way to the first output that does.\n"
+    "  default such an organ plays through this computer's default card.\n"
+    "- **This computer's default card** is the first card that can be used: the\n"
+    "  card of the saved default, then - on Windows - the first ASIO card of a\n"
+    "  real device that answers (software ASIO drivers - ReaRoute, ASIO4ALL,\n"
+    "  FlexASIO and the like - are never taken by themselves), then the system's\n"
+    "  default output, then any output that opens. It is found before anything\n"
+    "  opens, so the console of a start without an organ plays through it too;\n"
+    "  with no organ loaded a card that is not there is never reported.\n"
     "\n"
     "A route is matched by its perspective's name and its division; a route the\n"
     "file does not know takes the cables of its nearest one, and the\n"
@@ -1413,9 +1414,9 @@ static const char* const kManualText_part6 =
     "rows under it do the same in numbers. A\n"
     "band at 0 dB costs nothing. The EQ sits after the separation and before the\n"
     "IR, so the room hears the equalized sound.\n"
-    "\n"
     ;
 static const char* const kManualText_part7 =
+    "\n"
     "### IR reverb\n"
     "\n"
     "*Load IR...* (WAV, AIFF or FLAC; mono, stereo or true stereo with four\n"
@@ -1615,9 +1616,9 @@ static const char* const kManualText_part7 =
     "- **Compress samples in RAM** and **Full kernel from** on an old processor\n"
     "  cost render time; the report names what was in force.\n"
     "\n"
-    "The *DSP* value is the whole callback of the busiest device as a share of\n"
     ;
 static const char* const kManualText_part8 =
+    "The *DSP* value is the whole callback of the busiest device as a share of\n"
     "its period; several hundred per cent means the audio thread was kept waiting\n"
     "by something else on the computer. What the measurement sees and what it\n"
     "cannot: [The polyphony measurement](#108-the-polyphony-measurement).\n"
@@ -1817,9 +1818,9 @@ static const char* const kManualText_part8 =
     "**The console is described once, for this computer** - never organ by organ.\n"
     "The window shows it as it stands:\n"
     "\n"
-    "- At the left the buttons that **add**: a card of switches, of continuous\n"
     ;
 static const char* const kManualText_part9 =
+    "- At the left the buttons that **add**: a card of switches, of continuous\n"
     "  controllers, a display, a signal, a keyboard - or **ready-made hardware**\n"
     "  (a Tabula Magna, a Novation Launchpad) as one card, drawn as it stands;\n"
     "  nothing is added to that or taken from it.\n"
@@ -2019,9 +2020,9 @@ static const char* const kManualText_part9 =
     "moment: `94 63 7F` under *sends*, `84 63 00` under *at the end*. Further\n"
     "signals are on while a state lasts that you choose (*ON while*: recording,\n"
     "Set, the crescendo, clipping, loading, a new message, the program runs, an\n"
-    "organ is loaded, an error waits). The card's lamp shows\n"
     ;
 static const char* const kManualText_part10 =
+    "organ is loaded, an error waits). The card's lamp shows\n"
     "the state now; *ON now* and *OFF now* try it.\n"
     "\n"
     "Nothing has to be switched on first: when a port appears, or with\n"
@@ -2221,9 +2222,9 @@ static const char* const kManualText_part10 =
     "overload fades old voices rather than crackles. It belongs to the organ\n"
     "(routes, IRs, drivers, buffers all change it) and is saved with the\n"
     "configuration; *Measure the maximum polyphony* finds it. By hand: full\n"
-    "registration of a wet set, many quick staccato notes over many keys, watch\n"
     ;
 static const char* const kManualText_part11 =
+    "registration of a wet set, many quick staccato notes over many keys, watch\n"
     "*DSP* and *PEAK*, note the peak when the sound breaks, enter a little less.\n"
     "\n"
     "### Measurement limit of DSP power\n"
@@ -2423,9 +2424,9 @@ static const char* const kManualText_part11 =
     "\n"
     "The chiff of a gently struck key is blunted by this much high-frequency loss\n"
     "at velocity 1 (default 9 dB), less for firmer strokes.\n"
-    "\n"
     ;
 static const char* const kManualText_part12 =
+    "\n"
     "### Key velocity: treble cut opens over\n"
     "\n"
     "How long that cut takes to open after the key goes down (5 to 1000 ms,\n"
@@ -2625,9 +2626,9 @@ static const char* const kManualText_part12 =
     "\n"
     "The splice of the copies' loops as a share of each loop (0 to 100 %, default\n"
     "40): a longer blend hides a seam that is not quite periodic. Raise it when a\n"
-    "held extension pipe bumps at every repeat.\n"
     ;
 static const char* const kManualText_part13 =
+    "held extension pipe bumps at every repeat.\n"
     "\n"
     "### Filled pipes: release level matched to the source\n"
     "\n"
@@ -2827,9 +2828,9 @@ static const char* const kManualText_part13 =
     "\n"
     "*Forget* drops the folder lines; the archives chosen stay.\n"
     "\n"
-    "### Samples' base temperament\n"
     ;
 static const char* const kManualText_part14 =
+    "### Samples' base temperament\n"
     "\n"
     "The temperament the samples were recorded in - found by itself when two\n"
     "thirds of the ranks agree; set it by hand when they disagree or the set has\n"
@@ -3029,9 +3030,9 @@ static const char* const kManualText_part14 =
     "\n"
     "0 to 360 degrees (default 260): with 0 every stop dips at once, with a large\n"
     "value a full registration shimmers.\n"
-    "\n"
     ;
 static const char* const kManualText_part15 =
+    "\n"
     "### Wind: depth (maximum pitch sag)\n"
     "\n"
     "How far the pitch sags with the wind at its lowest (0 to 150 cents, default\n"
@@ -3231,9 +3232,9 @@ static const char* const kManualText_part15 =
     "\"Zimbel3\") is no such mark. A mutation written without spaces (\"Nasard 223\",\n"
     "\"Terz 135\") is read as 2 2/3', 1 3/5'; the organ builders' shorthand \"3\",\n"
     "\"6\", \"12\", \"1 1/2\" means 2 2/3', 5 1/3', 10 2/3', 1 1/3'. A folder named after\n"
-    "its sibling or parent with \"tr\" or \"trem\" appended is the tremmed recording:\n"
     ;
 static const char* const kManualText_part16 =
+    "its sibling or parent with \"tr\" or \"trem\" appended is the tremmed recording:\n"
     "no stop of its own in any scan, but a row of the second level under its stop\n"
     "([Recorded tremulants](#recorded-tremulants)); a folder a Stop List row names\n"
     "explicitly is loaded whatever its name.\n"
@@ -3433,9 +3434,9 @@ static const char* const kManualText_part16 =
     "two.\n"
     "\n"
     "## 10.8 The polyphony measurement\n"
-    "\n"
     ;
 static const char* const kManualText_part17 =
+    "\n"
     "What it does: the level down to -52 dB, the limit out of the way, the attack\n"
     "minimum time and delay off, two seconds of idle listening; every stop\n"
     "engaged (every button of the grid, transmissions included); keys struck\n"
@@ -3635,9 +3636,9 @@ static const char* const kManualText_part17 =
     "LEDs go first, then values, names, meters; of two messages for one thing\n"
     "waiting, the newer replaces the older. With *DIN cable speed* no more than\n"
     "3125 bytes a second are sent. A message that returns from the panel's own\n"
-    "port is not acted on.\n"
     ;
 static const char* const kManualText_part18 =
+    "port is not acted on.\n"
     "\n"
     "## 10.15 Sample folders retuned on the disk\n"
     "\n"

@@ -7888,8 +7888,71 @@ void MainComponent::startDefaultCardSearchIfDue()
     if (defaultCardStartQuietSinceMs <= 0.0) { defaultCardStartQuietSinceMs = now; return; }
     if (now - defaultCardStartQuietSinceMs < 3000.0) return;
     defaultCardSearchedAtStart = true;
-    if (defaultRoutingFile().existsAsFile()) return;   // "Use as default for new organs" names the cards itself
-    startDefaultCardSearch("the program started", false);
+    // 0.9.225: the card was asked for BEFORE the routes of the start opened (findDefaultCardAtStart). Only when none
+    // answered then is it looked for here - and the console of a start without an organ goes to the first card that
+    // opens (with an organ loaded its own cables stay).
+    if (preferredDefaultName.isNotEmpty()) return;
+    startDefaultCardSearch("the program started and no card had answered before its routes opened", engine.getStops().isEmpty());
+   #endif
+}
+
+// 0.9.225 (the user: "na windows by to ještě měly být ASIO, pokud existují. A ne ho otevírat až ex post" and "musí
+// zjistit první použitelnou kartu a tu použít i pro prázdný program"): this computer's default card is found BEFORE
+// the first route opens - the console of a start, an organ without this computer's audio, a reset all open on it
+// at once, never on Windows' output first and on the ASIO card a few seconds later. Asked in the helper process
+// and waited for (a dead driver must not be opened in the program): the card of "Use as default for new organs",
+// the card that was the default last time, then every ASIO card of a real device - the first that answers. Six
+// seconds at the most in all; with a card that is there the answer takes a fraction of a second. When none
+// answers the default stays Windows' own output and the search after the start goes on from there.
+void MainComponent::findDefaultCardAtStart()
+{
+   #if JUCE_WINDOWS
+    static bool looked = false;
+    if (looked || preferredDefaultName.isNotEmpty()) return;
+    looked = true;
+    juce::StringArray asioNames, windowsNames;
+    for (auto* type : deviceManager.getAvailableDeviceTypes())
+        if (type != nullptr)
+        {
+            if (type->getTypeName().equalsIgnoreCase("ASIO")) asioNames = type->getDeviceNames(false);
+            else if (type->getTypeName().equalsIgnoreCase("Windows Audio")) windowsNames = type->getDeviceNames(false);
+        }
+    std::vector<std::pair<juce::String, juce::String>> candidates;
+    auto add = [&](const juce::String& type, const juce::String& name)
+    {
+        const bool listed = (type == "ASIO" && asioNames.contains(name)) || (type == "Windows Audio" && windowsNames.contains(name));
+        if (!listed) return;
+        if (const auto away = unavailableCards.find(type + "|" + name); away != unavailableCards.end() && away->second.faulted) return;
+        for (const auto& c : candidates) if (c.first == type && c.second == name) return;
+        candidates.push_back({ type, name });
+    };
+    const auto saved = savedDefaultCard();
+    add(saved.first, saved.second);
+    if (rememberedDefaultCard.containsChar('|'))
+        add(rememberedDefaultCard.upToFirstOccurrenceOf("|", false, false), rememberedDefaultCard.fromFirstOccurrenceOf("|", false, false));
+    for (const auto& name : asioNames) if (!isSoftwareAsioDriver(name)) add("ASIO", name);
+    if (candidates.empty()) return;
+    const double startedMs = juce::Time::getMillisecondCounterHiRes(), budgetMs = 6000.0;
+    juce::StringArray refusals;
+    for (const auto& candidate : candidates)
+    {
+        const double leftMs = budgetMs - (juce::Time::getMillisecondCounterHiRes() - startedMs);
+        if (leftMs < 700.0) { refusals.add("the others were not asked (six seconds were over)"); break; }
+        const int limitMs = (int)juce::jmin(leftMs, 4000.0);
+        CrashHandler::note("Sound card: asking " + candidate.second + " (" + candidate.first + ") ...");
+        const auto answer = CardCheck::askAndWait(candidate.first, candidate.second, limitMs);
+        if (answer.ok)
+        {
+            preferredDefaultType = candidate.first; preferredDefaultName = candidate.second;
+            rememberedDefaultCard = candidate.first + "|" + candidate.second;   // written with the next save of the settings
+            CrashHandler::note("Default sound card at the start: " + candidate.second + " (" + candidate.first + "), it answered in " + juce::String(answer.tookMs) + " ms"
+                + (refusals.isEmpty() ? juce::String() : " - asked before it in vain: " + refusals.joinIntoString("; ")));
+            return;
+        }
+        refusals.add(candidate.second + " (" + candidate.first + "): " + answer.reason);
+        if (answer.tookMs < limitMs - 50) defaultCardsRefused.addIfNotAlreadyThere(candidate.first + "|" + candidate.second);   // it said no (not asked again until Windows reports a device)
+    }
+    CrashHandler::note("Default sound card at the start: none of the cards asked answers - " + refusals.joinIntoString("; ") + " - Windows' own output until one does");
    #endif
 }
 
@@ -7928,6 +7991,12 @@ void MainComponent::startDefaultCardSearch(const juce::String& why, bool moveRou
         const auto found = std::find_if(search.candidates.begin(), search.candidates.end(), [&](const std::pair<juce::String, juce::String>& c) { return c.first == type && c.second == name; });
         if (found != search.candidates.end()) std::rotate(search.candidates.begin(), found, found + 1);
     }
+    // 0.9.225: ... and before it the card of "Use as default for new organs" (the user's own choice).
+    if (const auto saved = savedDefaultCard(); saved.second.isNotEmpty())
+    {
+        const auto found = std::find_if(search.candidates.begin(), search.candidates.end(), [&](const std::pair<juce::String, juce::String>& c) { return c.first == saved.first && c.second == saved.second; });
+        if (found != search.candidates.end()) std::rotate(search.candidates.begin(), found, found + 1);
+    }
     juce::StringArray list;
     for (const auto& candidate : search.candidates) list.add(candidate.second + " (" + candidate.first + ")");
     CrashHandler::note("Default sound card (" + why + "): asked in this order until one opens - " + list.joinIntoString(", ")
@@ -7958,6 +8027,7 @@ void MainComponent::askNextDefaultCandidate()
     {
         search.moveRoutes = false;
         search.lookAgainOnChange = true;
+        if (engine.getStops().isEmpty()) return;   // 0.9.225: no organ is loaded - nobody waits for a card, no box
         juce::String list;
         for (int i = 0; i < search.refusals.size() && i < 6; ++i) list << "\n  - " << search.refusals[i];
         if (search.refusals.size() > 6) list << "\n  - ... and " << (search.refusals.size() - 6) << " more (the activity log names them all)";
@@ -8022,8 +8092,11 @@ void MainComponent::moveRoutesToDefaultCard(const juce::String& type, const juce
             safeThis->startDefaultCardSearch(name + " did not open in the program", true);
             return;
         }
-        safeThis->noteMessage("Default sound card", "The organ brought no audio of this computer: its " + juce::String(count) + " route(s) play through " + name + " (" + type
-            + "), outputs 1+2. Move the cables in the Audio routing; \"Use as default for new organs\" there keeps your own cables for the next organ.");
+        if (safeThis->engine.getStops().isEmpty())   // 0.9.225: the console of a start without an organ
+            safeThis->noteMessage("Default sound card", "The console plays through " + name + " (" + type + "), outputs 1+2 - the first sound card that opens.");
+        else
+            safeThis->noteMessage("Default sound card", "The organ brought no audio of this computer: its " + juce::String(count) + " route(s) play through " + name + " (" + type
+                + "), outputs 1+2. Move the cables in the Audio routing; \"Use as default for new organs\" there keeps your own cables for the next organ.");
         safeThis->saveSettings();
     };
     audioMuted.store(true);
@@ -8164,10 +8237,11 @@ juce::String MainComponent::defaultDeviceNameOfType(const juce::String& typeName
             type->scanForDevices();
             const auto names = type->getDeviceNames(false);
             const int index = type->getDefaultDeviceIndex(false);
-           #if JUCE_LINUX
+           #if ! JUCE_WINDOWS
             // 0.9.225 (#400: a board whose system output is an HDMI socket with nothing on it - every start waited
             // six seconds for "Default Audio Device (1)" and said "Audio devices not available", with a USB card
-            // beside it): this computer's default card is one that is THERE.
+            // beside it): this computer's default card is one that is THERE. Linux and macOS (the user: "mělo by to
+            // být default i na windows a macOS"); Windows asks its cards in the helper process - findDefaultCardAtStart.
             //  1. The card of "Use as default for new organs" (the saved default routing), when it is of this
             //     type and can be used now - it was applied to loaded organs only, never to the console at a start.
             //  2. The system's own default output, when it opens.
@@ -8177,8 +8251,11 @@ juce::String MainComponent::defaultDeviceNameOfType(const juce::String& typeName
                 auto usable = [&names, &typeName](const juce::String& name)
                 {
                     if (name.isEmpty() || !names.contains(name)) return false;
-                    if (!typeName.equalsIgnoreCase("ALSA")) return true;
-                    return unusableAlsaDeviceReasons().count(name) == 0;   // listed although it does not open ("list unusable devices too")
+                   #if JUCE_LINUX
+                    if (typeName.equalsIgnoreCase("ALSA")) return unusableAlsaDeviceReasons().count(name) == 0;   // listed although it does not open ("list unusable devices too")
+                   #endif
+                    juce::ignoreUnused(typeName);
+                    return true;
                 };
                 juce::String chosen, why;
                 const auto saved = savedDefaultCard();
@@ -8673,6 +8750,30 @@ void MainComponent::showMissingAudioDevicesIfDue()
     missingAudioDevices.clear();
     updateWaitingForAudioLabel();
     if (stillMissing.isEmpty()) return;
+    // 0.9.225 (the user: "Žádné debilní hlášky že něco chybí, kdy to nikdo nechce ... musí zjistit první použitelnou
+    // kartu a tu použít i pro prázdný program"): with no organ loaded nobody waits for a card - no box; the console
+    // goes to the first card that opens.
+    if (engine.getStops().isEmpty())
+    {
+        CrashHandler::note("Audio devices that did not open (" + stillMissing.joinIntoString("; ") + "): no organ is loaded, nothing is reported - the console goes to the first sound card that opens");
+       #if JUCE_WINDOWS
+        for (const auto& item : stillMissing)
+        {
+            const auto typeName = item.upToFirstOccurrenceOf(" \"", false, false);
+            const auto name = item.fromFirstOccurrenceOf("\"", false, false).upToFirstOccurrenceOf("\"", false, false);
+            if (name.isNotEmpty() && !name.equalsIgnoreCase("default")) defaultCardsRefused.addIfNotAlreadyThere(typeName + "|" + name);
+            if (name == preferredDefaultName && typeName.equalsIgnoreCase(preferredDefaultType)) { preferredDefaultType.clear(); preferredDefaultName.clear(); }
+        }
+        startDefaultCardSearch("a card of the console did not open", true);
+       #else
+        const auto type = defaultSharedTypeName();
+        const auto card = defaultDeviceNameOfType(type);
+        bool cardIsMissing = card.isEmpty();
+        for (const auto& item : stillMissing) if (item.contains("\"" + card + "\"")) cardIsMissing = true;
+        if (!cardIsMissing) moveRoutesToDefaultCard(type, card);
+       #endif
+        return;
+    }
     juce::String list;
     for (const auto& item : stillMissing) list << "\n  - " << item;
     CrashHandler::note("Audio devices still missing after the wait: " + stillMissing.joinIntoString("; "));
@@ -32752,6 +32853,8 @@ void MainComponent::loadSettings()
     // went to it and the box "Audio devices not available" came up on an empty console) - it is the FIRST card the
     // search after the start asks, in the helper process; until it answers the default is Windows' own, as before.
     rememberedDefaultCard = parsed.getProperty("defaultCard", "").toString();
+    // 0.9.225: ... and it is asked HERE, in the helper and waited for, before the routes below open (once a session).
+    findDefaultCardAtStart();
    #endif
     // Remembered folding of the Configuration Editor sections and the Division dialog groups.
     configEditorCollapsed.clear();
