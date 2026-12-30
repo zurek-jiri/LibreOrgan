@@ -511,6 +511,8 @@ private:
     juce::AudioDeviceManager* findSharedHost(const juce::String& typeName, const juce::String& deviceName) const;
     juce::AudioDeviceManager* sharedHostFor(const juce::String& typeName, const juce::String& deviceName, const juce::XmlElement* state = nullptr);
     juce::String defaultDeviceNameOfType(const juce::String& typeName);   // the system's default output of a type ("" when none)
+    std::pair<juce::String, juce::String> savedDefaultCard() const;        // 0.9.225: { type, name } of the saved default routing's card
+    bool anyRouteStillWants(const juce::String& deviceName);              // 0.9.225: a route in use that waits for this card
     juce::AudioDeviceManager* findAsioHost(const juce::String& deviceName) const { return findSharedHost("ASIO", deviceName); }
     juce::AudioDeviceManager* asioHostFor(const juce::String& deviceName, const juce::XmlElement* state = nullptr) { return sharedHostFor("ASIO", deviceName, state); }
     bool isAsioHost(const juce::AudioDeviceManager* manager) const;   // "is a shared host" (any type in the pool)

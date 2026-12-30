@@ -425,6 +425,13 @@ std::atomic<float> gDiapasonRange{ 2.0f };       // 0.9.214: semitones from 440 
     }
     // The floor: for the copies of filled pipes and everything outside a load.
     bool memoryShortNow(juce::String* reason = nullptr) { return memoryShortWithRoom(0, reason); }
+    // What the program itself takes once the decoding is over (see memoryShortForDecoding): a thirty-second of the
+    // installed memory, 128 MB at the least, 1 GB from 32 GB on (0.9.225; 1 GB on every computer before).
+    juce::int64 roomAfterDecoding()
+    {
+        const juce::int64 mb = (juce::int64)1024 * 1024;
+        return juce::jlimit(128 * mb, 1024 * mb, MemoryInfo::installedBytes() / 32);
+    }
     // The decoding of samples stops earlier by the room their copies will take.
     // 'beforeARank' (packing Automatic, 0.9.124): room for the rank about to be decoded too -
     // the largest seen in this load and a quarter - so that the packing in the memory comes
@@ -441,7 +448,16 @@ std::atomic<float> gDiapasonRange{ 2.0f };       // 0.9.214: semitones from 440 
         // tens of GB stood free while more and more levels were packed.
         const double packedShare = juce::jlimit(0.0, 1.0, (double)gCopyRoomPackedShare.load());
         const juce::int64 owed = (juce::int64)((double)juce::jmax((juce::int64)0, gCopyRoomOwed.load()) * (1.0 - 0.6 * packedShare));
-        const juce::int64 room = (juce::int64)1024 * 1024 * 1024 + (owed > 0 ? owed + owed / 16 + (juce::int64)512 * 1024 * 1024 : 0)
+        // 0.9.225 (#400, a board with 4 GB: the load stopped at 1.42 GB held with 2.2 GB free - 1 GB for the system
+        // and these 1.5 GB were kept, more than half of the memory; the same organ then loaded whole and took
+        // 1.3 GB): the two fixed figures were measured on a 128 GB computer with a 100 GB organ. They follow the
+        // installed memory now - a thirty-second of it for what the program takes after the decoding and a
+        // sixty-fourth on top of the copies (128 MB and 64 MB at the least) - and are the old 1 GB and 512 MB from
+        // 32 GB on.
+        const juce::int64 mb = (juce::int64)1024 * 1024, installed = MemoryInfo::installedBytes();
+        const juce::int64 afterDecoding = roomAfterDecoding();
+        const juce::int64 onTopOfCopies = juce::jlimit(64 * mb, 512 * mb, installed / 64);
+        const juce::int64 room = afterDecoding + (owed > 0 ? owed + owed / 16 + onTopOfCopies : 0)
             + (beforeARank ? gLargestRankBytes.load() * 5 / 4 : 0);
         return memoryShortWithRoom(room, reason);
     }
@@ -13215,7 +13231,7 @@ bool SamplerEngine::repackOneLevel(const std::vector<Stop*>& loading, bool insid
     }
     CrashHandler::note("Automatic packing: level " + juce::String(level) + " (" + packLevelText(level) + ") - " + juce::String((int)(quiet.size() + live.size()))
         + " sample(s) packed in the memory" + (live.empty() ? juce::String() : juce::String(" (" + juce::String((int)live.size()) + " of the playing organ: every voice ended)"))
-        + ", " + juce::String((double)(before - MemoryInfo::heldBytes()) / 1073741824.0, 2) + " GB freed in "
+        + ", " + juce::String(juce::roundToInt((double)(before - MemoryInfo::heldBytes()) / 1048576.0)) + " MB freed in "   // 0.9.225: MB - a level of a small organ frees a few MB, "0.00 GB" read as nothing
         + juce::String(juce::roundToInt(juce::Time::getMillisecondCounterHiRes() - started)) + " ms");
     return true;
 }
@@ -13906,7 +13922,7 @@ void SamplerEngine::buildAntiAliasCopies(Stop* stop, bool background)
     // of the loaded samples is packed in the memory (here, before any pipe of this build is read;
     // the user: quietly). With the other choices the build stops at the reserve as before.
     if (packAutomatic && !compressSamples)
-        while (autoPackLevel.load(std::memory_order_relaxed) < kMaxPackLevel && memoryShortWithRoom((juce::int64)1024 * 1024 * 1024))
+        while (autoPackLevel.load(std::memory_order_relaxed) < kMaxPackLevel && memoryShortWithRoom(roomAfterDecoding()))
             repackOneLevel({}, true);
     // Progress for the UI: how many pipes (over every rank and folder tree) still
     // need a copy; counted first, then built.

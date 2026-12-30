@@ -1295,7 +1295,9 @@ Three buttons on the line of the titles keep a routing for later.
   Windows that is the first ASIO card of a real device that answers
   (software ASIO drivers - ReaRoute, ASIO4ALL, FlexASIO and the like - are
   never taken by themselves), else Windows' default output, else any output
-  that opens; elsewhere the system's default output.
+  that opens; elsewhere the system's default output. On Linux the saved
+  default's card is also the card of a start without an organ, and a
+  system output that does not open gives way to the first output that does.
 
 A route is matched by its perspective's name and its division; a route the
 file does not know takes the cables of its nearest one, and the

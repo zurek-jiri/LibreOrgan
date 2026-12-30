@@ -12,6 +12,25 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.225] - 2026-12-30
+
+### Fixed
+- **Linux without a sound server: the default card is one that is there** (#400, a small ARM board whose system
+  output is an HDMI socket with nothing on it). ALSA's "Default Audio Device" was listed and taken as this
+  computer's default card without ever being asked whether it opens: every start waited six seconds for it and
+  said "Audio devices not available", with a USB card beside it. It is asked now like every other output; the
+  default card is the card of "Use as default for new organs" when it can be used, else the system's default
+  output when it opens, else the first output that opens.
+- **"Use as default for new organs" also holds at a start** (Linux): the console of a start without an organ plays
+  through that card. It was applied only after an organ was loaded.
+- The box "Audio devices not available" named a card that no route asked for any more (a start asks the default
+  card first; the configuration loaded right after gave every route its own card).
+- **MIDI hardware: a new card of switches was drawn over the Colours card** when it was wider than the visible
+  console (eleven in a row). It stands at the first free place now; the console scrolls sideways.
+- **A load that stopped for memory on a small computer**: on a board with 4 GB the load stopped at 1.4 GB with 2.2 GB
+  free - 1.5 GB were kept "for what comes after the samples", a figure measured on a 128 GB computer. It follows the
+  installed memory now (unchanged from 32 GB on). The lines "Automatic packing: level N" say MB, not "0.00 GB".
+
 ## [0.9.224] - 2026-12-30
 
 ### Changed

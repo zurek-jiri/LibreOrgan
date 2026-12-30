@@ -10048,6 +10048,49 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   and a layout: panels file empty, no keyboards, no layout, the organ and its name stay; kerneltest 0; 0 crash
   files. NOT run: Undo after the hardware reset, real hardware (LEDs dark), an organ with plug-ins, IR really
   silent by ear, the Editor / Divisions dialogs open during a reset, Linux / macOS (CI compiles them).
+  30 Dec 2026 evening, ISSUE #400 (the user's own ARM board: Debian 13, kernel rpt-rpi-2712, 4 cores, 4 GB, NO PipeWire,
+  reached over VNC; logs read, CAUSES + A PROPOSAL GIVEN, NOTHING coded - his word). (1) DEFAULT AUDIO: without PipeWire
+  defaultSharedTypeName() = "ALSA" and defaultDeviceNameOfType("ALSA") = the type's default index = "Default Audio Device
+  (1)" - never asked whether it opens; there the system's default is HDMI (both vc4-hdmi cards "Unknown error 524"), so
+  every start: "could not be opened now (no channels)", 6 s wait, the box "Audio devices not available". "Use as default
+  for new organs" (DefaultRouting.json) is applied ONLY after an organ without this computer's audio was loaded
+  (applyDefaultRoutingIfDue: stops must exist) - never to the empty console at a start. At the 20:23 start WITH his saved
+  configuration two hosts were still asked for the default first, then the configuration's USB card opened, and 36 s later
+  (after the load) the box named the default card although "ALSA host closed (no route uses it)" stood right above:
+  showMissingAudioDevicesIfDue never asks whether a route still wants the device. WHY the settings held no card at that
+  start was NOT traced. (2) MIDI HARDWARE: "+ Switches" > "Place it" with 11 in a row (log: "a card of 11 x 1 switches"
+  twice): ConsoleCanvas::freePlace searches only x with x + width < the visible canvas width and RETURNS {12, 12} when
+  nothing fits = the Colours card's place (card 1072 px against ~1080 visible; by the code, NOT reproduced). (3) ALSO IN
+  THE LOG: real-time priority refused for every render / control / audio thread (no rtprio limit); the first load stopped
+  for memory at 1.42 GB held with 2.2 GB free ("the system needs 1.00 GB and 1.56 GB are kept for what comes after") after
+  33 packing levels that each "freed 0.00 GB" - the same organ later loaded whole at 1.3 GB with 2.3 GB free; why the
+  levels free nothing there NOT traced. PROPOSED: default = the first ALSA output that OPENS (alsaDeviceOpensNow: the
+  system's, else the first direct device), the saved default routing's card as the default at a start too, the box only
+  for cards a route still wants, freePlace never a taken place, the fixed memory reserves scaled to the installed RAM.
+  0.9.225 (30 Dec 2026 night, his word on that proposal: "udělej i zbytečný strop pro paměť" + "na github"): (1) PlatformAudio.h
+  `outputIdsByName` numbers outputs of one name as JUCE does ("pulse", then "default" to the front, appendNumbersToDuplicates
+  (false, true)) - "Default Audio Device (1)" (ALSA "default") / "(2)" had NO id, so the scan never probed them and
+  alsaDeviceOpensNow said "not there"; an unopenable one is hidden now like any card (listed + known unusable with "List unusable
+  devices too"). (2) `defaultDeviceNameOfType` (JUCE_LINUX block): the card of `savedDefaultCard()` (= first ordinary route of
+  DefaultRouting.json that names a card; cached by the file's stamp) when its type is the asked one and it is listed / not
+  unusable; else the type's default when usable; else the first usable name; log "Default card (ALSA): X - why" once per choice.
+  For JACK the saved card (when PipeWire lists it) comes before pipeWireDefaultCard(). WINDOWS AND macOS ARE UNCHANGED (on
+  Windows a saved ASIO card would have to be asked through the helper first - the 0.9.134 lesson; told him). (3)
+  `anyRouteStillWants(deviceName)` (a route of a division in use: its remembered card, or - without a card - the one its manager
+  was asked for) gates showMissingAudioDevicesIfDue: "did not open, but no route asks for it any more: not reported". (4) WHY A
+  START ASKS THE DEFAULT CARD EVEN WITH A SAVED CONFIGURATION (found, NOT changed, told him): ~MainComponent closes every host
+  and THEN calls saveSettingsNow, which writes a division's "audioDeviceStateXml" only from a manager with an open device
+  (trustedManagerState) - after a normal quit settings.json holds no card for the divisions' own routes (perspective routes are
+  written from the remembered state always), so every start opens the default card first and the configuration's right after.
+  Writing the remembered state there would make an empty console start on the LAST card on every platform - with that card
+  switched off: the box on an empty console (his 0.9.134 complaint) - his decision. (5) ConsoleCanvas::freePlace tries x = 12
+  in every line also for a card wider than the view and never returns a taken place (worst: under every card);
+  `placeSwitchesDraft(inARow, rows)` = the "Place it" body, hook act "canvas|place|<in a row>|<rows>". (6) SamplerEngine
+  `roomAfterDecoding()` = jlimit(128 MB, 1 GB, installed / 32) and the "on top of the copies" 512 MB -> jlimit(64 MB, 512 MB,
+  installed / 64) in memoryShortForDecoding (+ the copy build's packing loop): unchanged from 32 GB on. His board: stop at held >
+  3.95 - 1.0 (system share <= 4.5 GB) - 1.56 = 1.39 GB before; ~2.7 GB now. The "0.00 GB freed" of the 33 packing levels was
+  ROUNDING (a level = ~80 samples = ~9 MB; the tree as a whole 1.2 GB -> 926 MB): the line says MB now - my "frees nothing" of
+  the first answer was wrong. THE LINUX PARTS (1)-(2) CANNOT BE COMPILED ON WINDOWS: CI is their first compiler.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

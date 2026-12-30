@@ -8140,8 +8140,18 @@ juce::String MainComponent::defaultDeviceNameOfType(const juce::String& typeName
    #if JUCE_LINUX
     if (typeName.equalsIgnoreCase("JACK"))
     {
-        const auto card = pipeWireDefaultCard();
-        if (card.isNotEmpty()) return card;
+        // 0.9.225: the card of "Use as default for new organs" before the system's, when PipeWire shows it now
+        // (decided below, after the list was read again)
+        const auto saved = savedDefaultCard();
+        bool savedIsThere = false;
+        if (saved.first.equalsIgnoreCase("JACK") && saved.second.isNotEmpty())
+            for (auto* type : deviceManager.getAvailableDeviceTypes())
+                if (type->getTypeName().equalsIgnoreCase("JACK") && type->getDeviceNames(false).contains(saved.second)) savedIsThere = true;
+        if (!savedIsThere)
+        {
+            const auto card = pipeWireDefaultCard();
+            if (card.isNotEmpty()) return card;
+        }
     }
    #endif
    #if JUCE_WINDOWS
@@ -8154,10 +8164,70 @@ juce::String MainComponent::defaultDeviceNameOfType(const juce::String& typeName
             type->scanForDevices();
             const auto names = type->getDeviceNames(false);
             const int index = type->getDefaultDeviceIndex(false);
+           #if JUCE_LINUX
+            // 0.9.225 (#400: a board whose system output is an HDMI socket with nothing on it - every start waited
+            // six seconds for "Default Audio Device (1)" and said "Audio devices not available", with a USB card
+            // beside it): this computer's default card is one that is THERE.
+            //  1. The card of "Use as default for new organs" (the saved default routing), when it is of this
+            //     type and can be used now - it was applied to loaded organs only, never to the console at a start.
+            //  2. The system's own default output, when it opens.
+            //  3. Else the first output of the list that opens (the scan has asked every one of them).
+            {
+                static juce::String toldFor;
+                auto usable = [&names, &typeName](const juce::String& name)
+                {
+                    if (name.isEmpty() || !names.contains(name)) return false;
+                    if (!typeName.equalsIgnoreCase("ALSA")) return true;
+                    return unusableAlsaDeviceReasons().count(name) == 0;   // listed although it does not open ("list unusable devices too")
+                };
+                juce::String chosen, why;
+                const auto saved = savedDefaultCard();
+                if (saved.first.equalsIgnoreCase(typeName) && usable(saved.second)) { chosen = saved.second; why = "the card of \"Use as default for new organs\""; }
+                if (chosen.isEmpty() && index >= 0 && index < names.size() && usable(names[index])) { chosen = names[index]; why = "the system's default output"; }
+                if (chosen.isEmpty())
+                    for (const auto& name : names)
+                        if (usable(name)) { chosen = name; why = "the first output that opens (the system's default output does not)"; break; }
+                if (chosen.isNotEmpty())
+                {
+                    if (toldFor != typeName + "|" + chosen)
+                    {
+                        toldFor = typeName + "|" + chosen;
+                        CrashHandler::note("Default card (" + typeName + "): " + chosen + " - " + why);
+                    }
+                    return chosen;
+                }
+            }
+           #endif
             if (index >= 0 && index < names.size()) return names[index];
             return names.isEmpty() ? juce::String() : names[0];
         }
     return {};
+}
+
+// 0.9.225: the card the saved default routing ("Use as default for new organs") plays the divisions through - its
+// first route of an ordinary perspective that names a card. { type, name }, both empty without the file.
+std::pair<juce::String, juce::String> MainComponent::savedDefaultCard() const
+{
+    static juce::String readFor;
+    static std::pair<juce::String, juce::String> card;
+    const auto file = defaultRoutingFile();
+    const auto stamp = file.existsAsFile() ? file.getFullPathName() + "|" + juce::String(file.getLastModificationTime().toMilliseconds()) + "|" + juce::String(file.getSize()) : juce::String("none");
+    if (stamp == readFor) return card;
+    readFor = stamp;
+    card = {};
+    if (!file.existsAsFile()) return card;
+    const auto data = juce::JSON::parse(file.loadFileAsString());
+    if (const auto* routes = data.getProperty("routes", juce::var()).getArray())
+        for (const auto& route : *routes)
+        {
+            const auto perspective = route.getProperty("perspective", juce::var()).toString();
+            const auto type = route.getProperty("deviceType", juce::var()).toString(), name = route.getProperty("deviceName", juce::var()).toString();
+            if (type.isEmpty() || name.isEmpty() || perspective.equalsIgnoreCase(SamplerEngine::auxiliaryPerspectiveName())
+                || perspective.equalsIgnoreCase(SamplerEngine::noisesPerspectiveName())) continue;
+            card = { type, name };
+            break;
+        }
+    return card;
 }
 
 void MainComponent::noteMissingAudioDevice(const juce::String& description)
@@ -8231,6 +8301,37 @@ bool MainComponent::isAudioDeviceOpenSomewhere(const juce::String& deviceName)
         for (const auto& perspective : engine.getPerspectivesForManual(manual))
             if (auto* manager = managerForRoute(manual, perspective))
                 if (auto* device = manager->getCurrentAudioDevice(); device != nullptr && device->getName() == deviceName) return true;
+    return false;
+}
+
+// 0.9.225 (#400): does a route of a division in use still wait for this card? A route that plays through a card
+// does not; one without a card does when its manager was asked for this card, or its remembered card is this one.
+// (A start asks the default card for every division first; a configuration loaded right after gives the routes
+// their own cards - the box "Audio devices not available" then named a card nothing asked for any more.)
+bool MainComponent::anyRouteStillWants(const juce::String& deviceName)
+{
+    for (int manual = 0; manual <= manualCount && manual < SamplerEngine::maxManuals; ++manual)
+        for (const auto& perspective : engine.getPerspectivesForManual(manual))
+        {
+            auto* manager = managerForRoute(manual, perspective);
+            auto* device = manager != nullptr ? manager->getCurrentAudioDevice() : nullptr;
+            if (device != nullptr && device->getName() == deviceName) return true;
+            const auto& config = manualConfigs[(size_t)manual];
+            juce::String remembered = config.audioDeviceStateXml;
+            if (!perspective.equalsIgnoreCase("default"))
+            {
+                const auto found = config.perspectiveAudio.find(perspectiveRouteKey(manual, perspective));
+                remembered = found != config.perspectiveAudio.end() ? found->second.audioDeviceStateXml : juce::String();
+            }
+            // its remembered card (also while it plays through another one meanwhile)
+            if (remembered.isNotEmpty())
+                if (const auto state = juce::parseXML(remembered))
+                    if (state->getStringAttribute("audioOutputDeviceName") == deviceName) return true;
+            // no card at all: the one its manager was asked for
+            if (device == nullptr && manager != nullptr)
+                if (const auto asked = manager->createStateXml())
+                    if (asked->getStringAttribute("audioOutputDeviceName") == deviceName) return true;
+        }
     return false;
 }
 
@@ -8553,6 +8654,11 @@ void MainComponent::showMissingAudioDevicesIfDue()
         if (name.isNotEmpty() && isAudioDeviceOpenSomewhere(name))
         {
             CrashHandler::note("Audio device '" + name + "' opened during the wait: not reported");
+            continue;
+        }
+        if (name.isNotEmpty() && !name.equalsIgnoreCase("default") && !anyRouteStillWants(name))
+        {
+            CrashHandler::note("Audio device '" + name + "' did not open, but no route asks for it any more (every route got another card meanwhile): not reported");
             continue;
         }
         if (name.isNotEmpty() && isAudioDeviceAvailableNow(typeName, name, nullptr))

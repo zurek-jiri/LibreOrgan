@@ -127,6 +127,7 @@ public:
         const auto act = f[2];
         if (act == "mode") setMode(f[3].getIntValue());
         else if (act == "draw") { setMode(1); beginDraft({ f[3].getIntValue(), f[4].getIntValue(), 10, 10 }, juce::jmax(1, f[5].getIntValue()), juce::jmax(1, f[6].getIntValue())); }
+        else if (act == "place") { setMode(1); placeSwitchesDraft(juce::jmax(1, f[3].getIntValue()), juce::jmax(1, f[4].getIntValue())); }   // as "Place it" of "+ Switches"
         else if (act == "values") { setMode(1); beginValuesDraft({ f[3].getIntValue(), f[4].getIntValue() }, juce::jmax(1, f[5].getIntValue()), juce::jmax(1, f[6].getIntValue())); }
         else if (act == "display") { chosenDevice = f[3].getIntValue(); addDisplay({ f[4].getIntValue(), f[5].getIntValue() }); }
         else if (act == "signal") { chosenDevice = f[3].getIntValue(); addSignal({ f[4].getIntValue(), f[5].getIntValue() }); }
@@ -780,9 +781,16 @@ private:
             [this](int inARow, int rows, bool draw)
             {
                 if (draw) { armed = 1; told("Drag out the card's shape on the free console (so many in a row, so many rows) - then press its switches one after another."); return; }
-                const auto at = freePlace({ 16 + inARow * (cw() + cellGap), headH + holdsH + 14 + rows * (ch() + cellGap) });
-                beginDraft({ at.x, at.y, 10, 10 }, inARow, rows);
+                placeSwitchesDraft(inARow, rows);
             });
+    }
+    // "Place it": the new card of switches at the first free place of the console
+    void placeSwitchesDraft(int inARow, int rows)
+    {
+        const auto at = freePlace({ 16 + inARow * (cw() + cellGap), headH + holdsH + 14 + rows * (ch() + cellGap) });
+        beginDraft({ at.x, at.y, 10, 10 }, inARow, rows);
+        note("the new card of " + juce::String(inARow) + " x " + juce::String(rows) + " switches placed at " + juce::String(at.x) + ", " + juce::String(at.y)
+             + " (the console shows " + juce::String(canvasView.getWidth()) + " px of width)");
     }
 
     void askControllers()
@@ -927,16 +935,22 @@ private:
 
     juce::Point<int> freePlace(juce::Point<int> size) const
     {
+        // 0.9.225 (#400: a card of eleven switches in a row was drawn over the Colours card): a card wider than the
+        // visible console found no place at all - the search never tried one - and got the corner, where a card
+        // stands. Its left edge is tried in every line all the same (the console scrolls sideways), and what is
+        // given back is never a taken place: at the worst the line under every card.
         const int width = juce::jmax(700, canvasView.getWidth() - 30);
         for (int y = 12; y < 8000; y += 14)
-            for (int x = 12; x + size.x < width; x += 14)
+            for (int x = 12; x == 12 || x + size.x < width; x += 14)
             {
                 const juce::Rectangle<int> r(x, y, size.x, size.y);
                 bool free = true;
                 for (auto& c : cards) if (c.bounds.expanded(8).intersects(r)) { free = false; break; }
                 if (free) return { x, y };
             }
-        return { 12, 12 };
+        int below = 12;
+        for (auto& c : cards) below = juce::jmax(below, c.bounds.getBottom() + 12);
+        return { 12, below };
     }
 
     // 0.9.213: the ports a new display or signal takes - those of the card clicked last, else of the first card that has

@@ -157,6 +157,7 @@ public:
         std::map<juce::String, juce::String> result;
         void** hints = nullptr;
         if (snd_device_name_hint(-1, "pcm", &hints) != 0) return result;
+        juce::StringArray listedNames, listedIds;   // every output in the order of the hints
         for (void** h = hints; *h != nullptr; ++h)
         {
             auto get = [h](const char* key)
@@ -172,8 +173,25 @@ public:
             juce::String name = description.replace("\n", "; ");
             if (name.isEmpty()) name = id;
             result.emplace(name, id);   // the first id of a name wins, as in JUCE's list
+            listedNames.add(name);
+            listedIds.add(id);
         }
         snd_device_name_free_hint(hints);
+        // 0.9.225 (#400, a board without a sound server whose system output is an HDMI socket with nothing on it):
+        // outputs of ONE name are numbered in JUCE's list - "Default Audio Device (1)" is ALSA's "default",
+        // "... (2)" its "sysdefault" - after "pulse" and then "default" were moved to the front. Those names had no
+        // id here, so they were never asked whether they open: listed for good, and taken as the default card.
+        // The same order and the same numbers here.
+        auto toFront = [&listedNames, &listedIds](const char* id)
+        {
+            const int at = listedIds.indexOf(juce::String(id));
+            if (at > 0) { listedIds.move(at, 0); listedNames.move(at, 0); }
+        };
+        toFront("pulse");
+        toFront("default");
+        juce::StringArray numbered(listedNames);
+        numbered.appendNumbersToDuplicates(false, true);
+        for (int i = 0; i < numbered.size() && i < listedIds.size(); ++i) result.emplace(numbered[i], listedIds[i]);
         return result;
     }
     // Tries to open a playback PCM; empty when it opens, else why not.
