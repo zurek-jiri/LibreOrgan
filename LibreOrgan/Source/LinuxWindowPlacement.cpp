@@ -273,6 +273,16 @@ bool LinuxWindowPlacement::windowSize(unsigned long window, int& width, int& hei
     return true;
 }
 
+bool LinuxWindowPlacement::windowViewable(unsigned long window)
+{
+    Display* display = XOpenDisplay(nullptr);
+    if (display == nullptr || window == 0) return false;
+    XWindowAttributes attributes;
+    const bool ok = XGetWindowAttributes(display, (Window)window, &attributes) != 0;
+    XCloseDisplay(display);
+    return ok && attributes.map_state == IsViewable;
+}
+
 void LinuxWindowPlacement::hintMaximised(unsigned long window)
 {
     Display* display = XOpenDisplay(nullptr);
@@ -301,6 +311,7 @@ bool LinuxWindowPlacement::waylandSession()
 #else
 bool LinuxWindowPlacement::placeSideBySide(const std::string&, Box, Box, Box, std::string&) { return false; }
 bool LinuxWindowPlacement::windowSize(unsigned long, int&, int&) { return false; }
+bool LinuxWindowPlacement::windowViewable(unsigned long) { return false; }
 void LinuxWindowPlacement::hintMaximised(unsigned long) {}
 void LinuxWindowPlacement::setTransientFor(unsigned long, unsigned long) {}
 bool LinuxWindowPlacement::waylandSession() { return false; }

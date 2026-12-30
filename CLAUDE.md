@@ -10091,6 +10091,26 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   3.95 - 1.0 (system share <= 4.5 GB) - 1.56 = 1.39 GB before; ~2.7 GB now. The "0.00 GB freed" of the 33 packing levels was
   ROUNDING (a level = ~80 samples = ~9 MB; the tree as a whole 1.2 GB -> 926 MB): the line says MB now - my "frees nothing" of
   the first answer was wrong. THE LINUX PARTS (1)-(2) CANNOT BE COMPILED ON WINDOWS: CI is their first compiler.
+  0.9.226 (30 Dec 2026 night, his answer to 0.9.225: "to byla chyba, mělo by to být default i na windows a macOS. Prostě musí
+  zjistit první použitelnou kartu a tu použít i pro prázdný program. Žádné debilní hlášky že něco chybí, kdy to nikdo nechce"
+  + "na windows to ještě by měly být ASIO, pokud existují. A ne ho otevírat až ex post"): (1) WINDOWS: `findDefaultCardAtStart()`
+  (called in loadSettings right after "defaultCard" is read, once a process): candidates = savedDefaultCard() (type ASIO or
+  "Windows Audio", listed), rememberedDefaultCard, every ASIO driver that is not software; each asked through
+  `CardCheck::askAndWait(type, name, limitMs)` (the helper process, WAITED FOR on the window thread while the splash stands:
+  4 s a card, 6 s in all); the first ok = preferredDefaultType / Name BEFORE the first route opens (a "no" within its limit goes
+  to defaultCardsRefused). The 0.9.134 rule "never used unasked" holds: it is asked - in the helper. startDefaultCardSearchIfDue
+  runs the async search only when nothing answered at the start, with moveRoutes = no stops loaded, and no longer skips for a
+  DefaultRouting.json; startDefaultCardSearch puts the saved card first; "No sound card" box not without stops. (2) macOS: the
+  0.9.225 Linux block of defaultDeviceNameOfType is `#if ! JUCE_WINDOWS`. (3) NO BOX WITHOUT AN ORGAN:
+  showMissingAudioDevicesIfDue with engine.getStops().isEmpty() -> log only; Windows: the missing cards refused, preferred
+  cleared when it is one of them, startDefaultCardSearch(..., true); elsewhere moveRoutesToDefaultCard(default type, default
+  name). The box stays for a loaded organ whose routes wait. RUN on Windows (test_0127b.ps1, tags t1..t5_0226): T1 real settings:
+  "asking ASIO Fireface USB", "answered in 892 ms", ASIO host from the first route (no Windows Audio host before); T2 Fireface
+  pretended absent (ORGAN_TEST_HELPER_ABSENT): four ASIO cards asked in 4 s (Realtek ASIO alone 3.7 s: "Device didn't start
+  correctly"), Windows' output, the async search confirms it; T3 "*": the same in 0.3 s; T4 divisions remember a card that does
+  not exist, no organ: no box, "the console goes to the first sound card that opens", 3 routes onto ASIO Fireface; T5 the same
+  with Rural loaded: "no route asks for it any more". NOT run: a real card switched off, macOS, Linux, the start's cost with a
+  hanging driver (bounded by the 6 s), a loaded organ whose card is absent (box path unchanged).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

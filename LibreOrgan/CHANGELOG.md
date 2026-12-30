@@ -12,6 +12,15 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.227] - 2026-12-30
+
+### Fixed
+- **The start picture says what the start is doing** (Windows). Its status line stood at "Starting ..." through the
+  whole start - the notes (the sound cards being asked, the settings, the devices) were never painted.
+- **Linux: the start picture comes at once** on an X11 session - a window of its own with the picture, the name
+  and the version, before the program is built (nothing showed until the main window stood). On a Wayland session
+  nothing changes.
+
 ## [0.9.226] - 2026-12-30
 
 ### Changed

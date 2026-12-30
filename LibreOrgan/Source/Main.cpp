@@ -26,8 +26,8 @@
 // seconds: the settings, the audio devices, the voice pool, the filled pipes cache - 11 s on 16 Nov 2026 with
 // nothing on the screen), with every note of the start as its status line. The message loop does not run while
 // the main window is built, so the splash paints itself synchronously (performAnyPendingRepaintsNow) at every
-// note. Not on Linux: a separate window never appeared on KDE Wayland (0.8.167); the StartCover inside the
-// window stays there.
+// note. Not on a Linux Wayland session: a separate window never appeared on KDE Wayland (0.8.167); the StartCover
+// inside the window stays there. On a Linux X11 session (0.9.227) the splash shows the picture alone, painted once.
 // 0.9.114 (the user: "stále je odlišná splash screen na windows a linux ... na linuxu jsou píšťaly krásně velké,
 // ale chybí jim texty; na windows jsou píšťaly ostudně malé, ale mají pod sebou užitečné texty"): ONE picture for
 // every system - the pipes large, under them the name, the version and (where the start can tell it) the status.
@@ -45,7 +45,8 @@ namespace StartPicture
             { BinaryData::pipes1_jpg, BinaryData::pipes1_jpgSize }, { BinaryData::pipes2_jpg, BinaryData::pipes2_jpgSize },
             { BinaryData::pipes3_jpg, BinaryData::pipes3_jpgSize }, { BinaryData::pipes4_jpg, BinaryData::pipes4_jpgSize },
             { BinaryData::pipes5_jpg, BinaryData::pipes5_jpgSize }, { BinaryData::pipes6_jpg, BinaryData::pipes6_jpgSize } };
-        const auto& chosen = pictures[juce::Random::getSystemRandom().nextInt(6)];
+        static const int index = juce::Random::getSystemRandom().nextInt(6);   // one picture a start: the splash and the Linux cover show the same
+        const auto& chosen = pictures[index];
         auto image = juce::ImageFileFormat::loadFrom(chosen.data, (size_t)chosen.size);
         if (!image.isValid()) image = juce::ImageCache::getFromMemory(BinaryData::AppIcon_png, BinaryData::AppIcon_pngSize);   // (never expected)
         return image;
@@ -98,11 +99,44 @@ struct StartSplash final : public juce::TopLevelWindow
         if (auto* display = UIScale::startDisplay()) area = display->userArea;
         const int h = juce::jmax(420, area.getHeight() * 7 / 10), w = juce::jmin(area.getWidth() - 40, h * 82 / 100);
         setBounds(area.getCentreX() - w / 2, area.getCentreY() - h / 2, w, h);
+       #if JUCE_WINDOWS
+        // 0.9.227 (the user: "je tam Starting..., ale neříká, že se ptá na audio karty nebo něco dalšího"): the status
+        // line never moved - since 0.9.79. A window of JUCE's Direct2D renderer paints only from the message loop
+        // (its performAnyPendingRepaintsNow is empty) and no loop runs while the program is built: the first paint
+        // was the only one. The software renderer paints at once when asked.
+        if (auto* peer = getPeer())
+            if (const int software = peer->getAvailableRenderingEngines().indexOf("Software Renderer"); software >= 0)
+                peer->setCurrentRenderingEngine(software);
+       #endif
+       #if JUCE_LINUX
+        status.clear();   // the picture, the name and the version alone (see below)
+       #endif
         setVisible(true);
         toFront(false);
+       #if JUCE_LINUX
+        // 0.9.227 (the user: "Důležité je, aby uživatel ihned viděl, že se něco děje" - an X11 session; never on
+        // Wayland, where a second window never appeared): painted ONCE. What is drawn before the window manager has
+        // mapped the window is lost, and JUCE's X11 painter takes no second paint until the message loop has run
+        // (it waits for the first one's completion event) - so the window is waited for (half a second at the most),
+        // painted, and what was drawn is sent to the X server at once. Its status line cannot move for the same
+        // reason: it has none.
+        if (auto* peer = getPeer())
+        {
+            const auto handle = (unsigned long)(juce::pointer_sized_uint)peer->getNativeHandle();
+            for (int i = 0; i < 50 && !LinuxWindowPlacement::windowViewable(handle); ++i) juce::Thread::sleep(10);
+            repaint();
+            peer->performAnyPendingRepaintsNow();
+            peer->toFront(false);   // (ends with XSync: the picture is on the screen now)
+        }
+       #else
         paintNow();
+       #endif
     }
+   #if JUCE_LINUX
+    void setStatus(const juce::String&) {}
+   #else
     void setStatus(const juce::String& text) { status = text; repaint(); paintNow(); }
+   #endif
     void paintNow() { if (auto* peer = getPeer()) peer->performAnyPendingRepaintsNow(); }
     void paint(juce::Graphics& g) override
     {
@@ -439,20 +473,24 @@ public:
         }
         lookAndFeel = std::make_unique<UIScale::LookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel(lookAndFeel.get());
-       #if ! JUCE_LINUX
         // 0.9.79 (#237): the splash with the start's notes as its status, until the main window stands.
-        startSplash = std::make_unique<StartSplash>();
-        CrashHandler::noteListener() = [splash = startSplash.get()](const juce::String& text) { splash->setStatus(text); };
+        // 0.9.227: on Linux too - the picture alone, on an X11 session (not on Wayland: see the top of this file).
+        bool splashWanted = true;
+       #if JUCE_LINUX
+        splashWanted = !LinuxWindowPlacement::waylandSession();
        #endif
+        if (splashWanted)
+        {
+            startSplash = std::make_unique<StartSplash>();
+            CrashHandler::noteListener() = [splash = startSplash.get()](const juce::String& text) { splash->setStatus(text); };
+        }
         // A stall of the message thread (a frozen window) goes to the activity
         // log with the thread's stack, so it can be traced afterwards.
         stallWatchdog = std::make_unique<CrashHandler::StallWatchdog>();
         MainComponent::startupFile = fileFromCommandLine(commandLine);   // before the MainComponent exists (0.9.16)
         mainWindow.reset(new MainWindow(getApplicationName()));
-       #if ! JUCE_LINUX
         CrashHandler::noteListener() = nullptr;   // the splash's last note; the window is up, the splash goes once it has painted
-        juce::Timer::callAfterDelay(700, [this] { startSplash.reset(); });
-       #endif
+        if (startSplash != nullptr) juce::Timer::callAfterDelay(700, [this] { startSplash.reset(); });
     }
 
     // A file named on the command line (0.9.16): a configuration, a published zip, a RAR archive or a
