@@ -333,10 +333,18 @@ static const char* const kManualText_part1 =
     "\n"
     "### GLOBAL RESET\n"
     "\n"
-    "*GLOBAL RESET* (top bar) offers what to reset: *Unload everything* empties the\n"
-    "instrument; the other boxes (audio, MIDI, transmissions, patterns, couplers,\n"
-    "the grid) reset only what is ticked. A box names the step of the reset that\n"
-    "runs; the Messages tab keeps its summary.\n"
+    "*GLOBAL RESET* (top bar), with nothing ticked, leaves the organ loaded and\n"
+    "puts its controls back: stops, couplers and tremulants off, the sliders, the\n"
+    "voicing, the effects and the noises at their defaults, the combinations and\n"
+    "the crescendo emptied. *Unload everything* empties the instrument - the organ\n"
+    "and its samples, audio routing, transmissions, couplers and stop grids. The\n"
+    "other boxes each reset what they name and nothing else: the audio outputs, the\n"
+    "MIDI learn (the keyboards of the divisions and everything learned on the\n"
+    "console), the whole MIDI hardware (every device, card, keyboard and display;\n"
+    "*Undo* in its window brings it back), the transmissions, the pattern lists, the\n"
+    "couplers shown, the stop grids. The MIDI learn, the MIDI hardware and the\n"
+    "pattern lists belong to the computer, not to an organ: they go only when their\n"
+    "own boxes are ticked. The Messages tab keeps the reset's summary.\n"
     "\n"
     "## 1.7 How the sample folders must be organised\n"
     "\n"
@@ -396,6 +404,8 @@ static const char* const kManualText_part1 =
     "recognised as perspectives, each with its own audio route. The prefixes are\n"
     "listed in *Perspective prefixes* (Configuration Editor > Folder name patterns;\n"
     "also *Perspective Patterns...* in the top bar), one line per perspective: the\n"
+    ;
+static const char* const kManualText_part2 =
     "name first, then every prefix of that perspective, separated by semicolons.\n"
     "New prefixes found in a set are added by themselves; a perspective added or\n"
     "renamed in the Stop List gets its line at once.\n"
@@ -404,8 +414,6 @@ static const char* const kManualText_part1 =
     "\n"
     "Folders matching *One-shot stops (folder contains)* (\"Chiff\", \"Chimes\",\n"
     "\"Tubular\", \"Celesta\", \"Harp\", \"Glockenspiel\") play once from start to end\n"
-    ;
-static const char* const kManualText_part2 =
     "whenever the key is released - chiffs, percussion, bells. Folders matching\n"
     "*Ignored folders (folder contains)* (\"output\", \"Traktur\", \"mustr\") are not loaded\n"
     "as stops; a folder named after its sibling with \"tr\"/\"trem\" appended is a\n"
@@ -598,6 +606,8 @@ static const char* const kManualText_part2 =
     "The polyphony display begins with the **audio meter**: a vertical bargraph of\n"
     "the highest sample that goes to a sound card - the sum of all routes playing\n"
     "into the same output - measured before the limiter (green to -12 dB, orange\n"
+    ;
+static const char* const kManualText_part3 =
     "to -3 dB, red while the limiter works), and\n"
     "the *CLIP* dot above it, which stays lit after a clip until you click it. The\n"
     "limiter (on every route and on the sum of the routes of a card's output)\n"
@@ -606,8 +616,6 @@ static const char* const kManualText_part2 =
     "over the last seconds (*PEAK*), the *DSP* load (the time the busiest audio\n"
     "thread needed for its last block, as a share of the block; above 100 % the\n"
     "sound breaks - [Getting the most polyphony](#57-getting-the-most-polyphony)), the memory the program holds\n"
-    ;
-static const char* const kManualText_part3 =
     "(*RAM GB*; orange when the computer is nearly full) and the polyphony *LIMIT*\n"
     "(editable; the measurement writes its verdict there - a measured or typed\n"
     "limit is that organ's own on this computer; an organ never measured starts\n"
@@ -800,6 +808,8 @@ static const char* const kManualText_part3 =
     "\n"
     "### Random pitch error\n"
     "\n"
+    ;
+static const char* const kManualText_part4 =
     "0-40 cents (default 4): every pipe gets its own small random detune at every\n"
     "note, as real pipes never speak twice alike. The division's *Random tuning\n"
     "error of pipes* must be on.\n"
@@ -808,8 +818,6 @@ static const char* const kManualText_part3 =
     "\n"
     "For celestes: the stop beats this many times per second against an in-tune\n"
     "rank at a1 (negative = flat). A rank recorded sharp or flat throughout is\n"
-    ;
-static const char* const kManualText_part4 =
     "recognised as a celeste when the detune shrinks towards the treble or the\n"
     "stop's name says celeste (Unda Maris, Voix c\xC3\xA9""leste, Vox angelica, Schwebung\n"
     "...), and starts with its recorded undulation; the tuning log says why a\n"
@@ -1002,6 +1010,8 @@ static const char* const kManualText_part4 =
     "  combinations and crescendo; only the keyboard (MIDI, compass) stays with\n"
     "  the numeral. **Reset division...** forgets one division's table.\n"
     "\n"
+    ;
+static const char* const kManualText_part5 =
     "## 4.3 Perspectives\n"
     "\n"
     "Every perspective is a column of the table and an audio route of every\n"
@@ -1010,8 +1020,6 @@ static const char* const kManualText_part4 =
     "the name in the column header removes the column. **To rename a perspective, double-click\n"
     "its name in the column header** and type the new one: the column, the\n"
     "patterns line, the routes and the saved voicing follow after *Apply and\n"
-    ;
-static const char* const kManualText_part5 =
     "reload*. \"default\" is the route of folders without a perspective prefix.\n"
     "\n"
     "**The order of the perspectives** - the columns here, the boxes of every\n"
@@ -1204,6 +1212,8 @@ static const char* const kManualText_part5 =
     "standing above them (a card with many outputs grows wide, never tall);\n"
     "each shows its driver, rate and buffer (combos - ASIO too; a size set in\n"
     "the driver's panel shows within a second), the latency, *Driver panel*,\n"
+    ;
+static const char* const kManualText_part6 =
     "*Reopen* and *Test* (a soft tone for a second on every route of that card -\n"
     "you hear where it goes). Every other card of every driver is a button below\n"
     "in a section per driver - ASIO first and unfolded, then Aggregated WASAPI,\n"
@@ -1212,8 +1222,6 @@ static const char* const kManualText_part5 =
     "with its first pair and moves up among the cards in use. *Button size* sets\n"
     "the size of those buttons, the outputs and their names; *compact*, for a\n"
     "small screen, draws small squares and the first ten letters of a channel's\n"
-    ;
-static const char* const kManualText_part6 =
     "name (the whole name in its tooltip), so the cards are low. On Windows a\n"
     "device may play through two drivers at once (ASIO and Windows Audio): both\n"
     "cards then say so in an orange line and the *Audio routing* button of the top\n"
@@ -1406,6 +1414,8 @@ static const char* const kManualText_part6 =
     "\n"
     "### IR reverb\n"
     "\n"
+    ;
+static const char* const kManualText_part7 =
     "*Load IR...* (WAV, AIFF or FLAC; mono, stereo or true stereo with four\n"
     "channels; the chooser starts where an IR was chosen last), *Clear*, the\n"
     "dry/wet ratio, and the shaping of the wet signal: high and low cut (they grow\n"
@@ -1414,8 +1424,6 @@ static const char* const kManualText_part6 =
     "share of its end). An IR costs the DSP a fixed amount per route whatever the\n"
     "polyphony; [IR processing](#ir-processing) lightens it on weak computers.\n"
     "\n"
-    ;
-static const char* const kManualText_part7 =
     "**The buffer size decides more than anything else.** 512 samples at 48 kHz\n"
     "(10.7 ms, unnoticeable on an organ) renders tens of thousands of voices; 64\n"
     "samples breaks at a few hundred. 512 is the default and the size to measure\n"
@@ -1608,6 +1616,8 @@ static const char* const kManualText_part7 =
     "The *DSP* value is the whole callback of the busiest device as a share of\n"
     "its period; several hundred per cent means the audio thread was kept waiting\n"
     "by something else on the computer. What the measurement sees and what it\n"
+    ;
+static const char* const kManualText_part8 =
     "cannot: [The polyphony measurement](#108-the-polyphony-measurement).\n"
     "\n"
     "---\n"
@@ -1616,8 +1626,6 @@ static const char* const kManualText_part7 =
     "\n"
     "## 6.1 Couplers\n"
     "\n"
-    ;
-static const char* const kManualText_part8 =
     "*Couplers...* (top bar): one column per division (the keyboard played) with\n"
     "every coupler it can have - every division at unison, 16' and 4' (the\n"
     "division itself included: \"I/I 16'\" is an octave coupler), the melody and\n"
@@ -1810,6 +1818,8 @@ static const char* const kManualText_part8 =
     "- At the left the buttons that **add**: a card of switches, of continuous\n"
     "  controllers, a display, a signal, a keyboard - or **ready-made hardware**\n"
     "  (a Tabula Magna, a Novation Launchpad) as one card, drawn as it stands;\n"
+    ;
+static const char* const kManualText_part9 =
     "  nothing is added to that or taken from it.\n"
     "- At the right the **cards**: every part of the console is one, and you drag\n"
     "  it by its heading to where it stands. Every heading ends the same way:\n"
@@ -1818,8 +1828,6 @@ static const char* const kManualText_part8 =
     "  over one another; *Cards: compact* makes them small.\n"
     "- **The ports are the card's own.** A click on *MIDI* unfolds them under the\n"
     "  heading - MIDI in, MIDI out, the kind of LEDs - and a click on a line\n"
-    ;
-static const char* const kManualText_part9 =
     "  chooses. Grey: they are fine; orange: one is missing. A card's MIDI in is\n"
     "  found by itself when its first switch is learned, its MIDI out by the\n"
     "  port's name. When another MIDI interface takes the place of the old one,\n"
@@ -2012,6 +2020,8 @@ static const char* const kManualText_part9 =
     "organ is loaded, an error waits). The card's lamp shows\n"
     "the state now; *ON now* and *OFF now* try it.\n"
     "\n"
+    ;
+static const char* const kManualText_part10 =
     "Nothing has to be switched on first: when a port appears, or with\n"
     "*Refresh LEDs and displays*, everything is sent anew (hardware that shows\n"
     "the right state already does not change). The details of the messages:\n"
@@ -2020,8 +2030,6 @@ static const char* const kManualText_part9 =
     "### The MIDI monitor\n"
     "\n"
     "*MIDI monitor* (in the MIDI hardware window) lists every MIDI message that\n"
-    ;
-static const char* const kManualText_part10 =
     "comes in and goes out, in hex or decimal, with its meaning and with what the\n"
     "program did with it - \"nothing\" shows a switch nobody listens to. *Keys* and\n"
     "*Displays and status* thin the list out; the last messages go into a problem\n"
@@ -2214,6 +2222,8 @@ static const char* const kManualText_part10 =
     "registration of a wet set, many quick staccato notes over many keys, watch\n"
     "*DSP* and *PEAK*, note the peak when the sound breaks, enter a little less.\n"
     "\n"
+    ;
+static const char* const kManualText_part11 =
     "### Measurement limit of DSP power\n"
     "\n"
     "How much of its period the longest callback of the busiest device may take\n"
@@ -2222,8 +2232,6 @@ static const char* const kManualText_part10 =
     "as broken only when the driver really called late - the limit it finds breaks\n"
     "up on the first callback that runs a little longer.\n"
     "\n"
-    ;
-static const char* const kManualText_part11 =
     "### Measure the maximum polyphony\n"
     "\n"
     "*Measure Polyphony* runs the procedure above with the loaded organ and its audio\n"
@@ -2416,6 +2424,8 @@ static const char* const kManualText_part11 =
     "\n"
     "### Key velocity: treble cut opens over\n"
     "\n"
+    ;
+static const char* const kManualText_part12 =
     "How long that cut takes to open after the key goes down (5 to 1000 ms,\n"
     "default 180).\n"
     "\n"
@@ -2424,8 +2434,6 @@ static const char* const kManualText_part11 =
     "Off by default: with nothing ticked in a stop's velocity boxes the plain\n"
     "files play. On: such a key is silent.\n"
     "\n"
-    ;
-static const char* const kManualText_part12 =
     "### Treble per key: shelf start frequency\n"
     "\n"
     "The *Treble per key* sliders act above this frequency (120 to 5000 Hz,\n"
@@ -2618,6 +2626,8 @@ static const char* const kManualText_part12 =
     "held extension pipe bumps at every repeat.\n"
     "\n"
     "### Filled pipes: release level matched to the source\n"
+    ;
+static const char* const kManualText_part13 =
     "\n"
     "On: a release copy plays at the level relation the source's release has to\n"
     "its sustain. Off (default): at its own level.\n"
@@ -2626,8 +2636,6 @@ static const char* const kManualText_part12 =
     "\n"
     "On (default): every shifted copy is brought to the loudness of its source.\n"
     "\n"
-    ;
-static const char* const kManualText_part13 =
     "### Filled pipes: keep the generated copies on disk (cache)\n"
     "\n"
     "On by default: the copies are written to files and read back at the next\n"
@@ -2820,6 +2828,8 @@ static const char* const kManualText_part13 =
     "### Samples' base temperament\n"
     "\n"
     "The temperament the samples were recorded in - found by itself when two\n"
+    ;
+static const char* const kManualText_part14 =
     "thirds of the ranks agree; set it by hand when they disagree or the set has\n"
     "no pitch data. [Temperaments](#63-temperaments).\n"
     "\n"
@@ -2828,8 +2838,6 @@ static const char* const kManualText_part13 =
     "The temperament the organ plays in. [Temperaments](#63-temperaments).\n"
     "\n"
     "### Window size\n"
-    ;
-static const char* const kManualText_part14 =
     "\n"
     "The size of the main window, saved by itself. Information.\n"
     "\n"
@@ -3022,6 +3030,8 @@ static const char* const kManualText_part14 =
     "\n"
     "### Wind: depth (maximum pitch sag)\n"
     "\n"
+    ;
+static const char* const kManualText_part15 =
     "How far the pitch sags with the wind at its lowest (0 to 150 cents, default\n"
     "15, the pedal 20); 0 switches the wind model off for this division. A stop\n"
     "draws air by the size of its pipes: a 16' twice an 8', a 32' three times, a\n"
@@ -3030,8 +3040,6 @@ static const char* const kManualText_part14 =
     "\n"
     "### Wind: oscillation frequency\n"
     "\n"
-    ;
-static const char* const kManualText_part15 =
     "The bounce of the bellows after a key stroke (2 to 15 Hz, default 7.5).\n"
     "\n"
     "### Wind: number of oscillations\n"
@@ -3224,6 +3232,8 @@ static const char* const kManualText_part15 =
     "its sibling or parent with \"tr\" or \"trem\" appended is the tremmed recording:\n"
     "no stop of its own in any scan, but a row of the second level under its stop\n"
     "([Recorded tremulants](#recorded-tremulants)); a folder a Stop List row names\n"
+    ;
+static const char* const kManualText_part16 =
     "explicitly is loaded whatever its name.\n"
     "\n"
     "The transposition a folder gets by itself: the mode of (recorded pitch - file\n"
@@ -3232,8 +3242,6 @@ static const char* const kManualText_part15 =
     "Stops with no footage in the name stay at 0.\n"
     "\n"
     "## 10.2 How the footage of a stop is measured\n"
-    ;
-static const char* const kManualText_part16 =
     "\n"
     "The footage shown as \"Orig. Pitch\" is the first harmonic the lowest pipes\n"
     "really carry, measured on the audio (65 536 frames from 0.3 s in, the first\n"
@@ -3426,6 +3434,8 @@ static const char* const kManualText_part16 =
     "\n"
     "What it does: the level down to -52 dB, the limit out of the way, the attack\n"
     "minimum time and delay off, two seconds of idle listening; every stop\n"
+    ;
+static const char* const kManualText_part17 =
     "engaged (every button of the grid, transmissions included); keys struck\n"
     "again and again on every division over its own compass, one key twice a\n"
     "second at first, more keys and a faster rate whenever the voices stop rising\n"
@@ -3434,8 +3444,6 @@ static const char* const kManualText_part16 =
     "clean when every callback of the busiest device stayed within the\n"
     "*Measurement limit of DSP power* and the driver never called late; the first\n"
     "breakup narrowed down by keys, by rate and finally by the share of stops\n"
-    ;
-static const char* const kManualText_part17 =
     "engaged, so that the result is what the computer renders, not the last\n"
     "coarse step. Below 1000 voices the result is taken as measured. When all\n"
     "keys at the fastest rate produce no more voices and the sound stays clean,\n"
@@ -3628,6 +3636,8 @@ static const char* const kManualText_part17 =
     "port is not acted on.\n"
     "\n"
     "## 10.15 Sample folders retuned on the disk\n"
+    ;
+static const char* const kManualText_part18 =
     "\n"
     "For the maker of sample folders. The program can write the tuning it plays\n"
     "into the files themselves - **the files are replaced, keep a copy**. It is\n"
@@ -3636,8 +3646,6 @@ static const char* const kManualText_part17 =
     "- `LibreOrgan.exe --retune \"<configuration>\"` - a dry run. The configuration\n"
     "  is loaded, everything is computed and reported, no file is touched.\n"
     "- `LibreOrgan.exe --retune-write \"<configuration>\"` - the files of the\n"
-    ;
-static const char* const kManualText_part18 =
     "  folders the configuration uses are replaced. The program closes at the end.\n"
     "- `LibreOrgan.exe --retune-bake \"<configuration>\"` - the same, and the\n"
     "  voicing goes into the files: the stop's volume, volume and treble per key,\n"

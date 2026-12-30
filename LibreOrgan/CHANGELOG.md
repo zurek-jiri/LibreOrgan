@@ -12,6 +12,33 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.224] - 2026-12-30
+
+### Changed
+- **GLOBAL RESET says what it does, and does it** (#399). The dialog's lines are rewritten: the heading tells what a
+  reset without any tick does, "Unload everything" names what it takes with it, every other line names what it
+  resets. What belongs to the computer and not to an organ - the MIDI learn, the MIDI hardware, the pattern lists -
+  now goes only when its own box is ticked: "Unload everything" no longer clears the MIDI learn.
+- New box **Reset MIDI hardware**: every device, card, keyboard, display and signal of the MIDI hardware window and
+  every organ's own order on it go (the MIDI learn with them); Undo in that window brings them back.
+- "Clear MIDI learn" also removes the stored keyboard layouts and what each organ remembers of its keyboards.
+
+### Fixed
+- A reset with nothing ticked emptied, in the memory, the Stop List tables of the organ that stayed loaded, its
+  division names (aliases), compass, bass octave, the tremulants' targets and recorded speeds and the number of
+  divisional combinations, and cleared the organ's name - the next Save wrote a table made up from what was loaded.
+  The organ that stays now keeps all of that.
+- Couplers that were on stayed on after a reset unless the couplers box was ticked. Every coupler is switched off.
+- The effects: the reset cleared the IR and volume of the routes but not of their perspectives, and left the channel
+  separation, the equalizer and the pipe distribution alone; after "Unload everything" the empty console took the
+  last organ's IR reverb. Every module of every perspective and route is at its default now.
+- The noises: an organ that stays has every noise and every perspective of it on and its volume at 0 dB (the levels
+  the organ's definition gave are kept); "Unload everything" takes the noises with the organ (they stayed loaded
+  over the empty console).
+- The divisional combinations, the hand registration (HR), the banks' annotations and the crescendo's steps were
+  not emptied with the combinations.
+- After a reset the release fades played at 70 ms while their sliders showed 110 ms.
+
 ## [0.9.223] - 2026-12-28
 
 ### Added

@@ -327,10 +327,18 @@ loaded, not saved: *Save Configuration* keeps it.
 
 ### GLOBAL RESET
 
-*GLOBAL RESET* (top bar) offers what to reset: *Unload everything* empties the
-instrument; the other boxes (audio, MIDI, transmissions, patterns, couplers,
-the grid) reset only what is ticked. A box names the step of the reset that
-runs; the Messages tab keeps its summary.
+*GLOBAL RESET* (top bar), with nothing ticked, leaves the organ loaded and
+puts its controls back: stops, couplers and tremulants off, the sliders, the
+voicing, the effects and the noises at their defaults, the combinations and
+the crescendo emptied. *Unload everything* empties the instrument - the organ
+and its samples, audio routing, transmissions, couplers and stop grids. The
+other boxes each reset what they name and nothing else: the audio outputs, the
+MIDI learn (the keyboards of the divisions and everything learned on the
+console), the whole MIDI hardware (every device, card, keyboard and display;
+*Undo* in its window brings it back), the transmissions, the pattern lists, the
+couplers shown, the stop grids. The MIDI learn, the MIDI hardware and the
+pattern lists belong to the computer, not to an organ: they go only when their
+own boxes are ticked. The Messages tab keeps the reset's summary.
 
 ## 1.7 How the sample folders must be organised
 

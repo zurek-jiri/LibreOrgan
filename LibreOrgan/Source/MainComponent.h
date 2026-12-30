@@ -2322,9 +2322,6 @@ private:
     void applyRoutedNoteDelta(int manual, int note, int velocity, int delta);
     Coupler* findCoupler(const juce::String& id);
     void performGlobalReset();
-    void executeGlobalReset(bool clearMidiLearn, bool resetAudioOutputs,
-        bool removeTransmissions, bool clearFolderPatterns, bool resetCouplers, bool resetStopGrid,
-        bool unloadEverything = false);
     // 0.9.34: the reset runs in phases posted to the message loop, each announced in
     // its own box ("Global Reset": unloading / controls / audio devices / grid) so the
     // window repaints between them - a reset must never look frozen.
@@ -2332,7 +2329,11 @@ private:
     {
         bool clearMidiLearn = false, resetAudioOutputs = false, removeTransmissions = false,
              clearFolderPatterns = false, resetCouplers = false, resetStopGrid = false, unloadEverything = false;
+        bool resetMidiHardware = false;   // 0.9.224: the whole description of the MIDI hardware goes (it takes the MIDI learns with it)
     };
+    void executeGlobalReset(GlobalResetOptions options);
+    void resetEffectsForGlobalReset(bool organGoes);   // 0.9.224: the effects of every perspective and route at their defaults (organGoes: forgotten whole)
+    void resetNoisesForGlobalReset();                  // ... and the noises: every unit on, every volume at 0 dB
     void globalResetStatus(const juce::String& text);
     void globalResetControls(const GlobalResetOptions& options);
     void globalResetFinish(const GlobalResetOptions& options);

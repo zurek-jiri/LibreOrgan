@@ -9999,6 +9999,55 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   it (the attack in #398, its quotation in #397) is deleted by the owner's hand. HIS QUESTION of the same message:
   paths in my answers written as code are coloured, not links - write a file he may want to open as a Markdown link
   with a file:/// address, or open it for him (Start-Process) when he says so.
+  30 Dec 2026, ISSUE #399 (omekkat: the wording of GLOBAL RESET; he ticked "Unload everything" to unload the organ and
+  lost his MIDI learns - it forces MIDI, audio, transmissions, couplers, grid) + HIS ORDER "check that the global reset
+  still does what we want". AUDIT RUN (0.9.223 build, Rural test copy, %TEMP%\t0224\{craft.py, after.py}; nothing coded,
+  a proposal given - wait for his word; v0.9.223 IS RELEASED: Build green on attempt 2, five archives). MEASURED, plain
+  reset (nothing ticked), the organ stays loaded: `manualConfigs[m] = ManualConfig{}` wipes the division's Stop List
+  table (stopBuild, folderPath, extraFolderPaths - a later Save writes a table derived from the engine: unloaded
+  perspectives, custom names, former addresses, rows that did not load are gone), alias, compass (pedal 36-96 in the
+  settings, the ENGINE keeps the old one: setManualCompass is not called), MIDI transposition, bass layout, divisional
+  combination count, tremulantTargetMask / RecordedHz / DefaultHz / pitch drop (engine not told), the organ's own wind
+  profile; the organ's NAME is cleared; a coupler that was on STAYS ON (picture) although the heading says couplers are
+  reset - nothing switches couplers off unless the couplers box is ticked; the perspective's IR / wet / separation stay
+  in perspectiveEffects while the routes' IR is cleared with linkedIr true; the engine's fades are set to 70 ms while
+  the sliders show 110 (kDefaultFadeMs since 0.8.215); divisionalCombinations, handRegistration, bankNotes, crescendo
+  steps, noise units, keyboardLayouts are not touched. "Unload everything": perspectiveEffects are KEPT and the fresh
+  routes of the empty console take the last organ's IR, wet and separation; noisesChanged is not called (by the code,
+  not run with an organ that has noises); every division's keyboard is cleared (MIDI is forced) while the keyboard
+  cards, the per-organ "plays" and the keyboard layouts stay; the "Learned on the console" switches go.
+  0.9.224 (30 Dec 2026, his word on that audit: "měli bychom umožnit i reset MIDI hardware - aby se prostě všecko
+  ztratilo, když by to zákazník chtěl. Ruchy musí reset taky čistit. a dej na gitHub"): THE GLOBAL RESET REBUILT.
+  `GlobalResetOptions` (+ `resetMidiHardware`) is what executeGlobalReset takes. RULES NOW: a reset with nothing
+  ticked leaves the LOADED ORGAN whole - globalResetControls copies back from the old ManualConfig: stopBuild,
+  folderPath, extraFolderPaths, alias, compass, bassOctaveLayout, tremulantTargetMask / RecordedHz / DefaultHz,
+  divisionalPistons / HoldsCouplers (a NEW field of ManualConfig that is the ORGAN's goes into that list; one that is
+  the keyboard's into the `!clearMidiLearn` list beside midiTranspose, bassLayoutFollowsTranspose, expressionInverted);
+  the organ's name stays (setCurrentConfigurationName({}) only at an unload); the engine is told what the settings
+  hold (setManualCompass ONLY when the compass changed - it fills every stop's pipes anew -, tremulant targets, pitch
+  drop, recorded, swell attenuation); every coupler is switched off always (the couplers box = which are shown,
+  order, options); divisionalCombinations, handRegistration, lastProgramOn, bankNotes and the crescendo's steps are
+  emptied with the combinations; `resetEffectsForGlobalReset(organGoes)` = every module of every perspective and
+  route at its default and linked (organGoes: perspectiveEffects.clear() + plug-in editors closed; else the
+  plug-ins and the chain stay); `resetNoisesForGlobalReset()` = master on at 0 dB, every unit and perspective on,
+  unit volumes 0 dB - a perspective's level marked "byDefinition" is KEPT (my decision, told him: zeroed, the key
+  noises of an imported organ come out 7-13 dB louder; his file's levels are -7.5..-13.5); the engine's fades
+  kDefaultFadeMs. "Unload everything" forces audio, transmissions, couplers, grid - NOT MIDI any more (what is the
+  computer's - MIDI learn, MIDI hardware, pattern lists - goes only by its own box) - and also clears the noises
+  (noisesChanged({})), treeRelativePaths, the effects window. "Clear MIDI learn" also clears keyboardLayouts and
+  MidiPanelHost::forgetWhatKeyboardsPlay() (`plays` of every organ; the keyboard cards stay). "Reset MIDI hardware"
+  = MidiPanelHost::forgetEverything(): keepForUndo, leaveHardwareDark() (the former body of shutdown()), the file
+  written empty, load(), changed() - Undo in the MIDI hardware window brings it back; it implies the MIDI learn (its
+  box greys out). Dialog: heading says what a plain reset does, a bold label "Each of these applies on its own:", no
+  "Also", boxes 700 px (pictured: nothing cut). TEST SCRIPTS that click the old text must click "Unload everything:
+  the organ and its samples, audio routing, transmissions, couplers, stop grids". RUN (%TEMP%\t0224\{craft2.py,
+  after.py}, midi0220\run.ps1 with a temp panels file): plain reset on a copy of Menesterol Dry (noises): tables,
+  alias, compass 36-65, name, transposition, divisional buttons kept, coupler off (picture), effects default, noise
+  unit switched off / -6 dB back on / 0 dB with the definition's -9.5 dB kept; Unload everything: 0 noise units,
+  keyboards kept, pedal compass 36-67, effects clean; Reset MIDI hardware on Rural after a learn, a second keyboard
+  and a layout: panels file empty, no keyboards, no layout, the organ and its name stay; kerneltest 0; 0 crash
+  files. NOT run: Undo after the hardware reset, real hardware (LEDs dark), an organ with plug-ins, IR really
+  silent by ear, the Editor / Divisions dialogs open during a reset, Linux / macOS (CI compiles them).
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

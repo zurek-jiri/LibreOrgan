@@ -38133,78 +38133,75 @@ void MainComponent::activateMidiTarget(const juce::String& target, bool isOn, bo
 
 void MainComponent::performGlobalReset()
 {
+    // 0.9.224 (#399: "Unload everything" was ticked to unload the organ and took the MIDI learns with it - the
+    // dialog never said so): every line says what it resets, the heading says what a reset without any tick does,
+    // and "Unload everything" names what it takes with it. What belongs to this COMPUTER - the MIDI learns, the
+    // MIDI hardware, the pattern lists - goes only when its own box is ticked.
     auto* alert = new juce::AlertWindow("Global Reset",
-        "Reset all controls, voicing, combinations, stops and couplers to their default values.",
+        "The loaded organ stays. Its stops, couplers and tremulants are switched off; the sliders, the voicing, "
+        "the effects and the noises go back to their defaults; the combinations and the crescendo are emptied.",
         juce::MessageBoxIconType::QuestionIcon, this);
     auto* unloadAll = new juce::ToggleButton(
-        "Unload everything: stops and sample folders too (not the pattern lists)");
+        "Unload everything: the organ and its samples, audio routing, transmissions, couplers, stop grids");
+    auto* others = new juce::Label({}, "Each of these applies on its own:");
     auto* resetAudio = new juce::ToggleButton(
-        "Also reset all audio output devices and channels to the system defaults");
-    auto* resetMidi = new juce::ToggleButton("Also clear all learned MIDI assignments");
-    auto* resetTransmissions = new juce::ToggleButton(
-        "Also remove all configured transmissions");
+        "Reset audio: every output device and channel back to the system defaults");
+    auto* resetMidi = new juce::ToggleButton(
+        "Clear MIDI learn: the keyboards of the divisions and everything learned on the console");
+    auto* resetHardware = new juce::ToggleButton(
+        "Reset MIDI hardware: every device, card, keyboard and display of the MIDI hardware window");
+    auto* resetTransmissions = new juce::ToggleButton("Remove all transmissions");
     auto* resetPatterns = new juce::ToggleButton(
-        "Also reset the Perspective, Ignored and One-shot pattern lists to their defaults");
+        "Reset the Perspective, Ignored and One-shot pattern lists to their defaults");
     auto* resetCouplers = new juce::ToggleButton(
-        "Also reset couplers and coupler options to defaults");
+        "Reset couplers: which are shown, their order and options");
     auto* resetGrid = new juce::ToggleButton(
-        "Also reset the stop grids and the stop pool (stop positions and hidden stops)");
+        "Reset stop grids: stop positions and hidden stops");
     // Nothing is ticked beforehand: every option is the user's choice.
     // AlertWindow otherwise draws each custom component's Component name as
     // an extra heading. The button text itself remains visible beside the box.
-    unloadAll->setName({});
-    resetAudio->setName({});
-    resetMidi->setName({});
-    resetTransmissions->setName({});
-    resetPatterns->setName({});
-    resetCouplers->setName({});
-    resetGrid->setName({});
-    unloadAll->setSize(640, 28);
-    resetAudio->setSize(640, 28);
-    resetMidi->setSize(640, 28);
-    resetTransmissions->setSize(640, 28);
-    resetPatterns->setSize(640, 28);
-    resetCouplers->setSize(640, 28);
-    resetGrid->setSize(640, 28);
-    // "Unload everything" keeps nothing of the organ: the other options grey out (they all
-    // apply) - except the pattern lists (0.9.35, the user: his "Traktura" went with a reset
-    // he meant for the organ; this computer's Patterns.json is cleared only when ticked).
-    unloadAll->onClick = [unloadAll, resetAudio, resetMidi, resetTransmissions, resetCouplers, resetGrid]
+    const std::vector<juce::ToggleButton*> boxes { unloadAll, resetAudio, resetMidi, resetHardware, resetTransmissions, resetPatterns, resetCouplers, resetGrid };
+    for (auto* box : boxes) { box->setName({}); box->setSize(700, 28); }
+    others->setSize(700, 26);
+    others->setFont(juce::Font(juce::FontOptions(15.0f, juce::Font::bold)));
+    unloadAll->setTooltip("A clean, empty instrument. The MIDI learns, the MIDI hardware and the pattern lists belong to this computer: they stay unless their own boxes are ticked.");
+    resetMidi->setTooltip("The keyboards the divisions are played by, every switch and controller learned by a right click on the console, and the stored keyboard layouts. Cards you built in the MIDI hardware window stay.");
+    resetHardware->setTooltip("Everything of the MIDI hardware window goes: devices, cards, keyboards, displays, signals and every organ's own order - the MIDI learns with it. Undo in the MIDI hardware window brings it back.");
+    // "Unload everything" keeps nothing of the organ: the options that are the organ's grey out
+    // (they all apply). What is this computer's stays the user's choice: the pattern lists (0.9.35,
+    // his "Traktura" went with a reset he meant for the organ) and, since 0.9.224, the MIDI learns
+    // and the MIDI hardware. The whole MIDI hardware takes the MIDI learns with it.
+    auto follow = [unloadAll, resetAudio, resetMidi, resetHardware, resetTransmissions, resetCouplers, resetGrid]
     {
         const bool keepNothing = unloadAll->getToggleState();
-        for (auto* other : { resetAudio, resetMidi, resetTransmissions, resetCouplers, resetGrid })
+        for (auto* other : { resetAudio, resetTransmissions, resetCouplers, resetGrid })
             other->setEnabled(!keepNothing);
+        resetMidi->setEnabled(!resetHardware->getToggleState());
     };
+    unloadAll->onClick = follow;
+    resetHardware->onClick = follow;
     alert->addCustomComponent(unloadAll);
-    alert->addCustomComponent(resetAudio);
-    alert->addCustomComponent(resetMidi);
-    alert->addCustomComponent(resetTransmissions);
-    alert->addCustomComponent(resetPatterns);
-    alert->addCustomComponent(resetCouplers);
-    alert->addCustomComponent(resetGrid);
+    alert->addCustomComponent(others);
+    for (auto* box : boxes) if (box != unloadAll) alert->addCustomComponent(box);
     alert->addButton("Reset", 1);
     alert->addButton("Cancel", 2, juce::KeyPress(juce::KeyPress::escapeKey));
     juce::Component::SafePointer<MainComponent> safeThis(this);
     alert->enterModalState(true, juce::ModalCallbackFunction::create(
-        [safeThis, unloadAll, resetAudio, resetMidi, resetTransmissions, resetPatterns, resetCouplers, resetGrid](int button)
+        [safeThis, boxes, others, unloadAll, resetAudio, resetMidi, resetHardware, resetTransmissions, resetPatterns, resetCouplers, resetGrid](int button)
         {
-            const bool shouldUnloadAll = unloadAll->getToggleState();
-            const bool shouldResetAudio = resetAudio->getToggleState();
-            const bool shouldResetMidi = resetMidi->getToggleState();
-            const bool shouldRemoveTransmissions = resetTransmissions->getToggleState();
-            const bool shouldClearPatterns = resetPatterns->getToggleState();
-            const bool shouldResetCouplers = resetCouplers->getToggleState();
-            const bool shouldResetGrid = resetGrid->getToggleState();
-            delete unloadAll; // AlertWindow deliberately does not own custom components.
-            delete resetAudio;
-            delete resetMidi;
-            delete resetTransmissions;
-            delete resetPatterns;
-            delete resetCouplers;
-            delete resetGrid;
+            GlobalResetOptions o;
+            o.unloadEverything = unloadAll->getToggleState();
+            o.resetAudioOutputs = resetAudio->getToggleState();
+            o.clearMidiLearn = resetMidi->getToggleState();
+            o.resetMidiHardware = resetHardware->getToggleState();
+            o.removeTransmissions = resetTransmissions->getToggleState();
+            o.clearFolderPatterns = resetPatterns->getToggleState();
+            o.resetCouplers = resetCouplers->getToggleState();
+            o.resetStopGrid = resetGrid->getToggleState();
+            for (auto* box : boxes) delete box;   // AlertWindow deliberately does not own custom components.
+            delete others;
             if (safeThis == nullptr || button != 1) return;
-            safeThis->executeGlobalReset(shouldResetMidi, shouldResetAudio,
-                shouldRemoveTransmissions, shouldClearPatterns, shouldResetCouplers, shouldResetGrid, shouldUnloadAll);
+            safeThis->executeGlobalReset(o);
         }), true);
 }
 
@@ -38221,9 +38218,7 @@ void MainComponent::globalResetStatus(const juce::String& text)
     if (globalResetWindow != nullptr) globalResetWindow->setMessage(text);   // a different text each time (0.8.183: the same text is a no-op)
 }
 
-void MainComponent::executeGlobalReset(bool clearMidiLearn, bool resetAudioOutputs,
-    bool removeTransmissions, bool clearFolderPatterns, bool resetCouplers, bool resetStopGrid,
-    bool unloadEverything)
+void MainComponent::executeGlobalReset(GlobalResetOptions o)
 {
     // 0.9.34 (the user: "Unload everything + Reset is frozen - no dialog may ever look
     // frozen"): it was a crash, not a freeze - the voicing rows still pointed at the
@@ -38231,17 +38226,19 @@ void MainComponent::executeGlobalReset(bool clearMidiLearn, bool resetAudioOutpu
     // runs in phases posted to the message loop, a box names the phase that runs
     // (the loop repaints it between the phases), the rows are rebuilt right after the
     // unload, and the log ends with the time of every phase.
-    GlobalResetOptions o;
-    o.clearMidiLearn = clearMidiLearn; o.resetAudioOutputs = resetAudioOutputs; o.removeTransmissions = removeTransmissions;
-    o.clearFolderPatterns = clearFolderPatterns; o.resetCouplers = resetCouplers; o.resetStopGrid = resetStopGrid;
-    o.unloadEverything = unloadEverything;
-    if (unloadEverything)   // a clean instrument: every option applies - but the pattern lists only when ticked (0.9.35)
-        o.clearMidiLearn = o.resetAudioOutputs = o.removeTransmissions = o.resetCouplers = o.resetStopGrid = true;
+    // 0.9.224: a clean instrument takes everything that is the ORGAN's - its audio routing, transmissions, couplers
+    // and grids. What is this computer's goes only when ticked: the pattern lists (0.9.35), the MIDI learns and the
+    // MIDI hardware (#399: an organ was unloaded and the keyboard's learns went with it). The whole MIDI hardware
+    // takes the MIDI learns with it - they live there.
+    if (o.unloadEverything)
+        o.resetAudioOutputs = o.removeTransmissions = o.resetCouplers = o.resetStopGrid = true;
+    if (o.resetMidiHardware) o.clearMidiLearn = true;
     globalResetStartedMs = juce::Time::getMillisecondCounterHiRes();
     globalResetPhaseMs = 0.0;
     globalResetTimes.clear();
     CrashHandler::note("Global reset: started (unload everything " + juce::String(o.unloadEverything ? "yes" : "no")
-        + ", audio " + juce::String(o.resetAudioOutputs ? "yes" : "no") + ", MIDI " + juce::String(o.clearMidiLearn ? "yes" : "no")
+        + ", audio " + juce::String(o.resetAudioOutputs ? "yes" : "no") + ", MIDI learn " + juce::String(o.clearMidiLearn ? "yes" : "no")
+        + ", MIDI hardware " + juce::String(o.resetMidiHardware ? "yes" : "no")
         + ", transmissions " + juce::String(o.removeTransmissions ? "yes" : "no") + ", patterns " + juce::String(o.clearFolderPatterns ? "yes" : "no")
         + ", couplers " + juce::String(o.resetCouplers ? "yes" : "no") + ", grid " + juce::String(o.resetStopGrid ? "yes" : "no") + ")");
     resetButton.setEnabled(false);
@@ -38281,6 +38278,12 @@ void MainComponent::executeGlobalReset(bool clearMidiLearn, bool resetAudioOutpu
 
             self.treeStorage.clear();   // 0.9.125
             self.syncTreeStorageToEngine();
+            // 0.9.224: what else was the organ's goes with it, as at a start without a configuration - its noises
+            // (they stayed loaded and armed over the empty console), the paths of its trees, its effects window.
+            self.noisesChanged(juce::var(), self.keyNoisesFollowCouplers.load());
+            self.refreshNoisesWindow();
+            self.treeRelativePaths.clear();
+            if (self.effectsWindow != nullptr) self.effectsWindow.reset();
             self.globalResetStatus("Resetting the controls and divisions ...");
         }
         juce::MessageManager::callAsync([safeThis, o] { if (safeThis != nullptr) safeThis->globalResetControls(o); });
@@ -38326,8 +38329,8 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     releasePlayedFromLabel.setText("Release from: 0 ms", juce::dontSendNotification);
     engine.setGlobalPitchCents(0.0f);
     engine.setMaxPolyphony(30000);
-    engine.setReleaseFadeOutMs(70.0f);
-    engine.setReleaseFadeInMs(70.0f);
+    engine.setReleaseFadeOutMs((float)kDefaultFadeMs);   // 0.9.224: the engine got 70 ms here while the sliders showed 110 (the default since 0.8.215)
+    engine.setReleaseFadeInMs((float)kDefaultFadeMs);
     velocityFadeInMs = 100.0f;
     engine.setVelocityFadeInMs(velocityFadeInMs);
     velocityFullFrom = 80;
@@ -38347,42 +38350,65 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     engine.setAttackMinimumMs(80.0f);
     engine.setAttackMinimumDelayMs(2.0f);
 
-    // A factory reset removes remembered folders/routing and every division
-    // control.  Keep only MIDI assignments when that was explicitly chosen.
+    // Every division control back to its default. 0.9.224: the organ that STAYS LOADED keeps what makes it - the
+    // Stop List's table and trees, its alias and compass, its bass octave, the tremulants' wiring and the speeds its
+    // definition and recordings give, the number of divisional combinations (the reset emptied all of that in the
+    // memory while the organ played on: the next Save wrote a table made from the engine, the pedal's compass read
+    // 36-96, the alias was gone). Only "Unload everything" forgets them. The keyboards stay unless the MIDI learns
+    // go; the audio routing stays unless the audio is reset.
     for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
     {
         const auto old = manualConfigs[(size_t)manual];
         manualConfigs[(size_t)manual] = ManualConfig{};
+        auto& reset = manualConfigs[(size_t)manual];
+        if (manual == 0) reset.compassHigh = 67;   // the pedal's own default, as the program starts
+        if (!o.unloadEverything)
+        {
+            reset.stopBuild = old.stopBuild;
+            reset.folderPath = old.folderPath;
+            reset.extraFolderPaths = old.extraFolderPaths;
+            reset.alias = old.alias;
+            reset.compassLow = old.compassLow;
+            reset.compassHigh = old.compassHigh;
+            reset.bassOctaveLayout = old.bassOctaveLayout;
+            reset.tremulantTargetMask = old.tremulantTargetMask;
+            reset.tremulantRecordedHz = old.tremulantRecordedHz;
+            reset.tremulantDefaultHz = old.tremulantDefaultHz;
+            reset.divisionalPistons = old.divisionalPistons;
+            reset.divisionalHoldsCouplers = old.divisionalHoldsCouplers;
+        }
         applyDefaultWindProfile(manual);
-        applyDefaultTremulantProfile(manual);
+        applyDefaultTremulantProfile(manual);   // the rate: the definition's or the recordings' speed when the organ has one
         expressionTargetPositions[(size_t)manual].store(1.0f);
         expressionInertiaStages[(size_t)manual] = 1.0f;
         if (!clearMidiLearn)
         {
-            auto& reset = manualConfigs[(size_t)manual];
             reset.deviceIdentifier = old.deviceIdentifier;
             reset.midiChannel = old.midiChannel;
             reset.moreKeyboards = old.moreKeyboards;   // 0.9.220
+            reset.midiTranspose = old.midiTranspose;   // 0.9.224: the keyboard's own, with its device and channel
+            reset.bassLayoutFollowsTranspose = old.bassLayoutFollowsTranspose;
             reset.expressionDeviceIdentifier = old.expressionDeviceIdentifier;
             reset.expressionChannel = old.expressionChannel;
             reset.expressionController = old.expressionController;
             reset.expressionMinimum = old.expressionMinimum;
             reset.expressionMaximum = old.expressionMaximum;
+            reset.expressionInverted = old.expressionInverted;
         }
         if (!resetAudioOutputs)
         {
-            auto& reset = manualConfigs[(size_t)manual];
             reset.outputChannels = old.outputChannels;
             reset.audioDeviceStateXml = old.audioDeviceStateXml;
-            reset.perspectiveAudio = old.perspectiveAudio;
-            for (auto& entry : reset.perspectiveAudio)
-            {
-                entry.second.volumeDb = 0.0f;
-                entry.second.reverbIrPath.clear();
-                entry.second.reverbWet = 0.3f;
-            }
+            reset.perspectiveAudio = old.perspectiveAudio;   // the cables; the effects go back to their defaults below
         }
 
+        // what the engine holds of the division follows the settings (it kept the old compass and wiring before)
+        if (reset.compassLow != old.compassLow || reset.compassHigh != old.compassHigh)   // (it fills the pipes anew: only when it changed)
+            engine.setManualCompass(manual, reset.compassLow, reset.compassHigh);
+        engine.setManualTremulantTargets(manual, reset.tremulantTargetMask);
+        engine.setManualTremulantPitchDrop(manual, reset.tremulantPitchDropCents);
+        engine.setManualTremulantRecorded(manual, reset.tremulantRecorded);
+        engine.setManualExpressionMaxAttenuationDb(manual, reset.expressionMaxAttenuationDb);
         engine.setManualExpressionGain(manual, 1.0f);
         engine.setManualDivisionGain(manual, 1.0f);
         engine.setManualOutputChannels(manual,
@@ -38390,7 +38416,6 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
         for (const auto& perspective : engine.getPerspectivesForManual(manual))
         {
             std::vector<int> outputs{ 0, 1 };
-            engine.setPerspectiveReverb(manual, perspective, {}, 0.3f);   // reverbs are part of the reset
             if (!resetAudioOutputs)
             {
                 const auto key = perspectiveRouteKey(manual, perspective);
@@ -38400,12 +38425,12 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
                     outputs = old.outputChannels;
             }
             engine.setPerspectiveOutputChannels(manual, perspective, std::move(outputs));
-            effectsOfPerspective(perspective).volumeDb = 0.0f;   // 0.9.211: the reset's "every volume at 0 dB" is the perspective's too
-            engine.setPerspectiveVolumeDb(manual, perspective, 0.0f);
         }
         engine.setManualRandomTuningAllowed(manual, true);
         engine.setManualPipeCouplingAllowed(manual, true);
     }
+    resetEffectsForGlobalReset(o.unloadEverything);
+    if (!o.unloadEverything) resetNoisesForGlobalReset();
 
     listeningManual.store(-1);
     listeningExpressionManual.store(-1);
@@ -38421,6 +38446,15 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     }
     // 0.9.221: the MIDI learns live in MIDI hardware (the cards "Learned on the console") - they go with the same option
     if (clearMidiLearn && midiPanel != nullptr) midiPanel->forgetLearnedOnConsole();
+    if (clearMidiLearn && !keyboardLayouts.empty())   // 0.9.224: the stored keyboard layouts name the keyboards that just went
+    {
+        CrashHandler::note("Global reset: " + juce::String((int)keyboardLayouts.size()) + " keyboard layout(s) removed with the MIDI learns");
+        keyboardLayouts.clear();
+    }
+    // 0.9.224 "Reset MIDI hardware": the whole description goes (devices, cards, keyboards, displays, every organ's own order)
+    if (o.resetMidiHardware && midiPanel != nullptr) midiPanel->forgetEverything();
+    else if (clearMidiLearn && midiPanel != nullptr) midiPanel->forgetWhatKeyboardsPlay();
+    refreshMidiRouting();   // the keyboards and transpositions as they are now
 
     // Stop controls and every voicing parameter.  Ranks themselves default
     // to enabled, while the logical stop and all transmissions default off.
@@ -38452,11 +38486,30 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     // Combination and coupler defaults.
     combinationSetButton.setToggleState(false, juce::dontSendNotification);
     combinations.clear();
+    // 0.9.224: everything that holds a registration is emptied - the divisional combinations and the hand
+    // registration (0.9.190), the banks' annotations and the crescendo's steps stayed behind before.
+    divisionalCombinations.clear();
+    handRegistration = MemorySlot();
+    lastProgramOn.clear();
+    bankNotes.clear();
+    {
+        juce::DynamicObject::Ptr empty = new juce::DynamicObject();
+        empty->setProperty("stepCount", crescendoStepCount);
+        empty->setProperty("cancelsHandStops", crescendoCancelsHandStops);
+        crescendoFromVar(juce::var(empty.get()));
+    }
     pistonCount = maxPistons;
     currentBank = 0;
     activePiston = -1;
     heldBankDirection = 0;
     pistonCountBox.setSelectedId(pistonCount + 1, juce::dontSendNotification);
+    {
+        // 0.9.224: every coupler OFF (the heading always said so; a coupler that was on stayed on unless the
+        // couplers box was ticked). Which couplers are shown, their order and options are that box's.
+        const juce::ScopedLock lock(couplerLock);
+        for (auto& coupler : couplers) coupler.enabled = false;
+        for (int source = 0; source <= manualCount; ++source) recomputeCouplersForSource(source);
+    }
     if (resetCouplers)
     {
         melodyBassNewKeysOnly = true;
@@ -38486,7 +38539,10 @@ void MainComponent::globalResetControls(const GlobalResetOptions& o)
     voicingSaveAt = -1.0;
     windowResizeSaveAt = -1.0;
     ignoreCurrentAudioStateUntilUserSelection = resetAudioOutputs;
-    setCurrentConfigurationName({});
+    // 0.9.224: an organ that stays loaded keeps its name (it was cleared: the title showed none and everything kept
+    // by the organ's name - its polyphony limit, its places on the MIDI hardware - took it for another organ).
+    if (o.unloadEverything) setCurrentConfigurationName({});
+    else configurationDirty = true;
 
     globalResetStatus(resetAudioOutputs ? "Resetting the audio devices ..." : "Rebuilding the grid and saving ...");
     juce::Component::SafePointer<MainComponent> safeThis(this);
@@ -38529,6 +38585,90 @@ void MainComponent::globalResetFinish(const GlobalResetOptions& o)
     CrashHandler::note("Global reset: " + summary);
     noteMessage("Global reset", (o.unloadEverything ? "Everything unloaded and reset, " : "Reset ") + summary + ".");
     showMessageStrip();
+}
+
+// 0.9.224: the effects at a global reset. Since the Effects dialog (0.9.89) what a linked route plays is its
+// PERSPECTIVE's - the reset cleared the routes' IR and volume alone, so the perspective still held its IR, wet,
+// separation and equalizer: the two contradicted each other, and after "Unload everything" the fresh routes of
+// the empty console took the last organ's IR. Now every module of every perspective and route is at its default
+// and linked; plug-ins stay in a chain that stays, and go with an organ that goes.
+void MainComponent::resetEffectsForGlobalReset(bool organGoes)
+{
+    if (organGoes)
+    {
+        juce::StringArray open;
+        for (const auto& window : pluginWindows) open.add(window.first);
+        for (const auto& id : open) closePluginEditor(id);
+        perspectiveEffects.clear();
+    }
+    else
+        for (auto& entry : perspectiveEffects)
+        {
+            auto& p = entry.second;
+            const PerspectiveEffects fresh;
+            p.volumeDb = fresh.volumeDb; p.channelSeparation = fresh.channelSeparation;
+            p.reverbIrPath.clear(); p.reverbWet = fresh.reverbWet; p.reverbTone = fresh.reverbTone;
+            p.eq = fresh.eq; p.distribution = fresh.distribution; p.on = fresh.on;
+        }
+    for (int manual = 0; manual < SamplerEngine::maxManuals; ++manual)
+    {
+        for (auto& entry : manualConfigs[(size_t)manual].perspectiveAudio)
+        {
+            auto& c = entry.second;
+            const ManualConfig::PerspectiveAudioConfig fresh;
+            c.on = fresh.on; c.volumeDb = fresh.volumeDb; c.channelSeparation = fresh.channelSeparation;
+            c.reverbIrPath.clear(); c.reverbWet = fresh.reverbWet; c.reverbTone = fresh.reverbTone;
+            c.eq = fresh.eq; c.distribution = fresh.distribution;
+            c.linkedVolume = c.linkedSeparation = c.linkedEq = c.linkedIr = c.linkedDistribution = true;
+        }
+        for (const auto& perspective : engine.getPerspectivesForManual(manual))
+        {
+            engine.setPerspectiveReverb(manual, perspective, {}, 0.3f);
+            engine.setPerspectiveVolumeDb(manual, perspective, 0.0f);
+            engine.setPerspectiveChannelSeparation(manual, perspective, 1.0f);
+            engine.setPerspectiveEq(manual, perspective, SamplerEngine::EqSettings());
+            engine.setPerspectiveEffectsOff(manual, perspective, false, false, false);
+            engine.setPerspectiveDistribution(manual, perspective, 0, false);
+        }
+    }
+    CrashHandler::note(organGoes ? "Global reset: the effects of the organ's perspectives went with it"
+                                 : "Global reset: the effects of every perspective and route are at their defaults (volume 0 dB, no IR, no equalizer, full channel separation)");
+}
+
+// 0.9.224 (the user: "ruchy musí reset taky čistit"): the noises of an organ that stays - master on at 0 dB, every
+// noise and every perspective of it on, its volume at 0 dB (their buttons on the grid are stops: switched off and
+// at 0 dB with the other stops); a perspective's level that the organ's definition gave stays (zeroed, the key
+// noises of an imported organ came out 7-13 dB louder). The noises themselves stay; "Unload everything" takes them.
+void MainComponent::resetNoisesForGlobalReset()
+{
+    auto* model = noisesVar.getDynamicObject();
+    if (model == nullptr) return;
+    model->setProperty("enabled", true);
+    model->setProperty("volumeDb", 0.0);
+    int units = 0;
+    if (auto* list = model->getProperty("units").getArray())
+        for (auto& unit : *list)
+        {
+            auto* u = unit.getDynamicObject();
+            if (u == nullptr) continue;
+            u->setProperty("on", true);
+            u->setProperty("volumeDb", 0.0);
+            if (auto* perspectives = u->getProperty("perspectives").getArray())
+                for (auto& perspective : *perspectives)
+                    if (auto* p = perspective.getDynamicObject())
+                    {
+                        // a level the organ's definition gave is the organ's own (as the tremulants' speeds): it stays
+                        if (!p->hasProperty("byDefinition")) p->setProperty("db", 0.0);
+                        p->setProperty("on", true);
+                    }
+            ++units;
+        }
+    engine.setNoisesEnabled(true);
+    engine.setNoiseVolumeDb(0.0f);
+    applyNoiseGains();
+    noiseButtonInfoVersion = -1;   // the buttons' voicing rows show the perspectives' switches
+    refreshNoisesWindow();
+    CrashHandler::note("Global reset: " + juce::String(units) + " noise(s) and their perspectives on, their volumes at 0 dB (a level given by the organ's definition kept)");
 }
 
 void MainComponent::resetAudioOutputsToDefault()

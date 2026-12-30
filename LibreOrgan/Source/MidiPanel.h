@@ -2044,6 +2044,43 @@ public:
     {
         if (ended) return;
         ended = true;
+        leaveHardwareDark();
+        CrashHandler::note("MIDI panels: \"not ready\" sent first, the LEDs and displays cleared");
+    }
+
+    // 0.9.224 GLOBAL RESET with "Reset MIDI hardware" (the user: "aby se prostě všecko ztratilo, když by to zákazník
+    // chtěl"): the whole description goes - every device and card, the keyboards, displays and signals, every organ's
+    // own order, the colours. The hardware is left dark first; Undo of the MIDI hardware window brings it all back.
+    void forgetEverything()
+    {
+        endAnyLearning(); endLearning();
+        keepForUndo("everything the global reset removed");
+        const int devices = (int) panels.size(), cards = (int) keyboards.size();
+        leaveHardwareDark();
+        file.replaceWithText("{ \"libreOrganMidiPanels\": 1, \"panels\": [] }");
+        load();
+        playsAppliedFor = juce::String();
+        changed();
+        CrashHandler::note("MIDI hardware: everything removed by the global reset (" + juce::String(devices) + " device(s), " + juce::String(cards)
+            + " keyboard(s)) - Undo in the MIDI hardware window brings it back");
+    }
+
+    // GLOBAL RESET with "Clear MIDI learn": the divisions' keyboards went - what each organ remembers of them goes
+    // too (else the next load of an organ ticks its keyboards again). The keyboards' cards are hardware: they stay.
+    void forgetWhatKeyboardsPlay()
+    {
+        if (plays.empty()) return;
+        const int organs = (int) plays.size();
+        plays.clear();
+        save();
+        ++version;
+        CrashHandler::note("MIDI hardware: which divisions the keyboards play forgotten for " + juce::String(organs) + " organ(s) - the keyboards' cards stay");
+    }
+
+    // "not ready" first, every signal off, the LEDs dark, the displays blank - what the hardware is left with when
+    // nothing describes it any more (the program's end, a reset of the whole MIDI hardware).
+    void leaveHardwareDark()
+    {
         for (auto& panel : panels)
         {
             if (!sender.isOpen(panel.port)) continue;
@@ -2074,7 +2111,6 @@ public:
         darkenLearnedLeds();
         ready = false;
         sender.flush(1500);
-        CrashHandler::note("MIDI panels: \"not ready\" sent first, the LEDs and displays cleared");
     }
 
     //==========================================================================
