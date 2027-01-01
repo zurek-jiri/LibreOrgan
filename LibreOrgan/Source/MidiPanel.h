@@ -446,7 +446,10 @@ struct Value
 struct ValueGroup { juce::String name = "Continuous controllers"; int x = -1, y = -1, columns = 0, look = 0; bool folded = false; };
 // 0.9.193 A physical keyboard of the console (hardware): which divisions it plays is ticked per organ; a division
 // listens to one keyboard (ManualConfig's device + channel), a keyboard may play as many divisions as wanted.
-struct Keyboard { juce::String name = "Keyboard", inName, identifier; int channel = 1, low = 36, high = 96, x = -1, y = -1; bool folded = false; };
+// 0.9.228 `learned`: low..high are the keyboard's LOWEST AND HIGHEST KEY, learned by pressing them - it has no other
+// keys: what comes from its input and channel outside them is no key (it plays nothing and is free for switches).
+// Not learned (a card made from what a division listened to): every note of its channel is a key, as before.
+struct Keyboard { juce::String name = "Keyboard", inName, identifier; int channel = 1, low = 36, high = 96, x = -1, y = -1; bool folded = false, learned = false; };
 
 // The name of a slider that MIDI can move ("slider:global:pitch", "slider:division:2:tremulantRate", "slider:crescendo").
 inline juce::String divisionNumeral(int division);
@@ -1162,6 +1165,7 @@ public:
                 keyboard.high = juce::jlimit(0, 127, (int) k.getProperty("high", 96));
                 keyboard.x = (int) k.getProperty("x", -1); keyboard.y = (int) k.getProperty("y", -1);
                 keyboard.folded = (bool) k.getProperty("folded", false);
+                keyboard.learned = (bool) k.getProperty("learned", false);
                 keyboards.push_back(keyboard);
             }
         if (const auto* organs = root.getProperty("plays", {}).getDynamicObject())
@@ -1459,6 +1463,7 @@ public:
             k->setProperty("low", keyboard.low); k->setProperty("high", keyboard.high);
             if (keyboard.x >= 0) { k->setProperty("x", keyboard.x); k->setProperty("y", keyboard.y); }
             if (keyboard.folded) k->setProperty("folded", true);
+            if (keyboard.learned) k->setProperty("learned", true);
             keyboardList.add(juce::var(k));
         }
         root->setProperty("keyboards", keyboardList);
@@ -1968,6 +1973,8 @@ public:
         sendLearnedLeds();   // 0.9.167: the buttons taught by MIDI learn, panels or not
         noteChanges();
         applyPlaysOfOrgan();   // 0.9.193: another organ - its divisions listen to the keyboards ticked for it
+        // 0.9.228: the keys the keyboards have (learned on their cards) are part of what the MIDI thread routes by
+        if (const auto keysNow = keysSignature(); keysNow != keysToldToRouting) { keysToldToRouting = keysNow; owner.refreshMidiRouting(); }
         finishEndsLearning(now);   // 0.9.212: a controller whose travel is being learned and that rests
         if (panels.empty())
         {
@@ -2775,7 +2782,8 @@ public:
         {
             const int low = juce::jmin(k.low, note), high = juce::jmax(k.low, note);
             k.low = low; k.high = high;
-            lastLearned = "\"" + k.name + "\" learned: keys " + juce::String(low) + " to " + juce::String(high) + ". Click \"plays\" on its card: the divisions it plays.";
+            k.learned = high > low;   // 0.9.228: these are the keys it has - what lies outside them is no key
+            lastLearned = "\"" + k.name + "\" learned: keys " + juce::String(low) + " to " + juce::String(high) + " - notes outside them are free for switches. Click \"plays\" on its card: the divisions it plays.";
             CrashHandler::note("MIDI hardware: keyboard \"" + k.name + "\" learned: " + k.inName + ", channel " + juce::String(k.channel) + ", keys " + juce::String(low) + "-" + juce::String(high));
         }
         save();
@@ -3188,6 +3196,8 @@ public:
     // listens to any device, every keyboard on that channel counts; a keyboard on any device counts for a switch of a
     // particular device only with `anyCounts` (a learn) - while playing, the switch that MIDI hardware describes on
     // its own device wins over a keyboard that listens to every device (the particular before the general).
+    // 0.9.228: and inside the keys the keyboard HAS when its card learned them (the user: a keyboard learned 36-86,
+    // key 87 was still "a key of the manual" - the card's range was only written down, the division's compass decided).
     int keyboardPlaying(const juce::String& identifier, int channel, int note, bool anyCounts = true) const
     {
         if (identifier.isEmpty()) return -1;
@@ -3196,7 +3206,12 @@ public:
             const auto& config = owner.manualConfigs[(size_t) manual];
             bool listens = false;
             for (auto& source : config.keyboardSources())
-                if (source.channel == channel && (source.identifier == identifier || identifier == "*" || (anyCounts && source.identifier == "*"))) listens = true;
+                if (source.channel == channel && (source.identifier == identifier || identifier == "*" || (anyCounts && source.identifier == "*")))
+                {
+                    int low = 0, high = 127;
+                    keysOfKeyboard(source.identifier, channel, low, high);
+                    if (note >= low && note <= high) listens = true;
+                }
             if (!listens) continue;
             const int routed = MainComponent::routedNoteFor(config.bassOctaveLayout, config.midiTranspose, config.bassLayoutFollowsTranspose, note);
             if (routed >= config.compassLow && routed <= config.compassHigh) return manual;
@@ -3204,12 +3219,42 @@ public:
         return -1;
     }
 
+    // The keys a keyboard has (MIDI notes as it sends them): its card's lowest and highest key when they were learned,
+    // else every note (0-127). `identifier` "*" = the card on "Any device". False: no card of that input and channel.
+    bool keysOfKeyboard(const juce::String& identifier, int channel, int& low, int& high) const
+    {
+        low = 0; high = 127;
+        const auto name = identifier == "*" ? anyDeviceName() : nameOfIdentifier(identifier);
+        if (name.isEmpty()) return false;
+        for (auto& k : keyboards)
+            if (k.channel == channel && k.inName == name)
+            {
+                if (k.learned && k.high > k.low) { low = k.low; high = k.high; }
+                return true;
+            }
+        return false;
+    }
+    juce::String nameOfIdentifier(const juce::String& identifier) const
+    {
+        const juce::ScopedLock lock(inputLock);
+        const auto found = identifierNames.find(identifier);
+        return found != identifierNames.end() ? found->second : juce::String();
+    }
+    // what the MIDI thread's routing is told: the keys of the keyboards as they are now, in one number (tick)
+    juce::int64 keysSignature() const
+    {
+        juce::int64 sum = (juce::int64) keyboards.size();
+        for (auto& k : keyboards) sum = sum * 131 + k.inName.hashCode64() + k.channel * 7 + (k.learned ? k.low * 1009 + k.high * 131071 : 3);
+        return sum;
+    }
+
     // what to do about a switch whose note a keyboard plays - the same words wherever it is said
     static juce::String clashAdvice(int division, int note)
     {
         return "Note " + juce::String(note) + " is a key of the keyboard of " + MidiPanel::divisionNumeral(division) + ": the KEY plays, a switch on it is ignored. "
-               "The cure, the best first: 1. set the scanner of the switches to a MIDI channel no keyboard uses; 2. or learn the switch on another note; "
-               "3. or, if the keyboard has no such key, narrow its compass (MIDI hardware > Keyboards).";
+               "The cure, the best first: 1. if the keyboard has no such key, let its card learn its keys (MIDI hardware: click the keyboard's card > Learn, "
+               "press its lowest key, then its highest) - what lies outside them is free for switches; 2. or set the scanner of the switches to a MIDI channel no keyboard uses; "
+               "3. or learn the switch on another note.";
     }
 
     // --- the signal for the amplifiers: "note 5 99" (a switch: on when everything is ready, off before the end) or raw hex
@@ -3384,11 +3429,12 @@ public:
         Position position;
         position.group = group;
         position.in = position.out = m;
+        if (m.kind == Msg::pc) position.out = Msg();   // 0.9.228: a program change is no lamp - nothing is sent back for it
         position.role = "target:" + target;
         position.momentary = flips;
         appendPosition(panel, position);
         changed();
-        told = "It is a switch of \"" + panel.name + "\" now (MIDI hardware shows it); its LED follows it.";
+        told = "It is a switch of \"" + panel.name + "\" now (MIDI hardware shows it)" + juce::String(m.kind == Msg::pc ? "." : "; its LED follows it.");
         CrashHandler::note("MIDI learn on the grid: " + target + " -> a new switch of \"" + panel.name + "\", card \"Learned on the console\" (" + m.text() + (flips ? ", each press flips)" : ")"));
         return true;
     }
@@ -3704,7 +3750,12 @@ public:
             m.kind = b.messageType == 0x90 ? Msg::note : b.messageType == 0xb0 ? Msg::cc : b.messageType == 0x1b0 ? Msg::nrpn : b.messageType == 0xc0 ? Msg::pc : Msg::none;
             m.channel = juce::jlimit(1, 16, b.channel); m.number = b.number;
             if (m.kind == Msg::none || (b.continuous && m.kind != Msg::cc && m.kind != Msg::nrpn)) continue;
-            if (m.kind == Msg::pc) continue;   // a program change acted in a way of its own (it never flipped a thing): left as it is
+            // 0.9.228 (issue 401: fifteen combination buttons learned as program changes in an older version stayed bound
+            // to one port of the system, with no card and so no "Any device"): a program change is a switch of MIDI
+            // hardware too. As a switch it is a PRESS each time it comes - what the binding did for everything that is
+            // pressed (a combination, next, a bank step ...) and for a thing it flipped. Left as it is only where the
+            // binding could switch a thing ON and never off (a stop learned without "each press flips").
+            if (m.kind == Msg::pc && !b.toggleBehaviour && !pressedThing(old.target)) continue;
             if (!b.continuous && m.kind == Msg::note && keyboardPlaying(b.deviceIdentifier, m.channel, m.number) >= 0) continue;   // a live key: it never was a switch
             if (sameLearnThere(b.deviceIdentifier, m, old.target))
             {
@@ -3732,9 +3783,9 @@ public:
                 Position position;
                 position.group = switchesCard(panel);
                 position.in = m;
-                if (owner.midiLearnLeds != 2) position.out = m;   // its LED followed it unless that was switched off
+                if (owner.midiLearnLeds != 2 && m.kind != Msg::pc) position.out = m;   // its LED followed it unless that was switched off (a program change never had one)
                 position.role = "target:" + old.target;           // the thing itself in every organ that has it, as the binding was
-                position.momentary = b.toggleBehaviour;
+                position.momentary = b.toggleBehaviour || m.kind == Msg::pc;
                 appendPosition(panel, position);
             }
             done.add((b.continuous ? MidiPanel::sliderTargetName(old.target) : captionOfTarget(old.target)) + " (" + m.text() + ", " + name + ")");
@@ -3750,6 +3801,13 @@ public:
         owner.noteMessage("MIDI hardware", juce::String(done.size()) + " MIDI learn(s) of earlier versions are switches and controllers of MIDI hardware now (the cards \"Learned on the console\"). They work as before.");
     }
     bool olderLearnsBusy = false;
+    // a thing that is PRESSED (each message does it once), not switched on and off
+    static bool pressedThing(const juce::String& target)
+    {
+        return target.startsWith("piston:") || target.startsWith("dpiston:") || target.startsWith("keyboardLayout:") || target.startsWith("temperament:")
+            || target.startsWith("header:") || target == "previous" || target == "next" || target == "bankDown" || target == "bankUp"
+            || target == "generalCancel" || target == "tutti" || target == "handRegistration";
+    }
 
     // every switch and controller that was learned on the console goes (GLOBAL RESET with "MIDI learn")
     void forgetLearnedOnConsole()
@@ -5326,7 +5384,7 @@ private:
             Position added;
             added.group = group;
             added.in = added.out = m;
-            if (m.toldByValue()) added.out = Msg();   // 0.9.223: nothing is sent back to such a console unless the user writes it
+            if (m.toldByValue() || m.kind == Msg::pc) added.out = Msg();   // 0.9.223: nothing is sent back to such a console unless the user writes it (0.9.228: nor a program change)
             added.momentary = panel.groups[(size_t) group].momentary;
             added.role = roleInGroup(panel, group, place);
             {
@@ -5352,7 +5410,7 @@ private:
         auto& target = panel.positions[(size_t) position];
         const bool same = target.out == target.in || target.out.kind == Msg::none;
         target.in = m;
-        if (same) target.out = m.toldByValue() ? Msg() : m;   // Hauptwerk's rule: the lamp follows what the switch sends (0.9.223: nothing back to a switch told by its value)
+        if (same) target.out = m.toldByValue() || m.kind == Msg::pc ? Msg() : m;   // Hauptwerk's rule: the lamp follows what the switch sends (0.9.223: nothing back to a switch told by its value)
         if (target.isGap())                       // 0.9.192: a free place of a card got its switch - it is what the card holds
         {
             int place = 0;
@@ -5780,6 +5838,7 @@ private:
     std::vector<LearnedLed> learnedLast;
 
     juce::CriticalSection inputLock;
+    juce::int64 keysToldToRouting = -1;   // 0.9.228: keysSignature() as the MIDI routing knows it
     std::map<juce::String, std::multimap<juce::int64, InputHit>> inputMap;
     std::vector<juce::String> inputPanelIdentifiers;
     std::map<juce::String, juce::String> identifierNames;

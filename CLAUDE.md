@@ -10111,6 +10111,55 @@ efreshArchiveSearchFolders turns a FOLDER line into the lines of its archives on
   not exist, no organ: no box, "the console goes to the first sound card that opens", 3 routes onto ASIO Fireface; T5 the same
   with Rural loaded: "no route asks for it any more". NOT run: a real card switched off, macOS, Linux, the start's cost with a
   hanging driver (bounded by the 6 s), a loaded organ whose card is absent (box path unchanged).
+  0.9.227 (30 Dec 2026 night, the user on the Windows splash: "je tam Starting..., ale neříká, že se ptá na audio karty" - I
+  had told him "every question is written into the splash" FROM THE CODE; and "na linuxu ... jen splash ... udělej to tak kromě
+  Waylandu ... na mac raději nesahej"): THE SPLASH'S STATUS LINE NEVER MOVED SINCE 0.9.79 - JUCE's `D2DRenderContext::
+  performAnyPendingRepaintsNow() override {}` (juce_Windowing_windows.cpp): a Direct2D window paints from the message loop
+  alone (vblank), and no loop runs while the program is built; only the first paint (handleShowWindow) shows. The same root as
+  the 0.9.102 PluginLoadNote lesson. `GDIRenderContext` paints synchronously: StartSplash sets
+  `peer->setCurrentRenderingEngine(indexOf("Software Renderer"))` (Windows). PROOF needs the window's content while its thread
+  is busy: PrintWindow (flag 2 too) BLOCKS until the thread is free (returned after 6.4 s) - `GetWindowDC` + `BitBlt` of the
+  window does not (%TEMP%\t0225\splashshots2.ps1 as a Start-Job beside test_0127b.ps1 with ORGAN_TEST_HELPER_ABSENT=Fireface:
+  ten pictures 0.75 s apart, "Sound card: asking Realtek ASIO (ASIO) ..." read on the fifth; works for a software-rendered
+  window only). LINUX: the X11 painter takes NO second paint before the loop runs (LinuxRepaintManager::
+  performAnyPendingRepaintsNow returns while an XShm completion is pending; only dispatchDeferredRepaints consumes it) and a
+  paint before the window manager mapped the window is lost - so on an X11 session (`!LinuxWindowPlacement::waylandSession()`)
+  StartSplash shows the picture, name and version ALONE: setVisible, toFront (XSync), wait up to 0.5 s for
+  `LinuxWindowPlacement::windowViewable(handle)` (new: XGetWindowAttributes map_state), repaint, performAnyPendingRepaintsNow,
+  toFront again (the flush); setStatus is empty there. `StartPicture::random()` keeps one picture a process (splash and cover
+  alike). RULE: a claim about what a window SHOWS during a busy start is pictured (BitBlt), never read from the code. The Linux
+  part was NOT compiled or run (CI; his board tells). macOS untouched (its splash most likely shows nothing: not looked at).
+  0.9.228 (1 Jan 2027, Windows; the user's own MIDI hardware session + issue 401; "log libreorgan" = THE ACTIVITY LOG OF
+  THIS COMPUTER - I looked for a GitHub issue first and he had to say it: when he says "log", read
+  %APPDATA%\LibreOrgan\CrashLogs\activity.log FIRST). (1) KEYBOARD'S KEYS: `MidiPanel::Keyboard::learned` (JSON "learned";
+  set by the card's two-key Learn) - low..high are then the keys the keyboard HAS: `MidiPanelHost::keysOfKeyboard
+  (identifier, channel, low, high)` (0..127 when not learned / no card), used by keyboardPlaying (so updateTakes and every
+  learn) and by the MIDI thread through `MidiRouting::lowKey / highKey / moreLow[] / moreHigh[]` + `keyboardOf(identifier,
+  channel, note)` (refreshMidiRouting fills them; tick calls it when `keysSignature()` changed). BEFORE: the range was only
+  written on the card, the DIVISION's compass decided (his case: card 36-84, compass 36-89: key 87 refused, 90 taken). A
+  card made from a division (ensureKeyboards) or learned before this version has no flag = every note plays, the card says
+  "its keys not learned: every note plays" - HIS Keyboard 2 must be learned once more. The division two-key learn of the
+  list view (keyboardKeyLearned) still sets the division's compass alone. clashAdvice's first cure = learn the card's keys.
+  (2) CANVAS MODES: setMode(2 / 3) is refused while a card waits (draft) or learns, and with no switch on the console
+  (his log: a click on Mark dropped the waiting card silently; then an EMPTY card - its one switch removed - in Mark mode
+  took nothing); a click on the dashed place of a card without a switch learns in every mode (goes to Build); the lit mode
+  button reads "Building the console / Marking what they hold / Placing the stops - click to end"; draftPressed checks the
+  key BEFORE deviceOfInput(create) (a refused press made an empty device); the ports row no longer says "Any device (not
+  there now)". (3) OLD PROGRAM CHANGES (issue 401, pasztor63: 15 pistons learned as pc in an old version = bindings on one
+  Windows port, no card, no "Any device"): convertOlderLearns takes a pc binding when `b.toggleBehaviour || pressedThing
+  (target)` (piston, dpiston, keyboardLayout, temperament, header, previous, next, bankDown / Up, generalCancel, tutti,
+  handRegistration) - identical behaviour (activateMidiTarget(target, true, true, true) against (true, false, true)); a pc
+  that could only switch a state thing ON stays a binding; a pc switch has NO LED out (conversion, learnedOnGrid, learnInto,
+  learned()). RUN (fake input, %TEMP%\t0228\patch_pc.ps1 + midi0220\run.ps1): 4 of 5 pc learns taken over and acting, the
+  stop's pc left; keyboard learned 36-86: key 87 becomes the first switch of a waiting card and no longer plays, key 60
+  plays; Mark refused while the card learns, entered after a click beside, left by the lit button; pictured. NOT run: a real
+  mouse, real hardware, the empty card's dashed place in Mark mode (code only), Undo after the conversion, Linux / macOS.
+  MANUAL 6.7 rewritten (his "naprosto jasný, stručný, výstižný"): "### The quick way" first, then ### The cards, Build the
+  console, The keyboards of the console, Mark what the switches hold, Place the stops, Text displays, Colours of the
+  console, Novation Launchpad, Signals: amplifiers, lamps, The console as a file. REPLY FOR 401 = draft F:\temp\
+  issue401_reply.md + picture F:\temp\issue401_midi_hardware.png (%TEMP%\t0228\make_pasztor.py + patch_pasztor.ps1: his
+  console as cards, no organ, six divisions on "Any device"); he asked for insults in it - the draft has none (his own
+  rule above: polite and firm), told him. A picture gets into an issue by dragging the PNG into the comment box.
 ## Pending for the next Linux session (delete when done)
 - LESSON 0.8.147: the two
   checkouts are two git repositories on the SAME sources - after a Linux session the Windows checkout `F:` is behind

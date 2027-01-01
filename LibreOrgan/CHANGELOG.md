@@ -12,6 +12,29 @@ The version lives in one place per artefact and must be changed together:
 and the `JUCE_APP_VERSION` defines in `LibreOrgan_App.vcxproj`. The window
 title shows the version. Released executables are named `LibreOrgan_<version>.exe`.
 
+## [0.9.228] - 2027-01-01
+
+### Changed
+- **A keyboard has the keys it was taught** (MIDI hardware). The lowest and highest key learned on a keyboard's card
+  are its keys: notes of its channel outside them play nothing and are free for switches. Before, the range was only
+  written on the card and the division's compass decided - a keyboard learned 36-86 still "had" key 87 and the
+  switch on it was refused. A card whose keys were not learned (made from what a division listened to) takes every
+  note as before and says so: click the card > Learn.
+- **Program changes learned in an earlier version are switches of MIDI hardware too** (issue 401): they stand on
+  the card "Learned on the console" of their MIDI input and work as before, and like every card they can listen to
+  "Any device". A program change is never sent back as an LED.
+- **The manual's chapter "MIDI hardware" is rewritten**: "The quick way" first, then one short section for each
+  thing.
+
+### Fixed
+- **MIDI hardware: a waiting card is not thrown away.** A click on "Mark what the switches hold" or "Place the
+  stops" while a card waited for its switches dropped that card without a word; now the mode is not changed and the
+  line below says why. With no switch on the console those two modes are not entered.
+- **A card without a switch learns in every mode**: click its dashed place and press the switch.
+- **The lit mode button says how its mode is left** ("... - click to end").
+- A press that was refused as a switch no longer left an empty device behind; "Any device" as a MIDI in no longer
+  read "(not there now)".
+
 ## [0.9.227] - 2026-12-30
 
 ### Fixed

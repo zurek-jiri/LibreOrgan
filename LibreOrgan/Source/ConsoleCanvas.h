@@ -722,13 +722,38 @@ private:
         if (owner.currentConfigurationName.isEmpty()) markForOrgan = false;
         light(scopeAllButton, !markForOrgan); light(scopeOrganButton, markForOrgan);
         scopeOrganButton.setButtonText(owner.currentConfigurationName.isEmpty() ? juce::String("Only this organ") : "Only " + owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false).substring(0, 14));
-        placeButton.setButtonText("Place the stops  (" + (owner.currentConfigurationName.isEmpty() ? juce::String("no organ is loaded") : owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false)) + ")");
+        // 0.9.228: the lit button says how its mode is left
+        buildButton.setButtonText(mode == 1 ? "Building the console - click to end" : "Build the console  (the hardware)");
+        markButton.setButtonText(mode == 3 ? "Marking what they hold - click to end" : "Mark what the switches hold");
+        placeButton.setButtonText(mode == 2 ? juce::String("Placing the stops - click to end")
+                                            : "Place the stops  (" + (owner.currentConfigurationName.isEmpty() ? juce::String("no organ is loaded") : owner.currentConfigurationName.upToFirstOccurrenceOf(".", false, false)) + ")");
         resized();
     }
 
     void setMode(int fresh)
     {
         if (mode == fresh) return;
+        if (fresh == 2 || fresh == 3)
+        {
+            // 0.9.228 (the user: a click on "Mark what the switches hold" threw a waiting card away without a word,
+            // and with no switch on the console the mode had nothing to work on): a card that waits for its switches
+            // stays, and a mode that works on switches needs one
+            auto& h = host();
+            if (draft.active || learningCard.first >= 0 || learningValues.panel >= 0)
+            {
+                note("the mode is not changed: a card waits for its switches or controllers");
+                told("A card is being learned: press its switches (move its controllers) first, or click beside the cards to end that. Then choose this.");
+                return;
+            }
+            bool anySwitch = false;
+            for (auto& p : h.panels) for (auto& q : p.positions) if (!q.isGap()) anySwitch = true;
+            if (!anySwitch)
+            {
+                note("the mode is not entered: the console has no switch yet");
+                told("There is no switch on the console yet. \"+ Switches ...\" first: say how many, then press them one after another.");
+                return;
+            }
+        }
         stopLearning();
         mode = fresh;
         armed = 0;
@@ -823,15 +848,16 @@ private:
     void draftPressed(const juce::String& identifier, const MidiPanel::Event& event)
     {
         auto& h = host();
+        // 0.9.228: a key of a keyboard is refused before anything is made for its MIDI input (a refused press left a device behind)
+        if (event.kind == MidiPanel::Msg::note)
+        {
+            const int key = h.keyboardPlaying(identifier, event.channel, event.number);
+            if (key >= 0) { told("NOT learned: " + MidiPanelHost::clashAdvice(key, event.number)); return; }
+        }
         const int p = h.deviceOfInput(identifier, true);
         if (p < 0) { told("That MIDI input is not known to the system now."); return; }
         auto& panel = h.panels[(size_t) p];
         if (panel.kind != 0) { told("That press came from \"" + panel.name + "\" - ready-made hardware: nothing is added to it."); return; }
-        if (event.kind == MidiPanel::Msg::note)
-        {
-            const int key = h.keyboardPlaying(panel.inIdentifier, event.channel, event.number);
-            if (key >= 0) { told("NOT learned: " + MidiPanelHost::clashAdvice(key, event.number)); return; }
-        }
         const MidiPanel::Msg m = event.message();   // 0.9.223: with its value when the press teaches a switch told by its value
         for (int i = 0; i < (int) panel.positions.size(); ++i)
             if (panel.positions[(size_t) i].in == m) { told(m.text() + " is a switch of \"" + panel.name + "\" already - press another, or remove that one first."); return; }
@@ -1163,7 +1189,9 @@ private:
             const auto r = portRowRect(c, n);
             const int which = rows[(size_t) n];
             const auto name = which == 0 ? ports.inName : which == 1 ? ports.outName : juce::String(ledNames[juce::jlimit(0, 2, ports.lamps)]);
-            const bool there = which == 2 || (name.isNotEmpty() && (which == 0 ? host().inputNames : host().outputNames).contains(name));
+            // 0.9.228: "Any device" as a MIDI in is always there (the row read "Any device (not there now)" in orange)
+            const bool there = which == 2 || (which == 0 && name == MidiPanelHost::anyDeviceName())
+                               || (name.isNotEmpty() && (which == 0 ? host().inputNames : host().outputNames).contains(name));
             g.setColour(juce::Colours::lightgrey); g.setFont(juce::Font(juce::FontOptions(12.5f)));
             g.drawText(which == 0 ? "MIDI in" : which == 1 ? "MIDI out" : "LEDs", r.withWidth(62), juce::Justification::centredLeft);
             const auto value = r.withTrimmedLeft(64);
@@ -1890,15 +1918,18 @@ private:
         g.setColour(juce::Colour(0xffe6e6e6)); g.fillRect(keys);
         const float unit = (float) keys.getWidth() / 128.0f;
         g.setColour(juce::Colours::black.withAlpha(0.6f));
-        g.fillRect(juce::Rectangle<float>((float) keys.getX(), (float) keys.getY(), unit * (float) k.low, (float) keys.getHeight()));
-        g.fillRect(juce::Rectangle<float>((float) keys.getX() + unit * (float) (k.high + 1), (float) keys.getY(), unit * (float) (127 - k.high), (float) keys.getHeight()));
+        // 0.9.228: the keys it HAS are light - learned by its lowest and highest key; not learned = every note is a key
+        const int lowKey = k.learned ? k.low : 0, highKey = k.learned ? k.high : 127;
+        g.fillRect(juce::Rectangle<float>((float) keys.getX(), (float) keys.getY(), unit * (float) lowKey, (float) keys.getHeight()));
+        g.fillRect(juce::Rectangle<float>((float) keys.getX() + unit * (float) (highKey + 1), (float) keys.getY(), unit * (float) (127 - highKey), (float) keys.getHeight()));
         g.setColour(juce::Colours::black);
         for (int n = 0; n < 128; ++n) if (juce::MidiMessage::isMidiNoteBlack(n)) g.fillRect(juce::Rectangle<float>((float) keys.getX() + unit * (float) n, (float) keys.getY(), unit, 13.0f));
         g.setColour(learns || k.inName.isEmpty() || identifier.isEmpty() ? onColour() : juce::Colours::lightgrey);
         g.setFont(juce::Font(juce::FontOptions(11.5f)));
         g.drawText(learns ? juce::String("press its ") + (stage == 0 ? "LOWEST" : "HIGHEST") + " key"
                  : k.inName.isEmpty() ? juce::String("not learned yet - click: Learn")
-                 : k.inName + ", channel " + juce::String(k.channel) + ", keys " + juce::String(k.low) + "-" + juce::String(k.high) + (identifier.isEmpty() ? "  (not there now)" : ""),
+                 : k.inName + ", channel " + juce::String(k.channel) + (k.learned ? ", keys " + juce::String(k.low) + "-" + juce::String(k.high) : juce::String(", its keys not learned: every note plays"))
+                       + (identifier.isEmpty() ? "  (not there now)" : ""),
                    juce::Rectangle<int>(keys.getX(), keys.getBottom() + 2, keys.getWidth(), 16), juce::Justification::centredLeft, true);
         g.setColour(juce::Colours::white); g.setFont(juce::Font(juce::FontOptions(13.0f, juce::Font::bold)));
         // 0.9.212 (the user: no tick boxes): ONE line "plays:  P.  I.  v" as a card's "holds" - a click opens the list of the
@@ -2448,6 +2479,23 @@ private:
         if (hit.part == 9) { lineMenu(c.panel, c.lineOf[(size_t) hit.index].first, c.lineOf[(size_t) hit.index].second); return; }
         if (hit.part != 2 && hit.part != 5) { chosenCell = { -1, -1 }; return; }
         const int pos = c.cellPosition[(size_t) hit.index];
+        // 0.9.228: the dashed place of a card that has no switch yet is learned in every mode (the user: an empty card in
+        // "Mark what the switches hold" took no click and no press) - the click goes over to "Build the console"
+        if (mode != 1 && c.unit == 0 && pos < 0)
+        {
+            bool empty = true;
+            for (auto& q : panel.positions) if (q.group == c.index) empty = false;
+            if (empty)
+            {
+                setMode(1);
+                learningCard = { c.panel, c.index };
+                h.beginLearningGroup(c.panel, c.index);
+                note("the empty card \"" + group.name + "\" learns its first switch");
+                told("Press the first switch of \"" + group.name + "\" (and the next ones); a click beside the card ends.");
+                rebuild();
+                return;
+            }
+        }
         if (mode == 1 && c.unit == 0)
         {
             if (hit.part == 5 && pos >= 0)

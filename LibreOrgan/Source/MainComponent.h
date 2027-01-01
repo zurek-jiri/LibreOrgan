@@ -1269,11 +1269,17 @@ private:
         int moreChannel[4] = { 1, 1, 1, 1 };
         int moreCount = 0;
         // which of the division's keyboards this message comes from: 0 the first, 1.. a further one, -1 none
-        int keyboardOf(const juce::String& identifier, int messageChannel) const
+        // 0.9.228: `note` >= 0 - and the note is one of the keys that keyboard has (lowKey..highKey: learned on its
+        // card in MIDI hardware; 0..127 when not learned)
+        int lowKey = 0, highKey = 127;
+        int moreLow[4] = { 0, 0, 0, 0 }, moreHigh[4] = { 127, 127, 127, 127 };
+        int keyboardOf(const juce::String& identifier, int messageChannel, int note = -1) const
         {
-            if (device.isNotEmpty() && channel == messageChannel && (device == identifier || device == "*")) return 0;
+            if (device.isNotEmpty() && channel == messageChannel && (device == identifier || device == "*")
+                && (note < 0 || (note >= lowKey && note <= highKey))) return 0;
             for (int i = 0; i < moreCount; ++i)
-                if (moreChannel[i] == messageChannel && (moreDevice[i] == identifier || moreDevice[i] == "*")) return 1 + i;
+                if (moreChannel[i] == messageChannel && (moreDevice[i] == identifier || moreDevice[i] == "*")
+                    && (note < 0 || (note >= moreLow[i] && note <= moreHigh[i]))) return 1 + i;
             return -1;
         }
         bool disableVelocity = true;

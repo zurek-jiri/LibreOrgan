@@ -4819,6 +4819,14 @@ void MainComponent::refreshMidiRouting()
             routing.moreDevice[i] = i < routing.moreCount ? config.moreKeyboards[(size_t) i].identifier : juce::String();
             routing.moreChannel[i] = i < routing.moreCount ? config.moreKeyboards[(size_t) i].channel : 1;
         }
+        // 0.9.228: the keys each of those keyboards has (its card in MIDI hardware learned them; else every note)
+        routing.lowKey = 0; routing.highKey = 127;
+        for (int i = 0; i < 4; ++i) { routing.moreLow[i] = 0; routing.moreHigh[i] = 127; }
+        if (midiPanel != nullptr)
+        {
+            if (routing.device.isNotEmpty()) midiPanel->keysOfKeyboard(routing.device, routing.channel, routing.lowKey, routing.highKey);
+            for (int i = 0; i < routing.moreCount; ++i) midiPanel->keysOfKeyboard(routing.moreDevice[i], routing.moreChannel[i], routing.moreLow[i], routing.moreHigh[i]);
+        }
         routing.disableVelocity = config.disableVelocity;
         routing.bassOctaveLayout = config.bassOctaveLayout;
         routing.midiTranspose = config.midiTranspose;
@@ -4994,7 +5002,7 @@ void MainComponent::handleMidiFrom(const juce::String& arrivedFrom, const juce::
     for (int manual = 0; manual <= routedManualCount; ++manual)
     {
         const auto& config = routing[(size_t)manual];
-        if (config.keyboardOf(sourceIdentifier, message.getChannel()) < 0)
+        if (config.keyboardOf(sourceIdentifier, message.getChannel(), message.getNoteNumber()) < 0)   // 0.9.228: and a key that keyboard has
             continue;
         const int routedNote = routedNoteFor(config.bassOctaveLayout, config.midiTranspose, config.bassLayoutFollowsTranspose, message.getNoteNumber());
         const int routedVelocity = config.disableVelocity && message.isNoteOn() ? 127 : message.getVelocity();
